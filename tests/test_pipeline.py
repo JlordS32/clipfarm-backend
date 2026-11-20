@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from clip_factory.app.editing import render_preview
+from clip_factory.app.editing import edit_until_review, render_preview
 from clip_factory.app.pipeline import run_pipeline
 from clip_factory.features.detection import HeuristicDetector, ScoreRanker
 from clip_factory.features.editorial import Decision, EvidencePacket, PreviewAssessment
@@ -51,6 +51,137 @@ class StubAgent:
 
 
 class PipelineTests(unittest.TestCase):
+    def test_preview_failures_preserve_rendered_revision_in_report(self) -> None:
+        packet = EvidencePacket(
+            packet_id="fixture",
+            duration_ms=1000,
+            source_credit={},
+            transcript=[{"id": "word-0", "text": "fixture"}],
+            frames=[],
+            candidates=[],
+        )
+        for failure in ("sampling", "assessment", "invalid_assessment", "invalid_citation"):
+            with self.subTest(failure=failure), tempfile.TemporaryDirectory() as root:
+                work = Path(root)
+                video = work / "source.mp4"
+                video.write_bytes(b"fixture")
+                store = FilesystemArtifactStore(work / "store")
+                agent = Mock(wraps=StubAgent())
+                agent.calls = 1
+                agent.executions = []
+                if failure == "assessment":
+                    agent.assess.side_effect = RuntimeError("editorial unavailable")
+                elif failure == "invalid_assessment":
+                    agent.assess.return_value = PreviewAssessment(
+                        packet_id="other", outcome="accept", reason="wrong source", replacement=None
+                    )
+                elif failure == "invalid_citation":
+                    invalid = (
+                        StubAgent()
+                        .select(packet, "unused")
+                        .model_copy(update={"evidence_ids": ["preview-revision-99-frame-0"]})
+                    )
+                    agent.assess.return_value = PreviewAssessment(
+                        packet_id="fixture",
+                        outcome="revise",
+                        reason="invalid reference",
+                        replacement=invalid,
+                    )
+                transcriber = Mock()
+                transcriber.transcribe.return_value = Transcript(
+                    source_digest="fixture", producer="fixture", words=[]
+                )
+                renderer = Mock()
+                renderer.render.return_value = video
+                with (
+                    patch("clip_factory.app.pipeline.prepare_packet", return_value=(packet, video)),
+                    patch("clip_factory.app.editing.validate_render"),
+                    patch(
+                        "clip_factory.app.editing.sample_frames",
+                        return_value=[],
+                        side_effect=ValueError("sampling failed")
+                        if failure == "sampling"
+                        else None,
+                    ),
+                ):
+                    report = json.loads(
+                        run_pipeline(
+                            "fixture",
+                            store,
+                            transcriber,
+                            HeuristicDetector(),
+                            ScoreRanker(),
+                            agent,
+                            renderer,
+                            work / "runs",
+                        ).read_text()
+                    )
+                self.assertEqual(report["status"], "needs_review")
+                self.assertEqual(report["revision"], 0)
+                self.assertEqual(
+                    store.path_for(report["clip_artifact_id"]).read_bytes(), b"fixture"
+                )
+                self.assertIn("error", report)
+                self.assertIn("post_caption", report)
+                self.assertEqual(renderer.render.call_count, 1)
+
+    def test_revision_preserves_prior_preview_citations_with_unique_frame_ids(self) -> None:
+        packet = EvidencePacket(
+            packet_id="fixture",
+            duration_ms=1000,
+            source_credit={},
+            transcript=[{"id": "word-0", "text": "fixture"}],
+            frames=[],
+            candidates=[],
+        )
+        agent = StubAgent()
+        decision = agent.select(packet, "unused")
+        seen: list[EvidencePacket] = []
+
+        def assess(preview: EvidencePacket, edit: Decision, directory: str) -> PreviewAssessment:
+            agent.calls += 1
+            seen.append(preview)
+            replacement = edit.model_copy(update={"evidence_ids": [str(preview.frames[0]["id"])]})
+            return PreviewAssessment(
+                packet_id="fixture",
+                outcome="revise" if len(seen) == 1 else "accept",
+                reason="fixture",
+                replacement=replacement if len(seen) == 1 else None,
+            )
+
+        with tempfile.TemporaryDirectory() as root:
+            work = Path(root)
+            clip = work / "clip.mp4"
+            clip.write_bytes(b"fixture")
+            renderer = Mock()
+            renderer.render.return_value = clip
+            with (
+                patch.object(agent, "assess", side_effect=assess),
+                patch("clip_factory.app.editing.validate_render"),
+                patch(
+                    "clip_factory.app.editing.sample_frames",
+                    side_effect=lambda *a, **k: [
+                        {"id": "frame-0", "timestamp_ms": 500, "file": str(a[1] / "frame.jpg")}
+                    ],
+                ),
+            ):
+                result = edit_until_review(
+                    clip,
+                    Transcript(source_digest="fixture", producer="fixture", words=[]),
+                    decision,
+                    packet,
+                    renderer,
+                    agent,
+                    FilesystemArtifactStore(work / "store"),
+                    work,
+                )
+            prior = seen[0].frames[0]
+            self.assertIn(prior, seen[1].frames)
+            self.assertEqual(len({str(f["id"]) for f in seen[1].frames}), 2)
+            self.assertLessEqual(len(seen[1].frames), 12)
+            self.assertEqual(result["evidence_catalog"][str(prior["id"])], prior)
+            self.assertEqual(result["status"], "ready_for_review")
+
     def test_preview_keeps_cited_source_frames_within_its_budget(self) -> None:
         frames = [
             {"id": f"frame-{i}", "timestamp_ms": i * 1000, "file": "fixture.jpg"} for i in range(12)

@@ -1,5 +1,6 @@
 import hashlib
 import subprocess
+import tempfile
 import wave
 from pathlib import Path
 from typing import Any, Protocol
@@ -44,7 +45,13 @@ class WhisperTranscriber:
             return Transcript.model_validate_json(saved.read_text(encoding="utf-8"))
         if self._model is None:
             self._model = WhisperModel(self.model_name, device="cpu", compute_type="int8")
-        wav = saved.with_suffix(".wav")
+        with tempfile.TemporaryDirectory(prefix=f"{key}-", dir=cache) as scratch:
+            return self._transcribe_uncached(source, saved, Path(scratch), digest, producer)
+
+    def _transcribe_uncached(
+        self, source: Path, saved: Path, scratch: Path, digest: str, producer: str
+    ) -> Transcript:
+        wav = scratch / "audio.wav"
         subprocess.run(
             [
                 "ffmpeg",
@@ -78,7 +85,7 @@ class WhisperTranscriber:
             for w in (segment.words or [])
         ]
         result = Transcript(source_digest=digest, producer=producer, words=words)
-        temporary = saved.with_suffix(".tmp")
+        temporary = scratch / "transcript.json"
         temporary.write_text(result.model_dump_json(indent=2), encoding="utf-8")
         temporary.replace(saved)
         return result

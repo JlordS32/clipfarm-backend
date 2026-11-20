@@ -1,9 +1,11 @@
+import subprocess
 from pathlib import Path
 
 from clip_factory.features.editorial import (
     Decision,
     EditorialAgent,
     EvidencePacket,
+    PreviewAssessment,
     validate_decision,
 )
 from clip_factory.features.processing import (
@@ -23,6 +25,17 @@ def render_preview(
     renderer: ClipRenderer,
     directory: Path,
 ) -> tuple[Path, EvidencePacket]:
+    clip = _render_clip(source, transcript, decision, renderer, directory)
+    return clip, _preview_packet(clip, decision, packet, directory)
+
+
+def _render_clip(
+    source: Path,
+    transcript: Transcript,
+    decision: Decision,
+    renderer: ClipRenderer,
+    directory: Path,
+) -> Path:
     directory.mkdir(parents=True, exist_ok=True)
     clip = renderer.render(
         source,
@@ -35,19 +48,38 @@ def render_preview(
     )
     duration = decision.end_ms - decision.start_ms
     validate_render(clip, duration)
-    frames = sample_frames(clip, directory / "frames", duration, limit=6)
-    for frame in frames:
-        frame["id"] = "preview-" + str(frame["id"])
-        frame["source_timestamp_ms"] = decision.start_ms + int(str(frame["timestamp_ms"]))
-        frame["role"] = "rendered preview; timestamp_ms is relative to the edit"
+    return clip
+
+
+def _preview_packet(
+    clip: Path, decision: Decision, packet: EvidencePacket, directory: Path
+) -> EvidencePacket:
+    maximum_frames = 12
+    source_context_frames = 6
     cited_ids = set(decision.evidence_ids)
     prioritized = sorted(packet.frames, key=lambda frame: str(frame["id"]) not in cited_ids)
-    retained = sorted(prioritized[:6], key=lambda frame: int(str(frame["timestamp_ms"])))
+    cited_count = sum(str(frame["id"]) in cited_ids for frame in packet.frames)
+    retained_count = max(source_context_frames, cited_count)
+    if retained_count >= maximum_frames:
+        raise ValueError("Cited evidence leaves no frame budget for the rendered preview")
+    retained = sorted(
+        prioritized[:retained_count], key=lambda frame: int(str(frame["timestamp_ms"]))
+    )
+    frames = sample_frames(
+        clip,
+        directory / "frames",
+        decision.end_ms - decision.start_ms,
+        limit=maximum_frames - retained_count,
+    )
+    for frame in frames:
+        frame["id"] = f"preview-{directory.name}-{frame['id']}"
+        frame["source_timestamp_ms"] = decision.start_ms + int(str(frame["timestamp_ms"]))
+        frame["role"] = "rendered preview; timestamp_ms is relative to the edit"
     preview = packet.model_copy(update={"frames": [*retained, *frames]})
     (directory / "preview-packet.json").write_text(
         preview.model_dump_json(indent=2), encoding="utf-8"
     )
-    return clip, preview
+    return preview
 
 
 def edit_until_review(
@@ -63,23 +95,35 @@ def edit_until_review(
     result: dict[str, object] = {}
     maximum_revisions = 2
     maximum_calls = 3
+    evidence_catalog = {str(frame["id"]): dict(frame) for frame in packet.frames}
+    result["evidence_catalog"] = evidence_catalog
     for revision in range(maximum_revisions):
-        clip, preview = render_preview(
-            source, transcript, decision, packet, renderer, work / f"revision-{revision}"
-        )
-        result.update(
-            clip_artifact_id=store.put_file(clip), decision=decision.model_dump(), revision=revision
-        )
-        assessment = agent.assess(preview, decision, str(work / "editorial"))
-        result["post_caption"] = (
-            decision.caption
-            + "\n\nSource: "
-            + str(packet.source_credit.get("creator", ""))
-            + "\n"
-            + str(packet.source_credit.get("original_url", ""))
-        )
-        if assessment.packet_id != packet.packet_id:
-            raise ValueError("Preview assessment belongs to another source")
+        try:
+            directory = work / f"revision-{revision}"
+            clip = _render_clip(source, transcript, decision, renderer, directory)
+            result.update(
+                clip_artifact_id=store.put_file(clip),
+                decision=decision.model_dump(),
+                revision=revision,
+            )
+            result["post_caption"] = (
+                decision.caption
+                + "\n\nSource: "
+                + str(packet.source_credit.get("creator", ""))
+                + "\n"
+                + str(packet.source_credit.get("original_url", ""))
+            )
+            preview = _preview_packet(clip, decision, packet, directory)
+            for frame in preview.frames:
+                identity = str(frame["id"])
+                if identity in evidence_catalog and evidence_catalog[identity] != frame:
+                    raise ValueError("Evidence identity changed between revisions")
+                evidence_catalog[identity] = dict(frame)
+            assessment = agent.assess(preview, decision, str(work / "editorial"))
+            _validate_assessment(assessment, preview)
+        except (ValueError, OSError, RuntimeError, subprocess.SubprocessError) as error:
+            result.update(status="needs_review", error=str(error))
+            break
         status = "ready_for_review" if assessment.outcome == "accept" else assessment.outcome
         result.update(assessment=assessment.model_dump(), status=status)
         if assessment.outcome != "revise":
@@ -87,10 +131,18 @@ def edit_until_review(
         if revision == maximum_revisions - 1 or agent.calls >= maximum_calls:
             result["status"] = "needs_review"
             break
+        assert assessment.replacement is not None
+        decision = assessment.replacement
+        packet = preview
+    return result
+
+
+def _validate_assessment(assessment: PreviewAssessment, packet: EvidencePacket) -> None:
+    if assessment.packet_id != packet.packet_id:
+        raise ValueError("Preview assessment belongs to another source")
+    if assessment.outcome == "revise":
         if assessment.replacement is None:
             raise ValueError("Revision request requires a replacement edit")
-        validate_decision(assessment.replacement, preview)
+        validate_decision(assessment.replacement, packet)
         if assessment.replacement.disposition != "keep":
             raise ValueError("Replacement is not a renderable edit")
-        decision = assessment.replacement
-    return result
