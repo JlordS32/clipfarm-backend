@@ -5,12 +5,12 @@ P2 commands, implemented boundaries and open gates are in [the offline pipeline 
 P1 foundation increment: source import, media inspection and content-addressed filesystem artifacts. Python 3.12+, FFmpeg and FFprobe must be available. No database, model runtime or upstream checkout is required to import your own recording.
 
 ```powershell
-rtk proxy uv sync --locked
-rtk proxy uv run clipfarm recording.mp4 --creator creator --source-url https://example.com/broadcast
-rtk proxy uv run ruff check src tests
-rtk proxy uv run ruff format --check src tests
-rtk proxy uv run mypy
-rtk proxy uv run python -m unittest discover -s tests -v
+uv sync --locked
+uv run clipfarm recording.mp4 --creator creator --source-url https://example.com/broadcast
+uv run ruff check src tests
+uv run ruff format --check src tests
+uv run mypy
+uv run python -m unittest discover -s tests -v
 ```
 
 Use `--store <absolute-directory>` or `CLIPFARM_STORE` to select storage. The default is `.clipfarm/artifacts` in the user's home, independent of the working directory. Use an ignored `var/` directory for project-local experiments. `--broadcast-offset-ms` is optional: omitted means unknown, not zero.
@@ -36,15 +36,15 @@ No upstream code was copied. Transcription, candidate scoring, crop/caption/rend
 `uv sync --locked` creates or updates `.venv` using that resolution and checks that the lock matches the project. The environment is ignored, not committed. It also installs the local package and its `clipfarm` command.
 
 ```powershell
-rtk proxy uv sync --locked
+uv sync --locked
 ```
 
 Add or remove dependencies through uv, then commit both project and lock changes together:
 
 ```powershell
-rtk proxy uv add package-name
-rtk proxy uv add --dev development-tool
-rtk proxy uv remove package-name
+uv add package-name
+uv add --dev development-tool
+uv remove package-name
 ```
 
 FFmpeg/FFprobe and the Codex CLI remain external prerequisites. Verify the relevant application checks after a dependency change; a consistent lock alone does not prove runtime compatibility.

@@ -47,6 +47,7 @@ When implementation is requested:
 
 ## Commands and verification
 
+- User-facing documentation and command examples use plain tools without RTK prefixes; RTK is not a user prerequisite. Keep using RTK for agent execution.
 - Prefix shell commands with `rtk`. Use `rtk proxy` when a filter is unavailable.
 - Manage dependencies only through `pyproject.toml` and generated `uv.lock`. Use `uv add`/`uv remove` for changes and `uv sync --locked` to reproduce `.venv`. Do not maintain requirements exports alongside this workflow unless a future integration explicitly requires one.
 - Search with `rtk rg` first.

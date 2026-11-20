@@ -46,10 +46,10 @@ The title was `This job needs a special ride`. Chat and replay heatmaps were abs
 Run these only from the upstream checkout if intentionally reproducing the old demo. They document the earlier workflow and are not ClipFarm commands.
 
 ```powershell
-rtk proxy python -X utf8 scripts/streams.py --query "gta 6" --limit 3 --out streams.md
-rtk proxy python -X utf8 scripts/moments.py jobs/first-walkthrough/sample.mp4 --top 3 --min 15 --max 25
-rtk proxy python -X utf8 scripts/cut.py jobs/sample-b3043722 --pick 1 --layout react --cam auto --title "This job needs a special ride" --title-style box --captions word
-rtk proxy python -X utf8 scripts/check.py jobs/sample-b3043722/edits/clip_1.mp4 --caption "This job needs a special ride. Gameplay from @IShowSpeed. Source: https://www.youtube.com/watch?v=hwSg39yIBGU #GTA6 #GTAVI #gaming"
+python -X utf8 scripts/streams.py --query "gta 6" --limit 3 --out streams.md
+python -X utf8 scripts/moments.py jobs/first-walkthrough/sample.mp4 --top 3 --min 15 --max 25
+python -X utf8 scripts/cut.py jobs/sample-b3043722 --pick 1 --layout react --cam auto --title "This job needs a special ride" --title-style box --captions word
+python -X utf8 scripts/check.py jobs/sample-b3043722/edits/clip_1.mp4 --caption "This job needs a special ride. Gameplay from @IShowSpeed. Source: https://www.youtube.com/watch?v=hwSg39yIBGU #GTA6 #GTAVI #gaming"
 ```
 
 The `moment-finder` skill described running `moments.py` and then having the assistant assess candidates. The `clip-cutter` skill described supplying a hook/layout, checking the result and showing it for human review. Its generic example differs from the saved run: the recorded run used `--layout react --cam auto --title`, not the skill's older `facecam`/`--hook` example. The saved artifacts are the authority for what was generated.
