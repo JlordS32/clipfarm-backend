@@ -70,6 +70,6 @@ rtk git remote -v
 
 The ignore rules cover credentials, local environment files, Python environments/caches, recordings, generated artifacts, model downloads, runtime data and local agent state. Commit lockfiles and sanitized configuration examples when those are introduced during implementation.
 
-Review the architecture and implementation draft before starting development. The proposed first increment produces one clip from saved footage with bounded editorial decisions; durable jobs, live capture and Discord follow. Deployment remains later work. No software installation or agent login is required to review these documents.
+P0/P1 development is authorized; follow the recorded milestone gates before expanding scope. The proposed first increment produces one clip from saved footage with bounded editorial decisions; durable jobs, live capture and Discord follow. Deployment remains later work. No software installation or agent login is required to review these documents.
 
 Development commands and current limitations: [local development](docs/local-development.md).

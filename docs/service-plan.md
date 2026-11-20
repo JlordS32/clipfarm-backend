@@ -2,7 +2,7 @@
 
 Revision 4 - 20 November 2026. Status: service architecture draft under review.
 
-The [implementation plan](implementation-plan.md) now defines a local-first sequence and acceptance checks. All configuration values and milestone gates remain proposals for review. Application development and deployment have not started; hosting work is deferred.
+The [implementation plan](implementation-plan.md) now defines a local-first sequence and acceptance checks. All configuration values and milestone gates remain proposals for review. P0/P1 development is now authorized and has started; deployment remains deferred. See [P0 evidence](p0-feasibility.md) and [local development](local-development.md) for actual progress.
 
 This is the current service-plan draft for ClipFarm. The product targets GTA VI. It brings forward the earlier design and incorporates the [video comparison](research/service-plan-video-review.md). See the [upstream and planning reference](references/upstream.md) for context.
 

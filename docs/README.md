@@ -12,7 +12,7 @@
 | [Video comparison](research/service-plan-video-review.md) | Evidence and recommendations from the reviewed tutorials | Research reference |
 | [Upstream reference](references/upstream.md) | Source project, attribution and the earlier sample workflow | Reference |
 
-The implementation draft starts with a saved-recording proof, then adds durable execution, API review, one live stream, Discord and a local pilot. Initial production stays on the current machine; gradual cloud migration is optional later work. Application development and deployment have not started.
+The implementation draft starts with a saved-recording proof, then adds durable execution, API review, one live stream, Discord and a local pilot. Initial production stays on the current machine; gradual cloud migration is optional later work. P0/P1 development has started; deployment remains deferred.
 
 Repository conventions are in [AGENTS.md](../AGENTS.md). The project overview is in [README.md](../README.md).
 
