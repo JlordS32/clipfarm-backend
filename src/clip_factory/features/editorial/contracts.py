@@ -1,6 +1,16 @@
 from typing import Literal, Protocol
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from clip_factory.features.processing import FramingPlan
+
+
+class SourceFrameReference(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid", frozen=True, strict=True, revalidate_instances="always"
+    )
+    frame_id: str = Field(min_length=1)
+    timestamp_ms: int = Field(ge=0)
 
 
 class EvidencePacket(BaseModel):
@@ -11,6 +21,25 @@ class EvidencePacket(BaseModel):
     transcript: list[dict[str, object]]
     frames: list[dict[str, object]]
     candidates: list[dict[str, object]]
+    source_digest: str | None = None
+    framing: FramingPlan | None = None
+    source_frames: tuple[SourceFrameReference, ...] = ()
+
+    @model_validator(mode="after")
+    def source_bound_framing(self) -> "EvidencePacket":
+        if self.framing is not None:
+            framing = FramingPlan.model_validate(self.framing.model_dump())
+            if self.source_digest != framing.source_digest:
+                raise ValueError("Framing evidence belongs to another source")
+            catalog = {item.frame_id: item.timestamp_ms for item in self.source_frames}
+            if len(catalog) != len(self.source_frames) or any(
+                timestamp >= self.duration_ms for timestamp in catalog.values()
+            ):
+                raise ValueError("Invalid source-frame evidence catalog")
+            for observation in framing.evidence:
+                if catalog.get(observation.frame_id) != observation.timestamp_ms:
+                    raise ValueError("Framing evidence does not match sampled source frames")
+        return self
 
 
 class Decision(BaseModel):
@@ -22,7 +51,7 @@ class Decision(BaseModel):
     end_ms: int = Field(ge=0)
     title: str = Field(max_length=100)
     caption: str = Field(max_length=1000)
-    layout: Literal["blur", "fill"]
+    layout: Literal["blur", "fill", "react"]
     evidence_ids: list[str]
     concerns: list[str]
 
@@ -43,6 +72,13 @@ def validate_decision(
     valid = {str(item["id"]) for item in [*packet.transcript, *packet.frames]}
     if not set(decision.evidence_ids).issubset(valid):
         raise ValueError("Unknown evidence reference")
+    if decision.layout == "react" and decision.disposition == "keep":
+        packet = EvidencePacket.model_validate(packet.model_dump())
+        if packet.framing is None or not packet.framing.supported:
+            raise ValueError("Reaction layout has no supported webcam proposal")
+        framing = FramingPlan.model_validate(packet.framing.model_dump())
+        if packet.source_digest != framing.source_digest:
+            raise ValueError("Framing proposal belongs to another source")
     if decision.disposition == "keep":
         if not 0 <= decision.start_ms < decision.end_ms <= packet.duration_ms:
             raise ValueError("Edit interval outside source")

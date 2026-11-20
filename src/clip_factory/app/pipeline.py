@@ -1,5 +1,6 @@
 import json
 import subprocess
+import time
 from pathlib import Path
 from uuid import uuid4
 
@@ -7,6 +8,7 @@ from clip_factory.features.detection import CandidateRanker, MomentDetector
 from clip_factory.features.editorial import EditorialAgent, validate_decision
 from clip_factory.features.processing import (
     FRAME_SAMPLER_ID,
+    FRAMING_PRODUCER,
     ClipRenderer,
     Transcriber,
 )
@@ -39,13 +41,18 @@ def run_pipeline(
         "renderer": type(renderer).__name__,
         "agent": type(agent).__name__,
         "model": str(getattr(agent, "model", "test-adapter")),
-        "pipeline_version": "p2-offline-v2",
+        "pipeline_version": "p2-offline-v3",
+        "framing_estimator_id": FRAMING_PRODUCER,
         "frame_sampler_id": FRAME_SAMPLER_ID,
         "component_ids": component_ids or {},
     }
+    started = time.monotonic()
     try:
         packet, source = prepare_packet(source_id, store, transcriber, detector, ranker, work)
         report["source_credit"] = packet.source_credit
+        report["source_digest"] = packet.source_digest
+        report["framing"] = packet.framing.model_dump() if packet.framing is not None else None
+        report["preparation_seconds"] = round(time.monotonic() - started, 3)
         try:
             decision = agent.select(packet, str(work / "editorial"))
             validate_decision(decision, packet)
@@ -65,6 +72,7 @@ def run_pipeline(
     except (ValueError, OSError, RuntimeError, subprocess.SubprocessError) as error:
         report.update(status="needs_review", error=str(error))
     finally:
+        report["elapsed_seconds"] = round(time.monotonic() - started, 3)
         report["editorial_calls"] = agent.calls
         report["editorial_executions"] = getattr(agent, "executions", [])
         path = work / "report.json"

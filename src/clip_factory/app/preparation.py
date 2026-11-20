@@ -7,8 +7,15 @@ from clip_factory.features.detection import (
     validate_proposals,
     validate_ranking,
 )
-from clip_factory.features.editorial import EvidencePacket
-from clip_factory.features.processing import Transcriber, audio_energy, sample_frames
+from clip_factory.features.editorial import EvidencePacket, SourceFrameReference
+from clip_factory.features.processing import (
+    FramingEstimator,
+    FramingPlan,
+    HaarConsensusFramingEstimator,
+    Transcriber,
+    audio_energy,
+    sample_frames,
+)
 from clip_factory.features.storage import ArtifactStore
 
 
@@ -19,6 +26,8 @@ def prepare_packet(
     detector: MomentDetector,
     ranker: CandidateRanker,
     work: Path,
+    *,
+    framing_estimator: FramingEstimator | None = None,
 ) -> tuple[EvidencePacket, Path]:
     manifest = json.loads(store.path_for(source_id).read_text(encoding="utf-8"))
     source = store.path_for(manifest["media_artifact_id"])
@@ -35,12 +44,34 @@ def prepare_packet(
     validate_proposals(proposals, transcript.source_digest, duration)
     candidates = ranker.rank(list(proposals))
     validate_ranking(proposals, candidates)
+    frames = sample_frames(source, work / "source-frames", duration)
+    estimator = framing_estimator or HaarConsensusFramingEstimator()
+    framing = estimator.estimate(
+        frames,
+        transcript.source_digest,
+        int(manifest["media"]["width"]),
+        int(manifest["media"]["height"]),
+    )
+    framing = FramingPlan.model_validate(framing.model_dump())
+    if framing.source_digest != transcript.source_digest or (
+        framing.source_width,
+        framing.source_height,
+    ) != (int(manifest["media"]["width"]), int(manifest["media"]["height"])):
+        raise ValueError("Framing estimate does not match the prepared source")
     packet = EvidencePacket(
         packet_id=source_id,
         duration_ms=duration,
         source_credit=manifest["credit"],
         transcript=[{"id": f"word-{i}", **w.model_dump()} for i, w in enumerate(transcript.words)],
-        frames=sample_frames(source, work / "source-frames", duration),
+        frames=frames,
+        source_digest=transcript.source_digest,
+        framing=framing,
+        source_frames=tuple(
+            SourceFrameReference(
+                frame_id=str(item["id"]), timestamp_ms=int(str(item["timestamp_ms"]))
+            )
+            for item in frames
+        ),
         candidates=[candidate.model_dump() for candidate in candidates],
     )
     (work / "packet.json").write_text(packet.model_dump_json(indent=2), encoding="utf-8")

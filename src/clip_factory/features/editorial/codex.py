@@ -23,7 +23,7 @@ EDITORIAL_INSTRUCTIONS = (
     "Scores are activity hints, not approval. Assess content, context and setup/payoff. "
     "Distinguish game dialogue from streamer reaction. Do not invent events, quotes or reactions. "
     "Only keep a worthwhile moment with cited evidence IDs; uncertainty means needs_review. "
-    "Boundaries are source milliseconds. Layout blur preserves full scene, fill center-crops. "
+    "Boundaries are source milliseconds. Layout blur preserves full scene, fill center-crops. React stacks the estimated webcam and full scene; use it only when packet.framing.supported is true and the source-bound proposal is suitable. Face consensus is heuristic, not proof of a webcam. "
     "Reject/review may use zero bounds and empty text. Preview assessment covers sampled frames only. "
 )
 
@@ -92,7 +92,7 @@ class CodexAgent:
         metadata: dict[str, object] = {
             "model": self.model,
             "runtime_policy": RUNTIME_POLICY_VERSION,
-            "prompt_version": "editorial-v1",
+            "prompt_version": "editorial-v2",
             "call": number,
             "events_file": events_path.name,
         }

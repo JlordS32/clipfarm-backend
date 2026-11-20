@@ -4,6 +4,7 @@ from .contracts import (
     EditorialAgent,
     EvidencePacket,
     PreviewAssessment,
+    SourceFrameReference,
     validate_decision,
 )
 from .policy import RUNTIME_POLICY_VERSION
@@ -17,5 +18,6 @@ __all__ = [
     "EditorialFailure",
     "EvidencePacket",
     "PreviewAssessment",
+    "SourceFrameReference",
     "validate_decision",
 ]

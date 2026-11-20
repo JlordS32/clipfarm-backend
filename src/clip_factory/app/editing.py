@@ -10,6 +10,7 @@ from clip_factory.features.editorial import (
 )
 from clip_factory.features.processing import (
     ClipRenderer,
+    FramingPlan,
     Transcript,
     sample_frames,
     validate_render,
@@ -25,7 +26,7 @@ def render_preview(
     renderer: ClipRenderer,
     directory: Path,
 ) -> tuple[Path, EvidencePacket]:
-    clip = _render_clip(source, transcript, decision, renderer, directory)
+    clip = _render_clip(source, transcript, decision, renderer, directory, packet.framing)
     return clip, _preview_packet(clip, decision, packet, directory)
 
 
@@ -35,8 +36,10 @@ def _render_clip(
     decision: Decision,
     renderer: ClipRenderer,
     directory: Path,
+    framing: FramingPlan | None = None,
 ) -> Path:
     directory.mkdir(parents=True, exist_ok=True)
+    extra = {"framing": framing} if decision.layout == "react" else {}
     clip = renderer.render(
         source,
         transcript,
@@ -45,6 +48,7 @@ def _render_clip(
         decision.title,
         decision.layout,
         directory,
+        **extra,
     )
     duration = decision.end_ms - decision.start_ms
     validate_render(clip, duration)
@@ -100,7 +104,7 @@ def edit_until_review(
     for revision in range(maximum_revisions):
         try:
             directory = work / f"revision-{revision}"
-            clip = _render_clip(source, transcript, decision, renderer, directory)
+            clip = _render_clip(source, transcript, decision, renderer, directory, packet.framing)
             result.update(
                 clip_artifact_id=store.put_file(clip),
                 decision=decision.model_dump(),

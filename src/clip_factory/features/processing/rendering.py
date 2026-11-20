@@ -3,10 +3,10 @@ from pathlib import Path
 from typing import Protocol
 
 from .evidence import Transcript
+from .framing import FramingPlan
 from .inspection import MediaInfo, inspect_media
+from .layouts import TARGET_HEIGHT, TARGET_WIDTH, render_filter
 
-TARGET_WIDTH = 1080
-TARGET_HEIGHT = 1920
 CAPTION_HEADER = """[Script Info]
 ScriptType: v4.00+
 PlayResX: 1080
@@ -45,6 +45,8 @@ class ClipRenderer(Protocol):
         title: str,
         layout: str,
         directory: Path,
+        *,
+        framing: FramingPlan | None = None,
     ) -> Path: ...
 
 
@@ -58,8 +60,10 @@ class FFmpegRenderer:
         title: str,
         layout: str,
         directory: Path,
+        *,
+        framing: FramingPlan | None = None,
     ) -> Path:
-        if layout not in {"blur", "fill"} or not 0 <= start_ms < end_ms:
+        if layout not in {"blur", "fill", "react"} or not 0 <= start_ms < end_ms:
             raise ValueError("Unsupported render specification")
         directory.mkdir(parents=True, exist_ok=True)
         duration = end_ms - start_ms
@@ -76,14 +80,7 @@ class FFmpegRenderer:
                 )
         (directory / "captions.ass").write_text("".join(lines), encoding="utf-8")
         output = directory / "clip.mp4"
-        if layout == "fill":
-            filters = "[0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,ass=captions.ass[v]"
-        else:
-            filters = (
-                "[0:v]split=2[bg][fg];[bg]scale=1080:1920:force_original_aspect_ratio=increase,"
-                "crop=1080:1920,boxblur=30:1[b];[fg]scale=1080:1920:force_original_aspect_ratio=decrease[f];"
-                "[b][f]overlay=(W-w)/2:(H-h)/2,ass=captions.ass[v]"
-            )
+        filters = render_filter(layout, source, framing)
         subprocess.run(
             [
                 "ffmpeg",
