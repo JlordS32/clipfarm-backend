@@ -40,7 +40,10 @@ def render_preview(
         frame["id"] = "preview-" + str(frame["id"])
         frame["source_timestamp_ms"] = decision.start_ms + int(str(frame["timestamp_ms"]))
         frame["role"] = "rendered preview; timestamp_ms is relative to the edit"
-    preview = packet.model_copy(update={"frames": [*packet.frames[:6], *frames]})
+    cited_ids = set(decision.evidence_ids)
+    prioritized = sorted(packet.frames, key=lambda frame: str(frame["id"]) not in cited_ids)
+    retained = sorted(prioritized[:6], key=lambda frame: int(str(frame["timestamp_ms"])))
+    preview = packet.model_copy(update={"frames": [*retained, *frames]})
     (directory / "preview-packet.json").write_text(
         preview.model_dump_json(indent=2), encoding="utf-8"
     )

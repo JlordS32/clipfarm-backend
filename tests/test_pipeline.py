@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
+from clip_factory.app.editing import render_preview
 from clip_factory.app.pipeline import run_pipeline
 from clip_factory.features.detection import HeuristicDetector, ScoreRanker
 from clip_factory.features.editorial import Decision, EvidencePacket, PreviewAssessment
@@ -50,6 +51,48 @@ class StubAgent:
 
 
 class PipelineTests(unittest.TestCase):
+    def test_preview_keeps_cited_source_frames_within_its_budget(self) -> None:
+        frames = [
+            {"id": f"frame-{i}", "timestamp_ms": i * 1000, "file": "fixture.jpg"} for i in range(12)
+        ]
+        packet = EvidencePacket(
+            packet_id="fixture",
+            duration_ms=12000,
+            source_credit={},
+            transcript=[],
+            frames=frames,
+            candidates=[],
+        )
+        decision = Decision(
+            packet_id="fixture",
+            disposition="keep",
+            reason="fixture",
+            start_ms=9000,
+            end_ms=11000,
+            title="Fixture",
+            caption="",
+            layout="blur",
+            evidence_ids=["frame-9", "frame-10"],
+            concerns=[],
+        )
+        renderer = Mock()
+        renderer.render.return_value = Path("fixture.mp4")
+        with (
+            tempfile.TemporaryDirectory() as root,
+            patch("clip_factory.app.editing.validate_render"),
+            patch("clip_factory.app.editing.sample_frames", return_value=[]),
+        ):
+            _, preview = render_preview(
+                Path("source.mp4"),
+                Transcript(source_digest="fixture", producer="fixture", words=[]),
+                decision,
+                packet,
+                renderer,
+                Path(root),
+            )
+            self.assertTrue({"frame-9", "frame-10"}.issubset({f["id"] for f in preview.frames}))
+            self.assertLessEqual(len(preview.frames), 12)
+
     def test_reject_skips_renderer_and_revisions_are_bounded(self) -> None:
         packet = EvidencePacket(
             packet_id="fixture",
