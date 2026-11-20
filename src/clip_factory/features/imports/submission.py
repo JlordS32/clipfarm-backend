@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, BinaryIO
 
 from clip_factory.features.detection import DEFAULT_DETECTOR_ID, DEFAULT_RANKER_ID
 from clip_factory.features.editorial import RUNTIME_POLICY_VERSION
+from clip_factory.features.processing import FRAME_SAMPLER_ID
 from clip_factory.features.storage import FilesystemArtifactStore
 
 from .sources import SourceCredit
@@ -28,7 +29,7 @@ def pipeline_snapshot(
     if not MODEL_NAME.fullmatch(model):
         raise ValueError("Invalid model identifier")
     return {
-        "pipeline_version": "p3-offline-v2",
+        "pipeline_version": "p3-offline-v3",
         "model": model,
         "editorial_runtime": RUNTIME_POLICY_VERSION,
         "detector_id": detector_id,
@@ -38,6 +39,7 @@ def pipeline_snapshot(
         "source_max_ms": 120000,
         "clip_max_ms": 60000,
         "frame_limit": 12,
+        "frame_sampler_id": FRAME_SAMPLER_ID,
         "packages": {
             name: version(name) for name in ["clipfarm", "faster-whisper", "numpy", "pydantic"]
         },

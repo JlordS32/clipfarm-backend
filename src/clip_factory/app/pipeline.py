@@ -6,6 +6,7 @@ from uuid import uuid4
 from clip_factory.features.detection import CandidateRanker, MomentDetector
 from clip_factory.features.editorial import EditorialAgent, validate_decision
 from clip_factory.features.processing import (
+    FRAME_SAMPLER_ID,
     ClipRenderer,
     Transcriber,
 )
@@ -38,7 +39,8 @@ def run_pipeline(
         "renderer": type(renderer).__name__,
         "agent": type(agent).__name__,
         "model": str(getattr(agent, "model", "test-adapter")),
-        "pipeline_version": "p2-offline-v1",
+        "pipeline_version": "p2-offline-v2",
+        "frame_sampler_id": FRAME_SAMPLER_ID,
         "component_ids": component_ids or {},
     }
     try:
