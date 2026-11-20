@@ -11,6 +11,10 @@ from clip_factory.features.storage import FilesystemArtifactStore
 
 
 class SourceImportTests(unittest.TestCase):
+    def test_provenance_rejects_embedded_url_credentials(self) -> None:
+        with self.assertRaises(ValueError):
+            SourceCredit("fixture", "https://user:private@example.com/video")
+
     def test_repeat_import_preserves_credit_and_reuses_content(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

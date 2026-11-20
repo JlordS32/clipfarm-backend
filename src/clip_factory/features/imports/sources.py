@@ -18,8 +18,14 @@ class SourceCredit:
 
     def __post_init__(self) -> None:
         parsed = urlsplit(self.original_url)
-        if not self.creator.strip() or parsed.scheme not in {"http", "https"} or not parsed.netloc:
-            raise ValueError("Creator and original HTTP(S) URL are required")
+        if (
+            not self.creator.strip()
+            or parsed.scheme not in {"http", "https"}
+            or not parsed.netloc
+            or parsed.username is not None
+            or parsed.password is not None
+        ):
+            raise ValueError("Creator and an original HTTP(S) URL without credentials are required")
         if self.broadcast_offset_ms is not None and self.broadcast_offset_ms < 0:
             raise ValueError("Broadcast offset cannot be negative")
 

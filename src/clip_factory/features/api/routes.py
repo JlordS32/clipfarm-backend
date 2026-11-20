@@ -58,12 +58,9 @@ def public_data(value: Any) -> Any:
     if isinstance(value, str):
         try:
             parsed = urlsplit(value)
-            if (
-                parsed.scheme in {"http", "https"}
-                and parsed.netloc
-                and not parsed.username
-                and not parsed.password
-            ):
+            if parsed.scheme in {"http", "https"} and parsed.netloc:
+                if parsed.username is not None or parsed.password is not None:
+                    return "[private]"
                 return value
         except ValueError:
             pass

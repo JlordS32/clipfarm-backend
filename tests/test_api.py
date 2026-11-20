@@ -12,6 +12,7 @@ from psycopg.types.json import Jsonb
 
 from clip_factory.app.api import create_app
 from clip_factory.app.settings import ServiceSettings
+from clip_factory.features.api.routes import public_data
 from clip_factory.infrastructure.database import Database
 
 TEST_TOKEN = "test-owner-token-" + "x" * 32
@@ -208,6 +209,11 @@ class ApiTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 422)
         self.assertNotIn("secret-value", response.text)
+
+
+class PublicSerializationTests(unittest.TestCase):
+    def test_embedded_url_credentials_are_private(self) -> None:
+        self.assertEqual(public_data("https://user:private@example.com/video"), "[private]")
 
 
 if __name__ == "__main__":
