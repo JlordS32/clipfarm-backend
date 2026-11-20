@@ -1,16 +1,18 @@
 # Clip Factory service plan
 
-Revision 2 - 20 November 2026. Status: service architecture draft under review.
+Revision 4 - 20 November 2026. Status: service architecture draft under review.
 
-An implementation plan has not been written. All implementation sequences, configuration values and milestone gates below are proposals for review, not instructions to begin implementation or deployment.
+The [implementation plan](implementation-plan.md) now defines a local-first sequence and acceptance checks. All configuration values and milestone gates remain proposals for review. Application development and deployment have not started; hosting work is deferred.
 
 This is the current service-plan draft for ClipFarm. The product targets GTA VI. It brings forward the earlier design and incorporates the [video comparison](research/service-plan-video-review.md). See the [upstream and planning reference](references/upstream.md) for context.
+
+The [implementation review](reviews/implementation-plan-review.md) makes the observer lifecycle and replaceable algorithm/media contracts explicit. The current heuristics remain the accepted initial detector; future ML training and additional continuous semantic scanning are deferred.
 
 ## 1. Selected approach
 
 The user selected option 2: a subscription-authenticated agent worker. Use Codex signed in with the owner's ChatGPT subscription as the initial implementation. This provider choice is a working assumption based on the ChatGPT-first discussion; the `EditorialAgent` boundary permits a later Claude Code implementation without changing capture or job semantics.
 
-Run a hosted backend continuously. The backend owns recording, timing, job state, retries, storage, rendering and operational control. A bounded Codex worker makes editorial decisions for queued candidates. It does not own the service scheduler or supervise the recorder.
+Run the backend continuously on the owner's current Windows machine for initial production, after local validation. Cloud hosting is optional later work, with components moved gradually. The backend owns recording, timing, job state, retries, storage, rendering and operational control. A bounded Codex worker makes editorial decisions for queued candidates. It does not own the service scheduler or supervise the recorder.
 
 Start with one Twitch stream. Channel limits and node capacity are configurable. Support growth through additional recorder nodes and processing workers, without a fixed three-stream ceiling. One account's model allowance remains an independent capacity constraint.
 
@@ -20,12 +22,13 @@ The selected path uses normal subscription sign-in through Codex. Direct model A
 
 ## 2. Service architecture
 
-Use one Python codebase organized by feature, with separate supervised processes. Initially deploy on one Linux host with Docker Compose, PostgreSQL and persistent storage.
+Use one Python codebase organized by feature, with separate supervised processes. Initial production keeps the full setup local, including PostgreSQL and persistent storage. A later cloud migration can move components individually; Linux and Docker Compose remain options to evaluate then. The implementation draft first proves saved-recording processing locally, then adds durable workers and live capture without requiring Docker.
 
 ```mermaid
 flowchart LR
     Client[CLI / Discord / future frontend] --> API[Service API]
     API <--> DB[(PostgreSQL state and jobs)]
+    Observer[Source observer and watch policies] <--> DB
     Coordinator[Coordinator and recovery] <--> DB
     Coordinator --> Capture[Recorder and chat listener]
     Capture --> Segments[Local rolling segments]
@@ -52,7 +55,8 @@ Recording resources are reserved. Rendering and agent execution have independent
 | Component | Ownership | Initial capacity |
 |---|---|---|
 | API | Configuration, status, job control, artifact access and review | One process |
-| Coordinator | Provider polling, assignments, leases, quota circuit state and reconciliation | One active owner with a database lease |
+| Source observer | Provider checks, observation freshness and persisted capture intent for configured channels | One active owner with a database lease |
+| Coordinator | Intent reconciliation, assignments, leases, quota circuit state and recovery | One active owner with a database lease |
 | Recorder | Video/audio capture, chat ingestion and segment manifest | One configured stream |
 | Materializer | Extract durable candidate sources from node-local segments | Small recorder-local runner |
 | Media worker | Whisper transcription, sampled frames, render and technical checks | One processing slot |
@@ -64,7 +68,7 @@ Recording resources are reserved. Rendering and agent execution have independent
 ## 3. How a clip moves through the factory
 
 1. Owner registers a canonical Twitch channel and capture policy. Preserve creator credit and any campaign or permission reference.
-2. Coordinator checks online state and category, creates a capture session and assigns a recorder lease on a node with capacity.
+2. Source observer checks online state/category and persists fresh observations plus eligible capture intent. Coordinator reconciles intent against existing sessions and assigns a recorder lease on a node with capacity. Unknown/stale provider state is visible and follows configured grace policies; duplicate checks or restarts do not create duplicate broadcast sessions.
 3. Recorder resolves playback sources, captures video and audio, and ingests chat independently. Keep actual media timestamps and UTC anchors across reconnects.
 4. Cheap detectors identify chat bursts and audio changes. Persist signal evidence and candidate intervals, merge overlapping detections, and pin their source segments.
 5. Wait for post-roll and closed segments. The recorder-local materializer extracts and validates an immutable source window. Release segment pins only after durable registration.
@@ -77,6 +81,8 @@ Recording resources are reserved. Rendering and agent execution have independent
 12. Owner approves, rejects or requests another edit. Approval belongs to an exact revision; changing the edit invalidates that approval. Publishing is a later consumer.
 
 Offline imports use the same pipeline so we can evaluate repeatably. The earlier 90-second sample proves basic file processing, not editorial performance or unattended reliability. Build a representative labeled set before tuning detection and agent instructions.
+
+The observer starts from configured channels and resumes monitoring after restart without requiring a new video URL. It runs independently of the recorder and editorial worker. Later broader discovery can feed the same watch-policy/intent contracts. Source observation does not analyze gameplay; capture/detection do that separately. See implementation-plan section 3.2 for lifecycle details.
 
 ## 4. Editorial agent contract
 
@@ -102,6 +108,8 @@ The result schema includes:
 - For preview assessment: accept/reject/revise plus a bounded replacement edit plan when permitted.
 
 The model must distinguish observed streamer behavior from scripted game dialogue where evidence permits. It can mark that distinction uncertain. It must not invent dialogue, reactions, game facts or scores. A numerical confidence is optional evidence, not a calibrated probability of quality or virality.
+
+Heuristic scores nominate and prioritize candidates; they do not establish editorial approval. The agent must assess the supplied transcript, sampled frames and context, cite the event/setup/payoff that supports a keeper, and explain its decision beyond repeating a metric. High activity can still be ordinary dialogue or noise; a quieter event may be worthwhile if it reaches the packet. The agent sees bounded prepared evidence, not a continuous full-stream viewing. Missing audiovisual context or an unsupported interpretation becomes a stated concern or `needs_review`, not invented understanding.
 
 Transcripts, chat, on-screen text and imported metadata are untrusted content, never instructions to the worker. The runtime sees only its candidate packet and an explicit editorial instruction set, not the source checkout, unrelated jobs or owner chat history.
 
@@ -174,7 +182,7 @@ CLI token usage is a measurement, not a guaranteed remaining-plan balance or a d
 
 Use PostgreSQL for service state and the initial durable queue. Claims use short `FOR UPDATE SKIP LOCKED` transactions; media/model work happens after committing the claim. Keep feature models, constraints and migrations together, using indexed relationships and partial indexes for runnable work. [PostgreSQL queue-related locking](https://www.postgresql.org/docs/current/sql-select.html#SQL-FOR-UPDATE-SHARE).
 
-Core records: streamer, capture session/epoch, segment, candidate, job/attempt, editorial decision, clip revision, artifact, review, event, worker/node lease and agent-account state. The database stores opaque credential references and operational account state, never account tokens.
+Core records: streamer/watch policy, source observation, capture intent/session/epoch, segment, candidate, job/attempt, editorial decision, clip revision, artifact, review, event, worker/node lease and agent-account state. The database stores metadata and artifact references, not video payloads. It stores opaque credential references and operational account state, never account tokens.
 
 An editorial attempt records candidate/source digests, packet artifact, prompt/schema versions, CLI/model/effort, timing, sanitized outcome, decision artifact and observed usage. Decision application checks both the source revision and lease token. Credentials and temporary signed playback URLs are redacted from logs and events.
 
@@ -196,6 +204,8 @@ Capture must handle combined and separate video/audio formats, refreshed playbac
 
 Keep raw segments on recorder-local storage. A materializer runs on their owning node and registers immutable candidate sources. Remote media/editorial workers consume these artifacts through the store interface. This removes the need for a shared raw-video filesystem when recorder nodes are added.
 
+Live recording receives footage continuously into the rolling buffer, so bandwidth still covers the incoming stream. The service does not retain the full broadcast by default. Selected windows and completed clips have separate retention policies, while old unpinned segments expire. See implementation-plan section 3.5 for the database/file flow.
+
 Retention proposals:
 
 - Unpinned raw segments: ten-minute rolling window plus a hard byte budget.
@@ -216,13 +226,15 @@ Scale recording, media processing and editorial admission independently:
 
 There is no fixed three-stream architectural maximum. Each deployment has configured resource, account and provider limits; scaling depends on measured headroom.
 
+Use bounded per-stream/stage backlogs and fair scheduling across eligible streams. Relative heuristic scores from different input recordings are not directly comparable as global priorities. Expensive future ML inference stays in admitted workers, outside observer/recorder event loops; training is separate later work.
+
 ## 9. API, Discord and later frontend
 
 FastAPI provides typed commands, OpenAPI, authenticated status and artifact access. Use bounded cursor pagination, idempotency keys for mutations and revision checks for reviews. Bind privately and use authenticated HTTPS or a private network for remote clients. Database/worker ports remain private.
 
 | API group | Purpose |
 |---|---|
-| `/v1/streamers`, `/v1/sessions` | Configure monitoring, inspect capture and stop/pause assignments |
+| `/v1/streamers`, `/v1/sessions` | Configure monitoring, inspect observation freshness/capture intent and stop/pause assignments |
 | `/v1/imports`, `/v1/jobs` | Run saved footage, inspect attempts, retry and cancel |
 | `/v1/clips`, `/v1/artifacts` | Review revisions, edit metadata, download/preview with range support |
 | `/v1/agent/status` | Auth mode/state, selected model, active work, quota pause/reset and observed usage |
@@ -237,11 +249,13 @@ A natural-language Discord operator is later optional. Its tools read actual sta
 
 ## 10. Deployment and operational behavior
 
+Initial production stays on the current Windows machine after the local pilot. Validate local startup/recovery and process supervision there. The hosting-specific requirements below apply when components move to the cloud; they are not prerequisites for first local production. This section does not authorize container setup, a host purchase or deployment during planning.
+
 Package FastAPI/Pydantic, PostgreSQL access/migrations, FFmpeg, yt-dlp, faster-whisper, OpenCV and the pinned Codex CLI. Preload transcription/face models. A GPU is optional until measured CPU throughput requires one; an actual transcription/render smoke test must verify CUDA libraries when enabled.
 
-Run API, coordinator, recorder/materializer, media worker, editorial worker and Discord adapter as separate entry points. Host restart policies restore exited processes after reboot. Progress watchdogs must detect a running-but-stalled process and terminate it for supervised recovery; a container health label alone is insufficient.
+Run API, source observer, coordinator, recorder/materializer, media worker, editorial worker and Discord adapter as separate entry points. Host restart policies restore exited processes after reboot. Progress watchdogs must detect a running-but-stalled process and terminate it for supervised recovery; a container health label alone is insufficient.
 
-Measure fresh segment arrival, chat connection liveness, queue age by stage, frame/transcription progress, editorial account state, CLI failure category, disk pressure and reviewer acceptance. Quiet chat is distinct from a broken connection. An agent outage must not block the recorder event loop.
+Measure observer progress and last successful provider observation separately, plus fresh segment arrival, chat connection liveness, queue age by stage, frame/transcription progress, editorial account state, CLI failure category, disk pressure and reviewer acceptance. Quiet chat is distinct from a broken connection. An agent outage must not block the recorder event loop.
 
 During database loss, capture has a bounded spool/ownership grace period, then stops if it cannot maintain a safe lease or storage budget. During deploys, drain jobs and stop process groups cleanly. On reboot, reconcile closed segments, pending detections, abandoned leases and incomplete artifacts.
 
@@ -257,9 +271,9 @@ Build in this workspace with feature boundaries and a public package API per fea
 src/clip_factory/
   app/                    # Process entry points, validated configuration and wiring
   features/
-    streamers/            # Watchlist and provider adapters
+    streamers/            # Watchlist, source observer, provider adapters and capture intent
     capture/              # Sessions, chat, manifests and source materialization
-    detection/            # Cheap signals and candidate merging
+    detection/            # Replaceable signals/detector/ranker and candidate merging
     editorial/            # Evidence packets, agent adapter, policies and decisions
     processing/           # Transcription, framing, subtitles, render and checks
     jobs/                 # Claims, leases, attempts, retries and account admission
@@ -269,11 +283,13 @@ src/clip_factory/
     discord/              # Discord transport mapped to application commands
   infrastructure/         # Shared database/process runtime primitives
 tests/                    # Fixtures, concurrency, editorial evaluation and recovery
-deploy/                   # Images, Compose, example configuration and runbook
+deploy/                   # Deferred hosting work, not initial scaffolding
 docs/                     # Plan and decisions
 ```
 
-Use explicit interfaces where they separate implementations: `StreamProvider`, `ChatSource`, `EditorialAgent` and `ArtifactStore`. Keep constants/policies centralized by domain; per-stream overrides produce a versioned snapshot on each job. Keep API routes thin and application functions reusable by the CLI and Discord.
+Use explicit interfaces where they separate implementations: `StreamProvider`, `ChatSource`, `MomentDetector`, `CandidateRanker`, `Transcriber`, `EditorialAgent`, `ClipRenderer` and `ArtifactStore`. Keep protocols with their owning features and select adapters only in application wiring. Keep constants/policies centralized by domain; per-stream overrides and implementation/model identities produce a versioned snapshot on each job. Keep API routes thin and application functions reusable by the CLI and Discord.
+
+Preserve bounded source/signal/prediction/review provenance for later ML evaluation. Scores retain their producer and meaning; missing reviews or operational expirations are not negative quality labels. Future dataset preparation, feature extraction, training and evaluation stay separate from production inference. See implementation-plan sections 3.1 and 3.3 for substitution and learning boundaries.
 
 The source reference is [gtavi-claudecode](https://github.com/Bodila51/gtavi-claudecode), reviewed at commit `dd95d393c6f74fe2ac14b0239f8826691e5dcb0e`. Reuse its media functions behind adapters and thin CLI wrappers, preserving required license notices. Package required code into the service or a versioned dependency. Production must not import from a user's Windows checkout path.
 
@@ -285,19 +301,20 @@ Existing gaps to address during adaptation: destructive `live.py` startup cleanu
 
 | Milestone | Work | Acceptance gate |
 |---|---|---|
-| 0. Hosted feasibility and editorial evaluation | Verify owner subscription auth and CLI permissions on the intended runtime; test Twitch media/chat; prepare representative labeled recordings | Codex produces valid decisions from transcript plus frames without paid API auth or interactive prompts; hosted ingest reconnects; usage and quality are measured |
-| 1. Durable offline service | Package reusable media functions, queue/migrations, artifact store, API auth and Codex adapter | Saved footage submitted through API reaches a reviewable revision; duplicate submissions reuse the result; failed attempts recover |
-| 2. One live stream | Recorder leases, rolling manifest, chat/audio triggers, durable materialization and source metadata | Eligible online/offline transitions work; recording continues while editorial/render work runs; restart preserves source references and pending jobs |
-| 3. Editorial checks and Discord | Bounded preview assessment/rerender, revision approval, quota/auth states and basic Discord controls | Candidate reaches review without this chat; quota/auth pause is visible; authorized Discord actions map to the same API state |
-| 4. Unattended pilot | Storage budgets, watchdogs, fault injection, deploy and restore runbooks | Pass a 24-hour soak followed by a 72-hour pilot without unbounded growth, silent stalls or unattended spend |
-| 5. Scale-out proof | Object storage, second recorder node and remote media workers with account admission | Jobs run on additional nodes; stale owners cannot finalize work; channel capacity changes by configuration rather than a fixed cap |
-| Later | Frontend, provider publishing, campaign submission and optional conversational operations | Approved revisions produce verified platform outcomes with explicit campaign and billing policies |
+| 0. Local feasibility and editorial evaluation | Verify local subscription auth and runtime restrictions; define representative labeled cases (P0) | Real Codex output is grounded and schema-valid with measured usage; runtime restrictions are demonstrated |
+| 1. One offline clip | Package required media functions, source contracts, editorial selection, rendering and bounded preview checks (P1-P2) | Saved footage reaches a reviewable clip or explicit rejection/review outcome without manual stage orchestration |
+| 2. Durable offline service | Add PostgreSQL jobs/migrations, recovery, authenticated API and exact-revision reviews (P3-P4) | Duplicate submissions reuse matching work; interrupted work recovers; stale attempts cannot finalize |
+| 3. Observer and one live stream | Persistent source monitoring/intent, recorder leases, rolling manifest, chat/audio proposals and durable materialization (P5) | Eligible capture starts without a new supplied URL; duplicate/stale observations, reconnects, gaps and pending sources are handled explicitly |
+| 4. Discord controls | Private status, review and operational commands against shared state (P6) | Authorized actions work; duplicate interactions and stale revision approvals cannot duplicate or misapprove work |
+| 5. Local unattended pilot | Storage budgets, progress watchdogs, fault injection and local recovery (P7) | Pass a 24-hour soak followed by a 72-hour pilot without unbounded growth or silent stalls |
+| Later deployment and scale-out | Host feasibility, supervision, credential persistence, backup restoration, object storage and additional nodes | The actual host and remote workers pass access, recovery and ownership tests; capacity has no fixed three-stream cap |
+| Later product extensions | Frontend, publishing, campaign submission and conversational operations | Approved revisions produce verified platform outcomes with explicit campaign and billing policies |
 
-Milestone 0 is required before committing to a host or assuming a subscription can sustain the workload. Test native rendering and Codex editorial output first. Submagic stays a later comparison if output quality or effort warrants it; selecting subscription-based decision-making does not require purchasing another editing service.
+Follow the detailed P0-P7 sequence in the implementation plan. Test native rendering and Codex editorial output first. Local success does not prove hosted login, Twitch access or sustainable subscription capacity; those are explicit checks before a future deployment. Submagic stays a later comparison if output quality or effort warrants it; selecting subscription-based decision-making does not require purchasing another editing service.
 
 Editorial evaluation uses the same permitted source recordings for each prompt/model revision. Include ordinary gameplay, quiet discoveries, reaction-heavy footage, in-game speech, scene changes and webcam movement. Label worthwhile moments and acceptable boundaries before inspecting model rankings. Track useful-clip yield, missed moments, context/payoff completeness, caption errors, crop acceptance, review effort and model invocations per accepted clip. A high score is not an earning prediction.
 
-Operational tests must cover:
+Operational tests must cover, as the corresponding local or deferred hosting capability is introduced:
 
 - Concurrent claims, lease expiry, cancelled work and late CLI outputs.
 - Worker crashes during transcription, model execution, render and artifact finalization.
@@ -305,6 +322,8 @@ Operational tests must cover:
 - Hard invocation limits, one-rerender limit and denied discretionary tools.
 - Transcript/chat prompt-injection text remaining inert evidence.
 - Recorder reconnects with separate audio/video, expired media URLs and timestamp resets.
+- Observer startup on an already-live channel, provider errors/staleness, duplicate events, leadership loss and restart reconciliation.
+- Adapter substitution, version compatibility, score semantics, stream-isolated detector state and fair admission under multi-source load.
 - Database/store outages, pinned-source cleanup races and exhausted disk budgets.
 - Owner-only Discord controls, duplicate interactions and stale revision approvals.
 - Container/host restarts, auth persistence and backup restoration.
@@ -321,8 +340,8 @@ There is no verified campaign or permission agreement with the streamer used in 
 
 ## 14. Remaining decisions
 
-1. Confirm the owner's current ChatGPT subscription, available Codex model and hosted login entitlement. Do not purchase or upgrade a plan before measuring the initial workload.
-2. Choose hosting region/provider, persistent storage and monthly infrastructure budget after the feasibility run.
+1. Confirm the owner's current ChatGPT subscription and available Codex model for local execution. Verify hosted login entitlement only if the authenticated worker later moves. Do not purchase or upgrade a plan before measuring the initial workload.
+2. Keep initial production on the current machine. Choose cloud region/provider, remote storage and infrastructure budget only when a component migration is requested.
 3. Choose the initial permitted Twitch channel and production discovery/chat credentials.
 4. Select the initial model/effort and acceptance rubric using the labeled evaluation set.
 5. Set pending-candidate count/byte limits, expiry, approved-output retention, backup destination and alert routing.

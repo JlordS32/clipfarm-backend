@@ -4,7 +4,7 @@ Updated 20 November 2026.
 
 ## Current phase
 
-Repository setup is complete. The service plan is under user review. Implementation planning and application implementation have not started.
+Repository setup is complete. The service architecture and a new local-first implementation plan are drafts under user review. Application implementation and deployment have not started.
 
 ## Repository setup
 
@@ -19,20 +19,32 @@ Repository setup is complete. The service plan is under user review. Implementat
 ## Design decisions recorded so far
 
 - Target GTA VI streams, initially one stream, with expandable capacity.
+- Run initial production on the current Windows machine after local validation. Cloud migration is optional later work and can move backend components gradually.
 - Use a subscription-authenticated agent worker for editorial judgment; Codex is the initial working provider choice.
 - Keep capture, job state, media processing and recovery in ordinary backend code.
 - Plan Discord controls and a later frontend against the same backend.
+- Accept the existing heuristic detector for the first version, with replaceable modules for future ML.
+- Include continuous source observation, automatic configured-channel capture lifecycle and bounded fair multi-stream admission in the live-service design.
 
 These decisions guide the service-plan review. They are not evidence that the service exists or that hosted subscription execution has passed a feasibility test.
+
+## Planning completed in this task
+
+- [Implementation draft](implementation-plan.md) with P0-P7 work packages, dependencies, proposed feature contracts and acceptance checks.
+- Local saved-recording proof before durable jobs, API review, live Twitch capture, Discord and unattended pilot work.
+- [Workflow diagrams and intervention mapping](workflows/clip-generation.md) comparing the saved iShowSpeed sample with the proposed service.
+- Historical sample claims checked against the upstream walkthrough, source/candidate metadata and edit manifest. The media pipeline was not rerun.
+- Documentation links and phase descriptions updated. No code, dependency installation, authenticated runtime or background service was created for planning.
+- [Modularity and observer review](reviews/implementation-plan-review.md) incorporated into implementation draft 2: explicit substitution contracts, versioned outputs, future learning-data boundaries, observer lifecycle and database/video-storage separation.
 
 ## Deferred work
 
 - Review and settle the service architecture.
-- Write a concrete implementation plan with agreed scope and acceptance criteria.
+- Review the implementation draft and resolve gate-specific choices when their work packages begin.
 - Choose and install implementation dependencies.
 - Create application code, tests, CI, database schemas or infrastructure configuration.
 - Configure agent authentication, model usage or Discord accounts.
 - Perform hosted feasibility tests, container work or deployment.
 - Add publishing and campaign integrations.
 
-Next step: continue reviewing [the service plan](service-plan.md), then produce the implementation plan when requested.
+Next step: review [the implementation plan](implementation-plan.md). When development is requested, begin with local feasibility and the minimum saved-recording-to-clip increment. Hosting and deployment remain deferred.

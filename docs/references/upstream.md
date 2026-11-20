@@ -18,6 +18,8 @@ The assistant selected the streamer and candidate, wrote the title, supplied edi
 
 This demonstrated the file-processing workflow. It did not validate unattended live operation, editorial quality, monetization eligibility or reposting permission. The source recordings and generated media have not been copied into ClipFarm.
 
+The [workflow comparison](../workflows/clip-generation.md) records the saved artifact evidence, repeat commands, assistant interventions and proposed automated replacements. The [implementation draft](../implementation-plan.md) begins with a local end-to-end proof before adding durable jobs and live capture.
+
 ## Planning history
 
 The current [service plan](../service-plan.md) was brought forward from the earlier planning workspace and marked as a draft under review. The [video comparison](../research/service-plan-video-review.md) is preserved as research, not an implementation mandate.

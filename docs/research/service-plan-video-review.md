@@ -2,7 +2,7 @@
 
 Reviewed 20 November 2026 against an earlier service-plan draft.
 
-Research reference: this report describes the separate upstream checkout and earlier architecture discussion. Recommendations remain proposals. The [current service plan](../service-plan.md) is under review; implementation planning has not started.
+Research reference: this report describes the separate upstream checkout and earlier architecture discussion. Recommendations remain proposals. The [current service plan](../service-plan.md) and [implementation draft](../implementation-plan.md) are under review. The newer implementation sequence starts locally and defers hosting and paid-provider comparisons; the historical recommendations below are not execution instructions.
 
 ## Finding
 
