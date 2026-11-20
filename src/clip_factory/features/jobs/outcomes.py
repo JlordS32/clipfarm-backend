@@ -1,0 +1,194 @@
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+from psycopg.types.json import Jsonb
+
+from .policy import STAGES, WAIT_STATES
+from .records import ADMISSION_LOCK, Row, event
+
+if TYPE_CHECKING:
+    from .queue import JobQueue
+
+
+def fail(
+    queue: JobQueue,
+    job_id: int,
+    token: str,
+    state: str,
+    error: Row,
+    retry_seconds: int | None = None,
+) -> bool:
+    allowed = WAIT_STATES | {"failed", "retry", "queued", "cancelled"}
+    if state not in allowed:
+        raise ValueError("Invalid failure state")
+    delay = queue.policy.retry_seconds if retry_seconds is None else retry_seconds
+    if delay < 0:
+        raise ValueError("Retry delay must be nonnegative")
+    with queue.db.connection() as connection:
+        connection.execute("SELECT pg_advisory_xact_lock(%s)", (ADMISSION_LOCK,))
+        job = queue._owned(connection, job_id, token)
+        if job is None:
+            return False
+        status = "queued" if state in {"retry", "queued"} else state
+        if status == "queued" and job["attempts"] >= queue.policy.max_attempts:
+            status = "failed"
+        ambiguous = error.get("ambiguous") is True
+        if ambiguous:
+            status = "blocked"
+        if status in {"waiting_quota", "auth_required"}:
+            connection.execute("UPDATE jobs SET attempts=attempts-1 WHERE id=%s", (job_id,))
+        connection.execute(
+            "UPDATE invocations SET state=%s,finished_at=CASE WHEN %s THEN NULL ELSE now() END WHERE job_id=%s AND lease_token=%s AND state='reserved'",
+            ("ambiguous" if ambiguous else "failed", ambiguous, job_id, token),
+        )
+        connection.execute(
+            "UPDATE jobs SET status=%s,error=%s,lease_token=NULL,lease_until=NULL,available_at=now()+(%s * interval '1 second') WHERE id=%s",
+            (status, Jsonb(error), delay, job_id),
+        )
+        connection.execute(
+            "UPDATE runs SET state=%s,updated_at=now() WHERE id=%s", (status, job["run_id"])
+        )
+        if status in {"waiting_quota", "auth_required"} or ambiguous:
+            connection.execute(
+                "UPDATE account_state SET state=%s,reason=%s,updated_at=now() WHERE id=1",
+                (status, "ambiguous_invocation" if ambiguous else status),
+            )
+        event(connection, job["run_id"], "failed", {"stage": job["stage"], "state": status})
+        return True
+
+
+def cancel(queue: JobQueue, run_id: str) -> Row:
+    with queue.db.connection() as connection:
+        connection.execute("SELECT pg_advisory_xact_lock(%s)", (ADMISSION_LOCK,))
+        run = connection.execute("SELECT * FROM runs WHERE id=%s FOR UPDATE", (run_id,)).fetchone()
+        if run is None:
+            raise LookupError("Run not found")
+        if run["state"] in {"cancelled", "succeeded"}:
+            return run
+        ambiguous = connection.execute(
+            "UPDATE invocations SET state='ambiguous' WHERE state='reserved' AND job_id IN (SELECT id FROM jobs WHERE run_id=%s) RETURNING id",
+            (run_id,),
+        ).fetchone()
+        if ambiguous:
+            connection.execute(
+                "UPDATE account_state SET state='blocked',reason='cancelled_invocation',updated_at=now() WHERE id=1"
+            )
+        connection.execute(
+            "UPDATE jobs SET status='cancelled',lease_token=NULL,lease_until=NULL WHERE run_id=%s AND status<>'succeeded'",
+            (run_id,),
+        )
+        row = connection.execute(
+            "UPDATE runs SET state='cancelled',updated_at=now() WHERE id=%s RETURNING *", (run_id,)
+        ).fetchone()
+        assert row is not None
+        event(connection, run_id, "cancelled")
+        return row
+
+
+def retry(queue: JobQueue, run_id: str) -> Row:
+    with queue.db.connection() as connection:
+        connection.execute("SELECT pg_advisory_xact_lock(%s)", (ADMISSION_LOCK,))
+        run = connection.execute("SELECT * FROM runs WHERE id=%s FOR UPDATE", (run_id,)).fetchone()
+        if run is None:
+            raise LookupError("Run not found")
+        if run["state"] not in {"failed", "blocked", "waiting_quota", "auth_required"}:
+            raise ValueError("Run is not retryable")
+        if connection.execute(
+            "SELECT 1 FROM invocations i JOIN jobs j ON j.id=i.job_id WHERE j.run_id=%s AND i.state IN ('reserved','ambiguous')",
+            (run_id,),
+        ).fetchone():
+            raise ValueError("Reconcile ambiguous invocation before retry")
+        job = connection.execute(
+            "SELECT * FROM jobs WHERE run_id=%s AND status<>'succeeded' ORDER BY id DESC LIMIT 1",
+            (run_id,),
+        ).fetchone()
+        if job is None:
+            raise ValueError("Run has no retryable stage")
+        if job["attempts"] >= queue.policy.max_attempts:
+            raise ValueError("Stage attempt budget exhausted")
+        connection.execute(
+            "UPDATE jobs SET status='queued',available_at=now(),error=NULL WHERE id=%s",
+            (job["id"],),
+        )
+        row = connection.execute(
+            "UPDATE runs SET state='queued',updated_at=now() WHERE id=%s RETURNING *", (run_id,)
+        ).fetchone()
+        assert row is not None
+        event(connection, run_id, "retried")
+        return row
+
+
+def complete(
+    queue: JobQueue,
+    job_id: int,
+    token: str,
+    result: Row,
+    artifacts: list[Row],
+    next_stage: str | None,
+) -> bool:
+    if next_stage is not None and next_stage not in STAGES:
+        raise ValueError("Invalid successor stage")
+    with queue.db.connection() as connection:
+        job = queue._owned(connection, job_id, token)
+        if job is None:
+            return False
+        run_id = job["run_id"]
+        if next_stage == "render" and job["stage"] == "assess":
+            rerenders = connection.execute(
+                "SELECT rerenders FROM runs WHERE id=%s", (run_id,)
+            ).fetchone()
+            if rerenders is None or rerenders["rerenders"] <= job["revision"]:
+                raise ValueError("A rerender must have a durable budget reservation")
+        queue._artifacts(connection, run_id, artifacts, job["stage"])
+        if job["stage"] == "render":
+            revision = connection.execute(
+                "INSERT INTO clip_revisions(run_id,revision,artifact_id,decision,technical) VALUES(%s,%s,%s,%s,%s) RETURNING id",
+                (
+                    run_id,
+                    job["revision"],
+                    result["clip_artifact_id"],
+                    Jsonb(result["decision"]),
+                    Jsonb(result["technical"]),
+                ),
+            ).fetchone()
+            assert revision is not None
+            connection.execute(
+                "UPDATE runs SET current_revision_id=%s,approved_revision_id=NULL WHERE id=%s",
+                (revision["id"], run_id),
+            )
+        if job["stage"] == "assess":
+            connection.execute(
+                "UPDATE clip_revisions SET assessment=%s WHERE id=(SELECT current_revision_id FROM runs WHERE id=%s)",
+                (Jsonb(result.get("assessment", {})), run_id),
+            )
+        revision_number = job["revision"] + int(job["stage"] == "assess" and next_stage == "render")
+        disposition = result.get("disposition")
+        if disposition is None and next_stage is None:
+            decision = result.get("decision", {})
+            disposition = decision.get("disposition") if isinstance(decision, dict) else None
+        connection.execute(
+            "UPDATE jobs SET status='succeeded',result=%s,lease_token=NULL,lease_until=NULL WHERE id=%s",
+            (Jsonb(result), job_id),
+        )
+        connection.execute(
+            "UPDATE invocations SET state='completed',finished_at=now() WHERE job_id=%s AND lease_token=%s AND state='reserved'",
+            (job_id, token),
+        )
+        connection.execute(
+            "UPDATE runs SET context=context || %s,state=%s,revision=%s,disposition=COALESCE(%s,disposition),updated_at=now() WHERE id=%s",
+            (
+                Jsonb(result),
+                "queued" if next_stage else "succeeded",
+                revision_number,
+                disposition,
+                run_id,
+            ),
+        )
+        if next_stage:
+            connection.execute(
+                "INSERT INTO jobs(run_id,stage,revision) VALUES(%s,%s,%s)",
+                (run_id, next_stage, revision_number),
+            )
+        event(connection, run_id, "completed", {"stage": job["stage"], "next_stage": next_stage})
+        return True

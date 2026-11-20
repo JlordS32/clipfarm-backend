@@ -31,14 +31,14 @@ dist/
 *.egg-info/
 
 # Runtime state, media, models and diagnostics
-var/
-data/
-jobs/
-recordings/
-artifacts/
-models/
-logs/
-tmp/
+/var/
+/data/
+/jobs/
+/recordings/
+/artifacts/
+/models/
+/logs/
+/tmp/
 *.log
 *.pid
 *.sqlite

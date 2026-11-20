@@ -8,16 +8,26 @@ version = "0.1.0"
 description = "Local-first streamer clip pipeline"
 requires-python = ">=3.12"
 dependencies = [
+    "fastapi>=0.165.0",
     "faster-whisper>=1.2.1",
+    "filelock>=4.2.12",
     "numpy>=2.5.5",
+    "psycopg[binary,pool]>=3.3.9",
     "pydantic>=2.14.4",
+    "python-multipart>=0.0.34",
+    "uvicorn>=0.54.0",
 ]
 
 [project.scripts]
 clipfarm = "clip_factory.app.cli:main"
+clipfarm-service = "clip_factory.app.service_cli:main"
 
 [dependency-groups]
-dev = ["ruff", "mypy"]
+dev = [
+    "ruff",
+    "mypy",
+    "httpx>=0.28.1",
+]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/clip_factory"]
