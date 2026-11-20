@@ -2,6 +2,8 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .components import ComponentConfig, validate_component_config
+
 
 @dataclass(frozen=True)
 class ServiceSettings:
@@ -17,8 +19,11 @@ class ServiceSettings:
     heartbeat_seconds: float = 5.0
     stage_timeout_seconds: float = 600.0
     idle_seconds: float = 2.0
+    detector_id: str = ComponentConfig().detector_id
+    ranker_id: str = ComponentConfig().ranker_id
 
     def __post_init__(self) -> None:
+        validate_component_config(ComponentConfig(self.detector_id, self.ranker_id))
         if self.host not in {"127.0.0.1", "::1", "localhost"}:
             raise ValueError("The private service must bind to loopback")
         if not 0 < self.port <= 65535:
@@ -44,4 +49,6 @@ class ServiceSettings:
             .expanduser()
             .resolve(),
             editorial_enabled=os.getenv("CLIPFARM_EDITORIAL_ENABLED", "false").lower() == "true",
+            detector_id=os.getenv("CLIPFARM_DETECTOR_ID", defaults.detector_id),
+            ranker_id=os.getenv("CLIPFARM_RANKER_ID", defaults.ranker_id),
         )

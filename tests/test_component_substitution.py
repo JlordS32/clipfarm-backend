@@ -1,0 +1,256 @@
+import hashlib
+import json
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+from typing import Any
+from unittest.mock import Mock, patch
+
+from clip_factory.app.components import (
+    DEFAULT_REGISTRY,
+    ComponentConfig,
+    ComponentRegistry,
+    resolve_components,
+)
+from clip_factory.app.pipeline import run_pipeline
+from clip_factory.app.settings import ServiceSettings
+from clip_factory.app.stages import StageActions
+from clip_factory.features.detection import Candidate
+from clip_factory.features.editorial import Decision, EvidencePacket, PreviewAssessment
+from clip_factory.features.imports import (
+    SourceCredit,
+    SourceRegistrar,
+    import_source,
+    pipeline_snapshot,
+)
+from clip_factory.features.processing import FFmpegRenderer, Transcript, Word, validate_render
+from clip_factory.features.storage import FilesystemArtifactStore
+
+TEST_CONFIG = ComponentConfig("test-proposals-v1", "test-reverse-v1")
+
+
+class FixtureTranscriber:
+    def transcribe(self, source: Path, cache: Path) -> Transcript:
+        return Transcript(
+            source_digest=hashlib.sha256(source.read_bytes()).hexdigest(),
+            producer="test-transcript-v1",
+            words=[Word(text="fixture", start_ms=1100, end_ms=1800)],
+        )
+
+
+class FixtureDetector:
+    def detect(
+        self, transcript: Transcript, energy: list[float], duration_ms: int
+    ) -> list[Candidate]:
+        return [
+            Candidate(
+                candidate_id=str(index),
+                source_digest=transcript.source_digest,
+                start_ms=index * 1000,
+                end_ms=(index + 1) * 1000,
+                score=float(index),
+                producer="test-proposals-v1",
+            )
+            for index in range(2)
+        ]
+
+
+class ReverseRanker:
+    def rank(self, candidates: list[Candidate]) -> list[Candidate]:
+        return list(reversed(candidates))
+
+
+class FixtureAgent:
+    calls = 0
+
+    def select(self, packet: EvidencePacket, directory: str) -> Decision:
+        self.calls += 1
+        first = packet.candidates[0]
+        return Decision(
+            packet_id=packet.packet_id,
+            disposition="keep",
+            reason="contract fixture",
+            start_ms=int(str(first["start_ms"])),
+            end_ms=int(str(first["end_ms"])),
+            title="Fixture",
+            caption="Fixture",
+            layout="blur",
+            evidence_ids=["word-0"],
+            concerns=[],
+        )
+
+    def assess(
+        self, packet: EvidencePacket, decision: Decision, directory: str
+    ) -> PreviewAssessment:
+        self.calls += 1
+        return PreviewAssessment(
+            packet_id=packet.packet_id, outcome="accept", reason="fixture", replacement=None
+        )
+
+
+def fixture_registry() -> ComponentRegistry:
+    return ComponentRegistry(
+        detectors={**DEFAULT_REGISTRY.detectors, TEST_CONFIG.detector_id: FixtureDetector},
+        rankers={**DEFAULT_REGISTRY.rankers, TEST_CONFIG.ranker_id: ReverseRanker},
+    )
+
+
+class ComponentSubstitutionTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        self.root = Path(self.temporary.name)
+        self.source = self.root / "source.mp4"
+        subprocess.run(
+            [
+                "ffmpeg",
+                "-v",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "color=size=160x90:rate=30",
+                "-f",
+                "lavfi",
+                "-i",
+                "sine=frequency=440:sample_rate=16000",
+                "-t",
+                "2",
+                "-c:v",
+                "libx264",
+                "-c:a",
+                "aac",
+                str(self.source),
+            ],
+            check=True,
+            capture_output=True,
+            timeout=30,
+        )
+        self.store = FilesystemArtifactStore(self.root / "store", max_bytes=10000000)
+        self.credit = SourceCredit("fixture", "https://example.com/source")
+        self.source_id = import_source(self.source, self.credit, self.store)
+
+    def test_settings_and_non_preparation_stages_do_not_construct_algorithms(self) -> None:
+        factory = Mock(side_effect=AssertionError("Unexpected algorithm construction"))
+        config = ComponentConfig()
+        registry = ComponentRegistry({config.detector_id: factory}, {config.ranker_id: factory})
+        with patch("clip_factory.app.components.DEFAULT_REGISTRY", registry):
+            settings = ServiceSettings(database_url="unused", artifact_root=self.store.root)
+            claim = {"snapshot": pipeline_snapshot("fixture"), "context": {}, "stage": "render"}
+            actions = StageActions(
+                Mock(), settings, claim, Path(self.temporary.name) / "validation"
+            )
+            with patch.object(actions, "render", return_value=({}, None)):
+                actions.execute()
+            factory.assert_not_called()
+
+    def test_named_configuration_drives_real_preparation_and_downstream_render(self) -> None:
+        resolved = resolve_components(TEST_CONFIG, fixture_registry())
+        report = json.loads(
+            run_pipeline(
+                self.source_id,
+                self.store,
+                FixtureTranscriber(),
+                resolved.detector,
+                resolved.ranker,
+                FixtureAgent(),
+                FFmpegRenderer(),
+                self.root / "runs",
+                component_ids=resolved.config.snapshot(),
+            ).read_text()
+        )
+        self.assertEqual(report["status"], "ready_for_review")
+        self.assertEqual(report["decision"]["start_ms"], 1000)
+        self.assertEqual(report["component_ids"], TEST_CONFIG.snapshot())
+        self.assertFalse(report["owner_approved"])
+        validate_render(self.store.path_for(report["clip_artifact_id"]), 1000)
+
+    def test_unknown_component_identifiers_fail_closed(self) -> None:
+        for config in (
+            ComponentConfig(detector_id="arbitrary.module:Factory"),
+            ComponentConfig(ranker_id="unknown"),
+        ):
+            with self.subTest(config=config), self.assertRaises(ValueError):
+                resolve_components(config)
+        with self.assertRaises(ValueError):
+            ServiceSettings(database_url="unused", detector_id="unknown")
+
+    def test_invalid_detector_and_ranker_outputs_stop_before_editorial(self) -> None:
+        transcript = FixtureTranscriber().transcribe(self.source, self.root)
+        valid = FixtureDetector().detect(transcript, [], 2000)
+        bad_cases: list[tuple[list[Candidate], list[Candidate]]] = [
+            ([valid[0].model_copy(update={"source_digest": "wrong"})], []),
+            ([valid[0].model_copy(update={"start_ms": -1})], []),
+            ([valid[0].model_copy(update={"end_ms": 2001})], []),
+            ([valid[0].model_copy(update={"score": float("nan")})], []),
+            ([valid[0], valid[0]], []),
+            (valid, [valid[0].model_copy(update={"candidate_id": "invented"})]),
+            (valid, [valid[0].model_copy(update={"end_ms": 999})]),
+            (valid, [valid[0].model_copy(update={"score": float("inf")})]),
+            (valid, [valid[0], valid[0]]),
+        ]
+        for index, (proposals, ranked) in enumerate(bad_cases):
+            with self.subTest(index=index):
+                detector = Mock()
+                detector.detect.return_value = proposals
+                ranker = Mock()
+                ranker.rank.return_value = ranked
+                config = ComponentConfig("bad-detector", "bad-ranker")
+                resolved = resolve_components(
+                    config,
+                    ComponentRegistry(
+                        {config.detector_id: lambda detector=detector: detector},
+                        {config.ranker_id: lambda ranker=ranker: ranker},
+                    ),
+                )
+                agent = Mock()
+                agent.calls = 0
+                agent.executions = []
+                renderer = Mock()
+                report = json.loads(
+                    run_pipeline(
+                        self.source_id,
+                        self.store,
+                        FixtureTranscriber(),
+                        resolved.detector,
+                        resolved.ranker,
+                        agent,
+                        renderer,
+                        self.root / "invalid-runs",
+                    ).read_text()
+                )
+                self.assertEqual(report["status"], "needs_review")
+                self.assertIn("error", report)
+                agent.select.assert_not_called()
+                renderer.render.assert_not_called()
+
+    def test_submission_and_worker_preserve_recorded_component_configuration(self) -> None:
+        queue = Mock()
+        queue.submit.side_effect = lambda *args: {"snapshot": args[2], "metadata": args[1]}
+        submitted = SourceRegistrar(
+            queue,
+            self.store,
+            self.root / "work",
+            storage_limit_bytes=10000000,
+            **TEST_CONFIG.snapshot(),
+        ).submit_file(self.source, self.credit, "configured-model", "test-key")
+        self.assertEqual(submitted["snapshot"]["detector_id"], TEST_CONFIG.detector_id)
+        snapshot = pipeline_snapshot("configured-model", **TEST_CONFIG.snapshot())
+        claim: dict[str, Any] = {
+            "context": {},
+            "snapshot": snapshot,
+            "stage": "prepare",
+            "source_metadata": submitted["metadata"],
+        }
+        workspace = self.root / "attempt"
+        workspace.mkdir()
+        settings = ServiceSettings(database_url="unused", artifact_root=self.store.root)
+        self.assertNotEqual(settings.detector_id, TEST_CONFIG.detector_id)
+        with (
+            patch("clip_factory.app.components.DEFAULT_REGISTRY", fixture_registry()),
+            patch("clip_factory.app.stages.WhisperTranscriber", return_value=FixtureTranscriber()),
+        ):
+            result = StageActions(queue, settings, claim, workspace).execute()
+        self.assertEqual(result["next_stage"], "select")
+        self.assertEqual([c["candidate_id"] for c in result["result"]["candidates"]], ["1", "0"])

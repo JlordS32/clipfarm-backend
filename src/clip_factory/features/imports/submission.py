@@ -6,6 +6,7 @@ from importlib.metadata import version
 from pathlib import Path
 from typing import TYPE_CHECKING, BinaryIO
 
+from clip_factory.features.detection import DEFAULT_DETECTOR_ID, DEFAULT_RANKER_ID
 from clip_factory.features.editorial import RUNTIME_POLICY_VERSION
 from clip_factory.features.storage import FilesystemArtifactStore
 
@@ -18,15 +19,20 @@ MODEL_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}")
 COPY_CHUNK_BYTES = 1048576
 
 
-def pipeline_snapshot(model: str) -> dict[str, object]:
+def pipeline_snapshot(
+    model: str,
+    *,
+    detector_id: str = DEFAULT_DETECTOR_ID,
+    ranker_id: str = DEFAULT_RANKER_ID,
+) -> dict[str, object]:
     if not MODEL_NAME.fullmatch(model):
         raise ValueError("Invalid model identifier")
     return {
         "pipeline_version": "p3-offline-v2",
         "model": model,
         "editorial_runtime": RUNTIME_POLICY_VERSION,
-        "detector_id": "heuristic-v1",
-        "ranker_id": "source-relative-v1",
+        "detector_id": detector_id,
+        "ranker_id": ranker_id,
         "transcriber_id": "whisper-small-cpu-int8-v1",
         "renderer_id": "ffmpeg-v1",
         "source_max_ms": 120000,
@@ -46,12 +52,17 @@ class SourceRegistrar:
         work_root: Path,
         upload_limit_bytes: int = 134217728,
         storage_limit_bytes: int = 5368709120,
+        *,
+        detector_id: str = DEFAULT_DETECTOR_ID,
+        ranker_id: str = DEFAULT_RANKER_ID,
     ) -> None:
         self.queue = queue
         self.store = store
         self.work_root = work_root.resolve()
         self.upload_limit_bytes = upload_limit_bytes
         self.storage_limit_bytes = storage_limit_bytes
+        self.detector_id = detector_id
+        self.ranker_id = ranker_id
         if store.max_bytes is None or store.max_bytes > storage_limit_bytes:
             raise ValueError("Source registration requires a byte-bounded artifact store")
 
@@ -64,7 +75,7 @@ class SourceRegistrar:
     def submit_stream(
         self, stream: BinaryIO, credit: SourceCredit, model: str, idempotency_key: str
     ) -> dict[str, object]:
-        snapshot = pipeline_snapshot(model)
+        snapshot = pipeline_snapshot(model, detector_id=self.detector_id, ranker_id=self.ranker_id)
         if not idempotency_key.strip() or len(idempotency_key) > 200:
             raise ValueError("Idempotency key must contain 1-200 characters")
         staging = self.work_root / "ingest"

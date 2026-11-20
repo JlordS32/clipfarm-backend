@@ -24,6 +24,8 @@ def run_pipeline(
     agent: EditorialAgent,
     renderer: ClipRenderer,
     root: Path,
+    *,
+    component_ids: dict[str, str] | None = None,
 ) -> Path:
     work = root.resolve() / str(uuid4())
     work.mkdir(parents=True)
@@ -37,6 +39,7 @@ def run_pipeline(
         "agent": type(agent).__name__,
         "model": str(getattr(agent, "model", "test-adapter")),
         "pipeline_version": "p2-offline-v1",
+        "component_ids": component_ids or {},
     }
     try:
         packet, source = prepare_packet(source_id, store, transcriber, detector, ranker, work)

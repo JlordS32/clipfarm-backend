@@ -1,7 +1,6 @@
 from pathlib import Path
 from typing import Any
 
-from clip_factory.features.detection import HeuristicDetector, ScoreRanker
 from clip_factory.features.editorial import CodexAgent, Decision, validate_decision
 from clip_factory.features.imports import SourceCredit, import_source, pipeline_snapshot
 from clip_factory.features.jobs import JobQueue
@@ -13,6 +12,7 @@ from clip_factory.features.processing import (
 )
 from clip_factory.features.storage import FilesystemArtifactStore
 
+from .components import ComponentConfig, resolve_components, validate_component_config
 from .editing import render_preview
 from .preparation import prepare_packet
 from .settings import ServiceSettings
@@ -34,7 +34,9 @@ class StageActions:
 
     def execute(self) -> dict[str, Any]:
         snapshot = self.claim["snapshot"]
-        if snapshot != pipeline_snapshot(snapshot["model"]):
+        components = ComponentConfig.from_snapshot(snapshot)
+        validate_component_config(components)
+        if snapshot != pipeline_snapshot(snapshot["model"], **components.snapshot()):
             raise ValueError("Installed pipeline differs from the submitted configuration snapshot")
         actions = {
             "prepare": self.prepare,
@@ -58,8 +60,9 @@ class StageActions:
             }
         )
         transcriber = WhisperTranscriber()
+        components = resolve_components(ComponentConfig.from_snapshot(self.claim["snapshot"]))
         packet, source = prepare_packet(
-            source_id, store, transcriber, HeuristicDetector(), ScoreRanker(), self.workspace
+            source_id, store, transcriber, components.detector, components.ranker, self.workspace
         )
         transcript = transcriber.transcribe(source, self.workspace.parent / "transcripts")
         return {

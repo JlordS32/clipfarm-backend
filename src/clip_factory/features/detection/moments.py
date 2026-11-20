@@ -1,11 +1,11 @@
 import hashlib
 import re
-from typing import Protocol
 
 import numpy as np
-from pydantic import BaseModel, ConfigDict
 
 from clip_factory.features.processing import Transcript
+
+from .contracts import DEFAULT_DETECTOR_ID, Candidate
 
 HYPE_WORDS = re.compile(
     r"\b(no way|oh my god|omg|what|wait|bro|let'?s go|holy|insane|crazy|yo+|wtf|dude|look at|nah|run|go go)\b",
@@ -13,38 +13,19 @@ HYPE_WORDS = re.compile(
 )
 
 
-class Candidate(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
-    candidate_id: str
-    source_digest: str = ""
-    start_ms: int
-    end_ms: int
-    score: float
-    producer: str = "heuristic-v1"
-    score_meaning: str = "relative activity within this source; not a probability"
-
-
-class MomentDetector(Protocol):
-    def detect(
-        self, transcript: Transcript, energy: list[float], duration_ms: int
-    ) -> list[Candidate]: ...
-
-
-class CandidateRanker(Protocol):
-    def rank(self, candidates: list[Candidate]) -> list[Candidate]: ...
-
-
 class ScoreRanker:
     def rank(self, candidates: list[Candidate]) -> list[Candidate]:
         if len({c.source_digest for c in candidates}) > 1:
             raise ValueError("Relative activity scores cannot rank different sources together")
-        if any(c.producer != "heuristic-v1" for c in candidates):
+        if any(c.producer != DEFAULT_DETECTOR_ID for c in candidates):
             raise ValueError("Unsupported score producer")
         return sorted(candidates, key=lambda c: (-c.score, c.start_ms, c.candidate_id))
 
 
 class HeuristicDetector:
     def __init__(self, window_ms: int = 25000, top: int = 3) -> None:
+        if window_ms <= 0 or top <= 0:
+            raise ValueError("Detector window and proposal count must be positive")
         self.window_ms = window_ms
         self.top = top
 

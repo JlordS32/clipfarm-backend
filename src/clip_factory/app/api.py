@@ -28,7 +28,13 @@ def create_app(settings: ServiceSettings, database: Database | None = None) -> F
     queue = JobQueue(db)
     store = FilesystemArtifactStore(settings.artifact_root, settings.storage_limit_bytes)
     registrar = SourceRegistrar(
-        queue, store, settings.work_root, settings.upload_limit_bytes, settings.storage_limit_bytes
+        queue,
+        store,
+        settings.work_root,
+        settings.upload_limit_bytes,
+        settings.storage_limit_bytes,
+        detector_id=settings.detector_id,
+        ranker_id=settings.ranker_id,
     )
 
     @asynccontextmanager

@@ -1,7 +1,12 @@
 import json
 from pathlib import Path
 
-from clip_factory.features.detection import CandidateRanker, MomentDetector
+from clip_factory.features.detection import (
+    CandidateRanker,
+    MomentDetector,
+    validate_proposals,
+    validate_ranking,
+)
 from clip_factory.features.editorial import EvidencePacket
 from clip_factory.features.processing import Transcriber, audio_energy, sample_frames
 from clip_factory.features.storage import ArtifactStore
@@ -26,7 +31,10 @@ def prepare_packet(
     transcript = transcriber.transcribe(source, work.parent / "transcripts")
     if transcript.source_digest != manifest["media_artifact_id"]:
         raise ValueError("Transcript does not match source digest")
-    candidates = ranker.rank(detector.detect(transcript, audio_energy(source, work), duration))
+    proposals = detector.detect(transcript, audio_energy(source, work), duration)
+    validate_proposals(proposals, transcript.source_digest, duration)
+    candidates = ranker.rank(list(proposals))
+    validate_ranking(proposals, candidates)
     packet = EvidencePacket(
         packet_id=source_id,
         duration_ms=duration,
