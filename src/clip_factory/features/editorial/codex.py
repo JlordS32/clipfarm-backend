@@ -1,6 +1,7 @@
 import json
 import subprocess
 import time
+from contextlib import suppress
 from pathlib import Path
 from typing import TypeVar
 
@@ -8,7 +9,13 @@ from pydantic import BaseModel
 
 from .contracts import Decision, EvidencePacket, PreviewAssessment
 from .policy import RUNTIME_POLICY_VERSION, editorial_arguments, restricted_catalog
-from .runtime import codex_command, execution_usage, run_editorial, subscription_environment
+from .runtime import (
+    EditorialFailure,
+    codex_command,
+    execution_usage,
+    run_editorial,
+    subscription_environment,
+)
 
 Response = TypeVar("Response", bound=BaseModel)
 EDITORIAL_INSTRUCTIONS = (
@@ -47,49 +54,83 @@ class CodexAgent:
     ) -> Response:
         if self.calls >= self.max_calls:
             raise RuntimeError("Editorial invocation budget exhausted")
-        prefix = codex_command()
-        environment = subscription_environment()
-        login = subprocess.run(
-            prefix + ["login", "status"],
-            capture_output=True,
-            text=True,
-            env=environment,
-            timeout=15,
-            check=False,
-        )
-        if login.returncode or "ChatGPT" not in login.stdout + login.stderr:
-            raise RuntimeError("auth_required: ChatGPT subscription authentication expected")
-        directory.mkdir(parents=True, exist_ok=True)
-        catalog = restricted_catalog(prefix, environment, directory, self.model)
-        number = self.calls + 1
-        schema_path = directory / f"schema-{number}.json"
-        final_path = directory / f"final-{number}.json"
-        schema_path.write_text(json.dumps(schema.model_json_schema()), encoding="utf-8")
-        command = prefix + editorial_arguments(self.model, schema_path, final_path, catalog)
-        for frame in packet.frames:
-            command.extend(["--image", str(frame["file"])])
-        command.append("-")
+        try:
+            prefix = codex_command()
+            environment = subscription_environment()
+            login = subprocess.run(
+                prefix + ["login", "status"],
+                capture_output=True,
+                text=True,
+                env=environment,
+                timeout=15,
+                check=False,
+            )
+            if login.returncode or "ChatGPT" not in login.stdout + login.stderr:
+                raise EditorialFailure(
+                    "ChatGPT subscription authentication expected",
+                    state="auth_required",
+                    ambiguous=False,
+                )
+            directory.mkdir(parents=True, exist_ok=True)
+            catalog = restricted_catalog(prefix, environment, directory, self.model)
+            number = self.calls + 1
+            schema_path = directory / f"schema-{number}.json"
+            final_path = directory / f"final-{number}.json"
+            schema_path.write_text(json.dumps(schema.model_json_schema()), encoding="utf-8")
+            command = prefix + editorial_arguments(self.model, schema_path, final_path, catalog)
+            for frame in packet.frames:
+                command.extend(["--image", str(frame["file"])])
+            command.append("-")
+        except EditorialFailure:
+            raise
+        except (ValueError, RuntimeError, OSError, subprocess.SubprocessError) as error:
+            raise EditorialFailure("Editorial preflight failed", ambiguous=False) from error
         self.calls += 1
         prompt = EDITORIAL_INSTRUCTIONS + task + "\nPACKET:\n" + packet.model_dump_json()
         started = time.monotonic()
-        run_editorial(
-            command,
-            prompt,
-            directory,
-            directory / f"events-{number}.jsonl",
-            self.timeout_seconds,
-            environment,
-        )
-        metadata = {
+        events_path = directory / f"events-{number}.jsonl"
+        metadata: dict[str, object] = {
             "model": self.model,
             "runtime_policy": RUNTIME_POLICY_VERSION,
             "prompt_version": "editorial-v1",
             "call": number,
-            "elapsed_seconds": round(time.monotonic() - started, 3),
-            "usage": execution_usage(directory / f"events-{number}.jsonl"),
+            "events_file": events_path.name,
         }
-        self.executions.append(metadata)
-        (directory / f"execution-{number}.json").write_text(
-            json.dumps(metadata, indent=2), encoding="utf-8"
-        )
+        try:
+            run_editorial(
+                command,
+                prompt,
+                directory,
+                events_path,
+                self.timeout_seconds,
+                environment,
+            )
+            try:
+                metadata["usage"] = execution_usage(events_path)
+                completed = any(
+                    json.loads(line).get("type") == "turn.completed"
+                    for line in events_path.read_text(encoding="utf-8").splitlines()
+                )
+            except (OSError, RuntimeError, ValueError, TypeError, AttributeError) as error:
+                raise EditorialFailure(
+                    "Editorial execution evidence is invalid", ambiguous=True
+                ) from error
+            if not completed:
+                raise EditorialFailure("Editorial completion was not observed", ambiguous=True)
+        except EditorialFailure as error:
+            metadata["failure"] = {"state": error.state, "ambiguous": error.ambiguous}
+            raise
+        finally:
+            metadata["elapsed_seconds"] = round(time.monotonic() - started, 3)
+            if events_path.is_file() and "usage" not in metadata:
+                try:
+                    metadata["usage"] = execution_usage(events_path)
+                except (OSError, RuntimeError, ValueError, TypeError, AttributeError):
+                    pass
+            self.executions.append(metadata)
+            # Diagnostic publication must not turn an ambiguous transport into a retryable OSError.
+            with suppress(OSError):
+                (directory / f"execution-{number}.json").write_text(
+                    json.dumps(metadata, indent=2), encoding="utf-8"
+                )
         return schema.model_validate_json(final_path.read_text(encoding="utf-8"))

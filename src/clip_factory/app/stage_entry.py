@@ -3,6 +3,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+from clip_factory.features.editorial import EditorialFailure
 from clip_factory.features.jobs import JobQueue
 from clip_factory.infrastructure.database import Database
 
@@ -18,7 +19,7 @@ def main() -> None:
     try:
         outcome = StageActions(JobQueue(database), settings, claim, claim_file.parent).execute()
     except (ValueError, RuntimeError, OSError, subprocess.SubprocessError) as error:
-        state = "retry"
+        state: str = error.state if isinstance(error, EditorialFailure) else "retry"
         message = str(error)
         if isinstance(error, ValueError):
             state = "failed" if claim["stage"] not in {"select", "assess"} else "retry"
@@ -31,7 +32,10 @@ def main() -> None:
             state = "auth_required"
         for events in claim_file.parent.glob("events-*.jsonl"):
             for line in events.read_text(encoding="utf-8").splitlines():
-                event = json.loads(line)
+                try:
+                    event = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
                 if event.get("type") in {"error", "turn.failed"}:
                     text = json.dumps(event).lower()
                     if "usage_limit_reached" in text or "quota_exceeded" in text:
@@ -46,7 +50,9 @@ def main() -> None:
                 "error": {
                     "kind": type(error).__name__,
                     "reason": state,
-                    "ambiguous": isinstance(error, subprocess.TimeoutExpired)
+                    "ambiguous": error.ambiguous
+                    if isinstance(error, EditorialFailure)
+                    else isinstance(error, subprocess.TimeoutExpired)
                     and claim["stage"] in {"select", "assess"},
                 },
             }

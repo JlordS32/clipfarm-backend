@@ -1,0 +1,262 @@
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from clip_factory.app import stage_entry
+from clip_factory.features.editorial import CodexAgent, EditorialFailure, EvidencePacket
+from clip_factory.features.editorial.runtime import run_editorial, subscription_environment
+
+
+class EditorialTransportTests(unittest.TestCase):
+    def execute(self, program: str) -> EditorialFailure:
+        with tempfile.TemporaryDirectory() as root:
+            directory = Path(root)
+            with self.assertRaises(EditorialFailure) as raised:
+                run_editorial(
+                    [sys.executable, "-c", program],
+                    "",
+                    directory,
+                    directory / "events.jsonl",
+                    10,
+                    subscription_environment(),
+                )
+            return raised.exception
+
+    def test_unknown_post_launch_exit_is_ambiguous(self) -> None:
+        failure = self.execute("import sys; sys.exit(1)")
+        self.assertEqual(failure.state, "blocked")
+        self.assertTrue(failure.ambiguous)
+
+    def test_transport_disconnect_is_ambiguous(self) -> None:
+        with tempfile.TemporaryDirectory() as root:
+            directory = Path(root)
+            with (
+                patch("clip_factory.features.editorial.runtime.subprocess.Popen") as launch,
+                patch("clip_factory.features.editorial.runtime.subprocess.run"),
+                self.assertRaises(EditorialFailure) as raised,
+            ):
+                launch.return_value.communicate.side_effect = [OSError("disconnected"), (None, "")]
+                run_editorial(
+                    ["fixture"],
+                    "",
+                    directory,
+                    directory / "events.jsonl",
+                    10,
+                    subscription_environment(),
+                )
+            self.assertEqual(raised.exception.state, "blocked")
+            self.assertTrue(raised.exception.ambiguous)
+            launch.return_value.kill.assert_called_once()
+
+    def test_only_reported_quota_auth_and_model_errors_are_known(self) -> None:
+        for code, state in [
+            ("usage_limit_reached", "waiting_quota"),
+            ("authentication_error", "auth_required"),
+            ("model_not_found", "blocked"),
+        ]:
+            with self.subTest(code=code):
+                event = json.dumps({"type": "turn.failed", "error": {"code": code}})
+                failure = self.execute(f"import sys; print({event!r},flush=True); sys.exit(1)")
+                self.assertEqual(failure.state, state)
+                self.assertFalse(failure.ambiguous)
+        event = json.dumps({"type": "item.completed", "item": {"text": "quota_exceeded"}})
+        self.assertTrue(self.execute(f"import sys; print({event!r}); sys.exit(1)").ambiguous)
+
+    def test_failed_process_creation_is_not_a_launched_call(self) -> None:
+        with tempfile.TemporaryDirectory() as root:
+            directory = Path(root)
+            with self.assertRaises(EditorialFailure) as raised:
+                run_editorial(
+                    [str(directory / "missing-executable")],
+                    "",
+                    directory,
+                    directory / "events.jsonl",
+                    10,
+                    subscription_environment(),
+                )
+            self.assertEqual(raised.exception.state, "blocked")
+            self.assertFalse(raised.exception.ambiguous)
+
+    def test_timeout_remains_compatible_and_ambiguous(self) -> None:
+        with tempfile.TemporaryDirectory() as root:
+            directory = Path(root)
+            with self.assertRaises(subprocess.TimeoutExpired) as raised:
+                run_editorial(
+                    [sys.executable, "-c", "import time; time.sleep(30)"],
+                    "",
+                    directory,
+                    directory / "events.jsonl",
+                    1,
+                    subscription_environment(),
+                )
+            self.assertIsInstance(raised.exception, EditorialFailure)
+            self.assertTrue(raised.exception.ambiguous)
+
+
+class EditorialFailurePropagationTests(unittest.TestCase):
+    def test_completion_read_and_malformed_event_failures_remain_ambiguous(self) -> None:
+        original_read = Path.read_text
+        for fault in ("completion_read", "non_dict_event"):
+            with self.subTest(fault=fault), tempfile.TemporaryDirectory() as root:
+                directory = Path(root)
+                agent = CodexAgent("fixture")
+                event_reads = 0
+
+                def read(path: Path, *args: object, fault: str = fault, **kwargs: object) -> str:
+                    nonlocal event_reads
+                    if path.name == "events-1.jsonl":
+                        event_reads += 1
+                        if fault == "completion_read" and event_reads == 2:
+                            raise OSError("completion record became unavailable")
+                    return original_read(path, *args, **kwargs)
+
+                def transport(*args: object, fault: str = fault) -> None:
+                    events = args[3]
+                    assert isinstance(events, Path)
+                    payload = (
+                        []
+                        if fault == "non_dict_event"
+                        else {"type": "turn.completed", "usage": {"input_tokens": 7}}
+                    )
+                    events.write_text(json.dumps(payload), encoding="utf-8")
+
+                with (
+                    patch(
+                        "clip_factory.features.editorial.codex.codex_command",
+                        return_value=["fixture"],
+                    ),
+                    patch(
+                        "clip_factory.features.editorial.codex.subprocess.run",
+                        return_value=subprocess.CompletedProcess([], 0, "ChatGPT", ""),
+                    ),
+                    patch(
+                        "clip_factory.features.editorial.codex.restricted_catalog",
+                        return_value=directory / "models.json",
+                    ),
+                    patch(
+                        "clip_factory.features.editorial.codex.run_editorial", side_effect=transport
+                    ),
+                    patch.object(Path, "read_text", new=read),
+                    self.assertRaises(EditorialFailure) as raised,
+                ):
+                    agent.select(self.packet(), root)
+                self.assertTrue(raised.exception.ambiguous)
+                self.assertEqual(raised.exception.state, "blocked")
+                self.assertEqual(agent.calls, 1)
+                metadata = json.loads((directory / "execution-1.json").read_text())
+                self.assertEqual(metadata["failure"], {"state": "blocked", "ambiguous": True})
+                self.assertEqual(agent.executions, [metadata])
+                if fault == "completion_read":
+                    self.assertEqual(metadata["usage"], {"input_tokens": 7})
+
+    def packet(self) -> EvidencePacket:
+        return EvidencePacket(
+            packet_id="source",
+            duration_ms=1000,
+            source_credit={},
+            transcript=[],
+            frames=[],
+            candidates=[],
+        )
+
+    def test_preflight_configuration_failure_blocks_without_launch(self) -> None:
+        with (
+            tempfile.TemporaryDirectory() as root,
+            patch(
+                "clip_factory.features.editorial.codex.codex_command",
+                side_effect=RuntimeError("missing"),
+            ),
+            patch("clip_factory.features.editorial.codex.run_editorial") as launch,
+            self.assertRaises(EditorialFailure) as raised,
+        ):
+            CodexAgent("fixture").select(self.packet(), root)
+        self.assertEqual(raised.exception.state, "blocked")
+        self.assertFalse(raised.exception.ambiguous)
+        launch.assert_not_called()
+
+    def test_failure_retains_event_metadata_and_is_propagated_to_stage(self) -> None:
+        def failed_transport(*args: object) -> None:
+            events = args[3]
+            assert isinstance(events, Path)
+            events.write_text(json.dumps({"type": "turn.completed", "usage": {"input_tokens": 7}}))
+            raise EditorialFailure("transport exited", ambiguous=True)
+
+        with tempfile.TemporaryDirectory() as root:
+            directory = Path(root)
+            agent = CodexAgent("fixture")
+            with (
+                patch(
+                    "clip_factory.features.editorial.codex.codex_command", return_value=["fixture"]
+                ),
+                patch(
+                    "clip_factory.features.editorial.codex.subprocess.run",
+                    return_value=subprocess.CompletedProcess([], 0, "ChatGPT", ""),
+                ),
+                patch(
+                    "clip_factory.features.editorial.codex.restricted_catalog",
+                    return_value=directory / "models.json",
+                ),
+                patch(
+                    "clip_factory.features.editorial.codex.run_editorial",
+                    side_effect=failed_transport,
+                ),
+                self.assertRaises(EditorialFailure),
+            ):
+                agent.select(self.packet(), root)
+            metadata = json.loads((directory / "execution-1.json").read_text())
+            self.assertEqual(metadata["usage"], {"input_tokens": 7})
+            self.assertEqual(metadata["failure"], {"state": "blocked", "ambiguous": True})
+            self.assertEqual(agent.executions, [metadata])
+
+            claim = directory / "claim.json"
+            claim.write_text(json.dumps({"stage": "select", "context": {}}))
+            with (
+                patch.object(sys, "argv", ["stage_entry", str(claim)]),
+                patch.object(stage_entry.ServiceSettings, "from_env"),
+                patch.object(stage_entry, "Database"),
+                patch.object(
+                    stage_entry.StageActions,
+                    "execute",
+                    side_effect=EditorialFailure("unknown", ambiguous=True),
+                ),
+            ):
+                stage_entry.main()
+            failure = json.loads((directory / "outcome.json").read_text())["failure"]
+            self.assertEqual(failure["state"], "blocked")
+            self.assertTrue(failure["error"]["ambiguous"])
+
+    def test_exit_without_terminal_completion_remains_ambiguous(self) -> None:
+        def incomplete_transport(*args: object) -> None:
+            events = args[3]
+            assert isinstance(events, Path)
+            events.write_text(json.dumps({"type": "thread.started"}))
+
+        with tempfile.TemporaryDirectory() as root:
+            with (
+                patch(
+                    "clip_factory.features.editorial.codex.codex_command", return_value=["fixture"]
+                ),
+                patch(
+                    "clip_factory.features.editorial.codex.subprocess.run",
+                    return_value=subprocess.CompletedProcess([], 0, "ChatGPT", ""),
+                ),
+                patch(
+                    "clip_factory.features.editorial.codex.restricted_catalog",
+                    return_value=Path(root) / "models.json",
+                ),
+                patch(
+                    "clip_factory.features.editorial.codex.run_editorial",
+                    side_effect=incomplete_transport,
+                ),
+                self.assertRaises(EditorialFailure) as raised,
+            ):
+                CodexAgent("fixture").select(self.packet(), root)
+            self.assertTrue(raised.exception.ambiguous)
+
+
+if __name__ == "__main__":
+    unittest.main()

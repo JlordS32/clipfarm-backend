@@ -7,12 +7,14 @@ from .contracts import (
     validate_decision,
 )
 from .policy import RUNTIME_POLICY_VERSION
+from .runtime import EditorialFailure
 
 __all__ = [
     "RUNTIME_POLICY_VERSION",
     "CodexAgent",
     "Decision",
     "EditorialAgent",
+    "EditorialFailure",
     "EvidencePacket",
     "PreviewAssessment",
     "validate_decision",
