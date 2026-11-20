@@ -28,7 +28,7 @@ class ProcessTreeTests(unittest.TestCase):
             stdout=subprocess.PIPE,
             text=True,
         )
-        tree = ProcessTree(process)
+        tree = ProcessTree(process.pid)
         kernel = ctypes.WinDLL("kernel32", use_last_error=True)
         kernel.OpenProcess.argtypes = [ctypes.c_uint32, ctypes.c_int, ctypes.c_uint32]
         kernel.OpenProcess.restype = ctypes.c_void_p

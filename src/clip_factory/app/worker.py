@@ -9,8 +9,23 @@ from typing import Any
 
 from clip_factory.features.jobs import JobQueue
 
-from .process_tree import ProcessTree
+from .process_tree import ProcessTree, ensure_worker_containment
 from .settings import ServiceSettings
+from .stage_bootstrap import (
+    BOOTSTRAP_POLL_SECONDS,
+    BOOTSTRAP_TIMEOUT_SECONDS,
+    PID_FILENAME,
+    READY_FILENAME,
+)
+
+
+def stage_python(environment: dict[str, str]) -> str:
+    if sys.platform == "win32" and sys.prefix != sys.base_prefix:
+        # The venv redirector creates its own child/job before containment can attach.
+        # CPython's launcher marker retains venv resolution when launching the base binary.
+        environment["__PYVENV_LAUNCHER__"] = sys.executable
+        return str(getattr(sys, "_base_executable", sys.executable))
+    return sys.executable
 
 
 class StageProcess:
@@ -27,18 +42,38 @@ class StageProcess:
             CLIPFARM_WORK_ROOT=str(settings.work_root.resolve()),
             CLIPFARM_EDITORIAL_ENABLED=str(settings.editorial_enabled).lower(),
         )
+        ensure_worker_containment()
         self.log = (self.workspace / "process.log").open("w", encoding="utf-8")
         self.process = subprocess.Popen(
-            [sys.executable, "-m", "clip_factory.app.stage_entry", str(path.resolve())],
+            [
+                stage_python(environment),
+                "-m",
+                "clip_factory.app.stage_bootstrap",
+                str(path.resolve()),
+            ],
             env=environment,
             stdout=self.log,
             stderr=self.log,
             creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0),
             start_new_session=os.name != "nt",
         )
+        tree: ProcessTree | None = None
         try:
-            self.tree = ProcessTree(self.process)
-        except OSError:
+            tree = ProcessTree(self.process.pid)
+            pid_path = self.workspace / PID_FILENAME
+            deadline = time.monotonic() + BOOTSTRAP_TIMEOUT_SECONDS
+            while not pid_path.is_file():
+                if self.process.poll() is not None or time.monotonic() >= deadline:
+                    raise OSError("Stage bootstrap did not become ready")
+                time.sleep(BOOTSTRAP_POLL_SECONDS)
+            interpreter_pid = int(pid_path.read_text(encoding="utf-8"))
+            if interpreter_pid != self.process.pid:
+                raise OSError("Stage launch did not preserve the contained interpreter identity")
+            (self.workspace / READY_FILENAME).touch()
+            self.tree = tree
+        except (OSError, ValueError):
+            if tree is not None:
+                tree.close()
             if self.process.poll() is None:
                 self.process.kill()
                 self.process.wait(timeout=15)
