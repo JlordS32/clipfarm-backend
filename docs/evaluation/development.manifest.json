@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "evaluation_id": "development-baseline-v1",
+  "max_cases": 10,
+  "max_total_invocations": 0,
+  "max_invocations_per_case": 3,
+  "cases": [
+    {
+      "case_id": "ordinary-dialogue-development",
+      "category": "ordinary",
+      "source_path": "../../var/evaluation/ordinary-dialogue/source.mp4",
+      "source_digest": "97e4523cbddece4a2229629904805f80160806836e022f55de41ae671fc1bc6f",
+      "credit": {
+        "broadcast_offset_ms": null,
+        "creator": "IShowSpeed",
+        "original_url": "https://www.youtube.com/watch?v=hwSg39yIBGU"
+      },
+      "duration_ms": 90001,
+      "expected": {
+        "disposition": "reject",
+        "reason": "Known ordinary dialogue/travel development sample; prior model results were already observed.",
+        "reviewer": "development assistant",
+        "independent": false
+      },
+      "run_report": "../../var/p2/e13236aa-dca5-4dc5-9f8c-127aeb78c7dd/report.json",
+      "packet_path": "../../var/p2/e13236aa-dca5-4dc5-9f8c-127aeb78c7dd/packet.json"
+    },
+    {
+      "case_id": "quieter-rp-development",
+      "category": "quiet_worthwhile",
+      "source_path": "../../var/evaluation/speed-gta-rp/source.mp4",
+      "source_digest": "c64ad4ac5f26b829bab9a623c78b21b26cd33905237008fe53ce7838ed5f4411",
+      "credit": {
+        "creator": "IShowSpeed",
+        "original_url": "https://www.youtube.com/watch?v=iatsOnNoLiI",
+        "broadcast_offset_ms": null
+      },
+      "duration_ms": 100000,
+      "expected": {
+        "disposition": "needs_review",
+        "reason": "Independent assistant pre-label saw plausible quieter comedy from transcript and sampled frames, without full audio/video review; not a blind human ground truth.",
+        "reviewer": "pre-run assistant",
+        "independent": false
+      },
+      "run_report": "../../var/evaluation/speed-gta-rp/runs/3b2c4865-7cea-4b81-b580-f22f4d809fca/report.json",
+      "packet_path": "../../var/evaluation/speed-gta-rp/runs/3b2c4865-7cea-4b81-b580-f22f4d809fca/packet.json",
+      "artifact_path": "../../var/evaluation/speed-gta-rp/runs/3b2c4865-7cea-4b81-b580-f22f4d809fca/revision-0/clip.mp4"
+    }
+  ]
+}
