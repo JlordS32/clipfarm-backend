@@ -83,6 +83,7 @@ class PostgresQueueTests(unittest.TestCase):
         self.assertNotEqual(run["id"], self.submit(version=2)["id"])
 
     def test_concurrent_claims_and_fair_stream_rotation(self) -> None:
+        self.queue = JobQueue(self.db, QueuePolicy(max_running_prepare=8, max_running_media=8))
         expected = {
             self.submit(source=f"source-{index}", stream=f"stream-{index}")["id"]
             for index in range(8)

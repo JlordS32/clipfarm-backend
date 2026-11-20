@@ -49,7 +49,7 @@ def main() -> None:
     database = Database(settings.database_url)
     try:
         database.migrate()
-        queue = JobQueue(database)
+        queue = JobQueue(database, settings.queue_policy())
         if args.action == "migrate":
             print("Database migrations applied")
         elif args.action == "submit":

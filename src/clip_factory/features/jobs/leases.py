@@ -6,6 +6,7 @@ from uuid import uuid4
 from psycopg import Connection
 
 from .records import ADMISSION_LOCK, Row, event
+from .resources import eligible_media_stages
 
 if TYPE_CHECKING:
     from .queue import JobQueue
@@ -55,8 +56,19 @@ def claim(queue: JobQueue, worker_id: str) -> Row | None:
     with queue.db.connection() as connection:
         connection.execute("SELECT pg_advisory_xact_lock(%s)", (ADMISSION_LOCK,))
         queue._recover(connection)
+        media_stages = eligible_media_stages(connection, queue.policy)
         job = connection.execute(
-            "SELECT j.*,r.source_id,r.source_metadata,r.snapshot,r.context,r.stream_key FROM jobs j JOIN runs r ON r.id=j.run_id JOIN streams s ON s.stream_key=r.stream_key WHERE j.status='queued' AND j.available_at<=now() AND r.state='queued' AND (j.stage NOT IN ('select','assess') OR ((SELECT state FROM account_state WHERE id=1)='ready' AND NOT EXISTS (SELECT 1 FROM jobs active WHERE active.status='running' AND active.stage IN ('select','assess') AND active.lease_until>clock_timestamp()) AND NOT EXISTS(SELECT 1 FROM invocations WHERE state IN ('reserved','ambiguous')))) ORDER BY s.last_claim,j.available_at,j.id FOR UPDATE OF j,s SKIP LOCKED LIMIT 1"
+            "SELECT j.*,r.source_id,r.source_metadata,r.snapshot,r.context,r.stream_key "
+            "FROM jobs j JOIN runs r ON r.id=j.run_id "
+            "JOIN streams s ON s.stream_key=r.stream_key "
+            "WHERE j.status='queued' AND j.available_at<=now() AND r.state='queued' "
+            "AND (j.stage=ANY(%s::text[]) OR (j.stage IN ('select','assess') "
+            "AND (SELECT state FROM account_state WHERE id=1)='ready' "
+            "AND NOT EXISTS (SELECT 1 FROM jobs active WHERE active.status='running' "
+            "AND active.stage IN ('select','assess') AND active.lease_until>clock_timestamp()) "
+            "AND NOT EXISTS(SELECT 1 FROM invocations WHERE state IN ('reserved','ambiguous')))) "
+            "ORDER BY s.last_claim,j.available_at,j.id FOR UPDATE OF j,s SKIP LOCKED LIMIT 1",
+            (media_stages,),
         ).fetchone()
         if job is None:
             return None

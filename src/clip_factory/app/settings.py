@@ -2,7 +2,11 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from clip_factory.features.jobs import QueuePolicy
+
 from .components import ComponentConfig, validate_component_config
+
+DEFAULT_QUEUE_POLICY = QueuePolicy()
 
 
 @dataclass(frozen=True)
@@ -21,9 +25,13 @@ class ServiceSettings:
     idle_seconds: float = 2.0
     detector_id: str = ComponentConfig().detector_id
     ranker_id: str = ComponentConfig().ranker_id
+    max_running_prepare: int = DEFAULT_QUEUE_POLICY.max_running_prepare
+    max_running_render: int = DEFAULT_QUEUE_POLICY.max_running_render
+    max_running_media: int = DEFAULT_QUEUE_POLICY.max_running_media
 
     def __post_init__(self) -> None:
         validate_component_config(ComponentConfig(self.detector_id, self.ranker_id))
+        self.queue_policy()
         if self.host not in {"127.0.0.1", "::1", "localhost"}:
             raise ValueError("The private service must bind to loopback")
         if not 0 < self.port <= 65535:
@@ -32,6 +40,13 @@ class ServiceSettings:
             raise ValueError("Storage and upload limits must be positive")
         if min(self.heartbeat_seconds, self.stage_timeout_seconds, self.idle_seconds) <= 0:
             raise ValueError("Worker intervals must be positive")
+
+    def queue_policy(self) -> QueuePolicy:
+        return QueuePolicy(
+            max_running_prepare=self.max_running_prepare,
+            max_running_render=self.max_running_render,
+            max_running_media=self.max_running_media,
+        )
 
     @classmethod
     def from_env(cls) -> "ServiceSettings":
@@ -51,4 +66,13 @@ class ServiceSettings:
             editorial_enabled=os.getenv("CLIPFARM_EDITORIAL_ENABLED", "false").lower() == "true",
             detector_id=os.getenv("CLIPFARM_DETECTOR_ID", defaults.detector_id),
             ranker_id=os.getenv("CLIPFARM_RANKER_ID", defaults.ranker_id),
+            max_running_prepare=int(
+                os.getenv("CLIPFARM_MAX_RUNNING_PREPARE", str(defaults.max_running_prepare))
+            ),
+            max_running_render=int(
+                os.getenv("CLIPFARM_MAX_RUNNING_RENDER", str(defaults.max_running_render))
+            ),
+            max_running_media=int(
+                os.getenv("CLIPFARM_MAX_RUNNING_MEDIA", str(defaults.max_running_media))
+            ),
         )

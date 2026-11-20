@@ -25,7 +25,7 @@ def create_app(settings: ServiceSettings, database: Database | None = None) -> F
         if owned_database:
             db.close()
         raise
-    queue = JobQueue(db)
+    queue = JobQueue(db, settings.queue_policy())
     store = FilesystemArtifactStore(settings.artifact_root, settings.storage_limit_bytes)
     registrar = SourceRegistrar(
         queue,
