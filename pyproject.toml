@@ -7,6 +7,11 @@ name = "clipfarm"
 version = "0.1.0"
 description = "Local-first streamer clip pipeline"
 requires-python = ">=3.12"
+dependencies = [
+    "faster-whisper>=1.2.1",
+    "numpy>=2.5.5",
+    "pydantic>=2.14.4",
+]
 
 [project.scripts]
 clipfarm = "clip_factory.app.cli:main"
