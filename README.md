@@ -55,7 +55,7 @@ mypy
 python -m unittest discover -s tests -v
 ```
 
-The tests include real FFmpeg rendering and decoding, alongside stubbed editorial orchestration. They do not call the model service or require account credentials. P2's broader editorial and isolation acceptance gates remain open even when these checks pass.
+The tests include real FFmpeg rendering and decoding, alongside stubbed editorial orchestration. They do not call the model service or require account credentials. PostgreSQL integration tests run when their test connection variables are supplied; otherwise they skip. P0/P2's broader editorial and isolation acceptance gates remain open even when these checks pass.
 
 ## Run with your own recording
 
@@ -76,6 +76,20 @@ clipfarm recording.mp4 --creator creator --source-url https://example.com/broadc
 ```
 
 The model name is an explicit example tested with the development account, not a promise of availability on another account. Use an account-available model. The prototype accepts source recordings up to 120 seconds and may return reject or needs_review instead of rendering a clip. It does not upload results.
+
+## Optional local service
+
+The saved-recording service adds a PostgreSQL queue, separate workers and a private local API. Provision a native PostgreSQL server or supply an existing development connection, then follow the [P3/P4 service guide](docs/p3-p4-service.md) for environment variables and worker/API setup. The synchronous `clipfarm` commands above remain available without a database.
+
+After activation and database configuration:
+
+```powershell
+clipfarm-service migrate
+clipfarm-service submit recording.mp4 --creator creator --source-url https://example.com/broadcast --model gpt-5.6-sol --key recording-001
+clipfarm-service status
+```
+
+Run the worker in a separate configured terminal. Submission queues work; it does not produce a clip by itself. Real editorial work is disabled by default while P0 acceptance remains open. This increment does not start live capture or deploy an unattended service.
 
 ## Dependency updates and reproducibility
 

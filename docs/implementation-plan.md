@@ -1,10 +1,10 @@
 # ClipFarm implementation plan
 
-Draft 2 - 20 November 2026. Status: proposed implementation sequence for review.
+Draft 2, status updated 20 November 2026. The sequence remains a planning reference; phase status below distinguishes implemented behavior from open acceptance gates.
 
-Development is authorized through P2. The offline prototype is implemented; [P2 evidence and remaining gates](p2-offline-pipeline.md) distinguish tested behavior from full milestone acceptance. P0 isolation/quality gates remain open. See [P0 evidence](p0-feasibility.md) and [local development](local-development.md) for the earlier increments.
+Development is authorized through P4. The offline prototype and saved-source PostgreSQL/private API increment are implemented. [P2 evidence](p2-offline-pipeline.md) and the [P3/P4 service guide](p3-p4-service.md) distinguish tested behavior from full milestone acceptance. P0 isolation/quality gates remain open. See [P0 evidence](p0-feasibility.md) and [local development](local-development.md) for the earlier increments.
 
-This document turns the [service architecture](service-plan.md) into small, testable work packages. The original draft authorized planning only. The later user instruction authorizes P0/P1 development; database, Discord, containers and deployment remain deferred.
+This document turns the [service architecture](service-plan.md) into small, testable work packages. The original draft authorized planning only. Later user instructions authorize implementation through P4, including native PostgreSQL verification. P5 live capture, Discord, containers and deployment remain deferred.
 
 The sequence is local first: prove one saved recording can become a reviewable clip, then add durable execution, live Twitch capture and operational controls. Initial production stays on the owner's current Windows machine after validation. Cloud hosting is optional later work, with backend components moved gradually. The [workflow comparison](workflows/clip-generation.md) shows how this replaces the assistant's interventions in the earlier iShowSpeed demo.
 
@@ -21,9 +21,9 @@ This revision incorporates the [modularity, observer and scalability review](rev
 | Current heuristic detection as the first baseline | Accepted starting point | Encapsulate the existing signals and scoring; measure its misses without treating its score as editorial approval |
 | Replaceable detection, ranking, editorial and media modules | Required | Typed public contracts and versioned configuration allow later ML adapters without rewriting capture, queues or API clients |
 | Continuous source observation for live operation | Required capability | A deterministic observer watches configured channels and persists capture intent; it does not require the owner to supply each new live URL |
-| Python, FastAPI, Pydantic, PostgreSQL and native media tools | Proposed stack from the service plan | Confirm compatible versions during implementation; no package installation in this planning task |
+| Python, FastAPI, Pydantic, PostgreSQL and native media tools | Implemented local stack through P4 | Locked Python dependencies and native PostgreSQL integration checks; production resource and runtime gates remain open |
 | Local proof before persistence and live operation | Proposed sequence | A small synchronous runner exercises the same feature interfaces that later workers use |
-| Native local PostgreSQL or an owner-provided development database | Proposed development dependency | Resolve access before the durable-job phase; do not introduce Docker or a second queue implementation just to get started |
+| Native local PostgreSQL or an owner-provided development database | Selected development dependency | Native PostgreSQL 18.7 exercised locally; no Docker or SQLite queue substitute |
 | Discord, then a later local frontend | Selected direction | Both use shared application commands and authoritative service state |
 | Deployment, frontend and publishing | Deferred | No host purchase, container files, social account connections or uploading in these work packages |
 
@@ -115,6 +115,8 @@ Before expanding, review the actual clip end to end. Sampled model frames cannot
 
 **Purpose:** survive interrupted work and run bounded workers independently of the command that submitted a clip.
 
+**Current status:** saved-source durable execution is implemented with native PostgreSQL migrations, source/command identity, leased/fenced stages, persistent invocation admission and separate submission/worker commands. The [service guide](p3-p4-service.md) records setup, observed checks and remaining recovery/resource gates. This is not a claim that the full gate below has passed or that P7 production operation is ready.
+
 Planned work:
 
 - Add PostgreSQL migrations for sources/candidates, jobs/attempts, artifacts, decisions/revisions, reviews, worker leases, account state and events. Add capture-specific tables with P5, not empty speculative models now.
@@ -136,6 +138,8 @@ Planned work:
 ### P4. Expose private commands and a review queue
 
 **Purpose:** provide the interface Discord and the future frontend can share.
+
+**Current status:** owner-authenticated local FastAPI routes, bounded multipart imports, job controls, registered artifact Range access, events/account state and exact-revision reviews are implemented and exercised against PostgreSQL. Docs/OpenAPI are disabled; minimal health routes remain public. See [API routes and verification](p3-p4-service.md). Frontend/Discord integration and broader acceptance work remain later milestones.
 
 Planned work:
 

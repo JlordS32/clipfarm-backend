@@ -64,3 +64,12 @@ When implementation is requested:
 - Normal provider sign-in must happen through the supported provider flow. Do not extract tokens or route around usage limits.
 - Do not silently enable paid API fallback, purchased credits, subscription resets or another account.
 - Keep capture and other background resources scoped to the task; release resources started for the task when they are no longer needed.
+
+## Post-coding review and delegation
+
+- For non-trivial implementation increments, use scoped post-coding agents when available: a read-only code reviewer, test runner/writer, scope verifier, documentation updater and security/dependency checker. Combine related audits to control context overhead.
+- Give each agent exact files, requirements, acceptance criteria and relevant check commands. Restrict reviewers and auditors to read-only work by instruction; do not claim tool-enforced permissions unless the tools provide them.
+- Only assigned writers edit files. Assign disjoint file ownership and integrate changes centrally; agents must not overwrite another agent's work or commit concurrently.
+- Cap delegation at one level. Child agents must not spawn further agents. Reuse agents where practical and avoid multi-agent overhead for tiny edits.
+- Record findings, fixes, verification and incomplete checks. If an account usage limit interrupts an agent, continue safe local verification and report the incomplete independent audit. Do not switch accounts or billing routes.
+- Verify and commit each coherent unit centrally. Keep root CLAUDE.md an exact byte-for-byte copy of root AGENTS.md whenever project instructions change.

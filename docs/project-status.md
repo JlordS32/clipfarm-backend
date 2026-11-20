@@ -4,9 +4,9 @@ Updated 20 November 2026.
 
 ## Current phase
 
-P2 offline prototype implemented and exercised. Its full acceptance gates remain open; P3 and deployment have not started. See [P2 status](p2-offline-pipeline.md). Earlier planning/P0/P1 entries below are historical records.
+P3/P4 saved-source service implementation is present: PostgreSQL durable jobs, separate worker processes, a private local API and exact-revision review. See [the service guide](p3-p4-service.md) and [implementation review](reviews/p3-p4-review.md).
 
-Repository setup is complete. The service architecture and a new local-first implementation plan are drafts under user review. P0/P1 development is authorized and has started. Deployment remains deferred.
+P0 runtime isolation and quality, P2 representative editorial/framing acceptance, and longer recovery/resource checks remain open. Real editorial work is disabled by default in the service. Live capture, Discord, frontend, publishing and deployment remain deferred. The entries below retain the earlier setup/planning history; their deferred-work lists describe those earlier increments.
 
 ## Repository setup
 

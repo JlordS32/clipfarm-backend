@@ -13,15 +13,17 @@
 | [Video comparison](research/service-plan-video-review.md) | Evidence and recommendations from the reviewed tutorials | Research reference |
 | [Upstream reference](references/upstream.md) | Source project, attribution and the earlier sample workflow | Reference |
 
-The implementation draft starts with a saved-recording proof, then adds durable execution, API review, one live stream, Discord and a local pilot. Initial production stays on the current machine; gradual cloud migration is optional later work. The P2 offline prototype is implemented; its acceptance gates remain open and deployment remains deferred.
+The implementation draft starts with a saved-recording proof, then adds durable execution, API review, one live stream, Discord and a local pilot. Initial production stays on the current machine; gradual cloud migration is optional later work. The P2 offline prototype and P3/P4 saved-source service are implemented; remaining acceptance gates are documented separately and deployment remains deferred.
 
 Repository conventions are in [AGENTS.md](../AGENTS.md). Onboarding and daily development are in [README.md](../README.md).
 
 ## Development evidence
 
+- [P3/P4 local service, setup, API and remaining gates](p3-p4-service.md)
+- [P3/P4 implementation review and verification](reviews/p3-p4-review.md)
 - [P2 offline pipeline and remaining acceptance gates](p2-offline-pipeline.md)
 
 - [P0 feasibility and open gates](p0-feasibility.md)
 - [Local development and source-import details](local-development.md)
 
-P0/P1 work has started; earlier planning-stage descriptions refer to the initial drafting task.
+Development is authorized through P4. Earlier planning-stage descriptions refer to the initial drafting task; P5 live capture and later milestones remain deferred.
