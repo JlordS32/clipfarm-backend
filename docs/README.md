@@ -15,3 +15,10 @@
 The implementation draft starts with a saved-recording proof, then adds durable execution, API review, one live stream, Discord and a local pilot. Initial production stays on the current machine; gradual cloud migration is optional later work. Application development and deployment have not started.
 
 Repository conventions are in [AGENTS.md](../AGENTS.md). The project overview is in [README.md](../README.md).
+
+## Development evidence
+
+- [P0 feasibility and open gates](p0-feasibility.md)
+- [Local development and implemented P1 increment](local-development.md)
+
+P0/P1 work has started; earlier planning-stage descriptions refer to the initial drafting task.

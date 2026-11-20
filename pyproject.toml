@@ -1,0 +1,27 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "clipfarm"
+version = "0.1.0"
+description = "Local-first streamer clip pipeline"
+requires-python = ">=3.12"
+
+[project.scripts]
+clipfarm = "clip_factory.app.cli:main"
+
+[dependency-groups]
+dev = ["ruff", "mypy"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/clip_factory"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+files = ["src"]

@@ -1,0 +1,40 @@
+import json
+import tempfile
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from clip_factory.features.processing import inspect_media
+from clip_factory.features.storage import ArtifactStore
+
+SOURCE_SCHEMA_VERSION = 1
+
+
+@dataclass(frozen=True)
+class SourceCredit:
+    creator: str
+    original_url: str
+    broadcast_offset_ms: int | None = None
+
+    def __post_init__(self) -> None:
+        parsed = urlsplit(self.original_url)
+        if not self.creator.strip() or parsed.scheme not in {"http", "https"} or not parsed.netloc:
+            raise ValueError("Creator and original HTTP(S) URL are required")
+        if self.broadcast_offset_ms is not None and self.broadcast_offset_ms < 0:
+            raise ValueError("Broadcast offset cannot be negative")
+
+
+def import_source(source: Path, credit: SourceCredit, store: ArtifactStore) -> str:
+    media_artifact_id = store.put_file(source)
+    # Inspect the immutable copy so metadata and digest describe exactly the same bytes.
+    media = inspect_media(store.path_for(media_artifact_id))
+    manifest = {
+        "schema_version": SOURCE_SCHEMA_VERSION,
+        "media_artifact_id": media_artifact_id,
+        "credit": asdict(credit),
+        "media": asdict(media),
+    }
+    with tempfile.TemporaryDirectory(prefix="clipfarm-import-") as scratch:
+        path = Path(scratch) / "source.json"
+        path.write_text(json.dumps(manifest, sort_keys=True, indent=2) + "\n", encoding="utf-8")
+        return store.put_file(path)

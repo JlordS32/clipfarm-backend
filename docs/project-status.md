@@ -4,7 +4,7 @@ Updated 20 November 2026.
 
 ## Current phase
 
-Repository setup is complete. The service architecture and a new local-first implementation plan are drafts under user review. Application implementation and deployment have not started.
+Repository setup is complete. The service architecture and a new local-first implementation plan are drafts under user review. P0/P1 development is authorized and has started. Deployment remains deferred.
 
 ## Repository setup
 
@@ -48,3 +48,7 @@ These decisions guide the service-plan review. They are not evidence that the se
 - Add publishing and campaign integrations.
 
 Next step: review [the implementation plan](implementation-plan.md). When development is requested, begin with local feasibility and the minimum saved-recording-to-clip increment. Hosting and deployment remain deferred.
+
+## First development increment
+
+Source import, immutable artifact storage and native media inspection are implemented with a thin CLI. See [local development](local-development.md) and [P0 feasibility](p0-feasibility.md). P0 is not passed; P1 is in progress, with media adapters still outstanding. Earlier planning-only statements above describe the documentation task, not this new development increment.

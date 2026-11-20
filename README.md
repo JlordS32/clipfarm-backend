@@ -2,7 +2,7 @@
 
 A planned local-first service for turning GTA VI streams into reviewable vertical clips.
 
-**Current stage: implementation planning and service-plan review.** A local-first implementation draft and sample workflow comparison are documented. Application code, dependencies, containers and deployment have not been set up.
+**Current stage: P0 feasibility and P1 offline foundation.** Source import is implemented; editorial/runtime gates remain open. Containers and deployment remain deferred.
 
 ## Proposed workflow
 
@@ -71,3 +71,5 @@ rtk git remote -v
 The ignore rules cover credentials, local environment files, Python environments/caches, recordings, generated artifacts, model downloads, runtime data and local agent state. Commit lockfiles and sanitized configuration examples when those are introduced during implementation.
 
 Review the architecture and implementation draft before starting development. The proposed first increment produces one clip from saved footage with bounded editorial decisions; durable jobs, live capture and Discord follow. Deployment remains later work. No software installation or agent login is required to review these documents.
+
+Development commands and current limitations: [local development](docs/local-development.md).

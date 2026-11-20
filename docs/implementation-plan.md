@@ -2,7 +2,9 @@
 
 Draft 2 - 20 November 2026. Status: proposed implementation sequence for review.
 
-This document turns the [service architecture](service-plan.md) into small, testable work packages. Writing this plan does not start application development. No dependencies, database, agent login, Discord connection, containers or deployment are being set up as part of this task.
+P0 and P1 are now authorized and in progress. See [P0 evidence](p0-feasibility.md) and [local development](local-development.md) for actual progress; neither whole milestone is marked complete.
+
+This document turns the [service architecture](service-plan.md) into small, testable work packages. The original draft authorized planning only. The later user instruction authorizes P0/P1 development; database, Discord, containers and deployment remain deferred.
 
 The sequence is local first: prove one saved recording can become a reviewable clip, then add durable execution, live Twitch capture and operational controls. Initial production stays on the owner's current Windows machine after validation. Cloud hosting is optional later work, with backend components moved gradually. The [workflow comparison](workflows/clip-generation.md) shows how this replaces the assistant's interventions in the earlier iShowSpeed demo.
 
