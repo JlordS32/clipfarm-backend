@@ -10,7 +10,7 @@ Limit work to the user's requested scope. Do not create application code, depend
 
 ## Project direction
 
-- ClipFarm targets GTA VI streamer clips.
+- ClipFarm targets GTA VI streamer clips. Public YouTube is the selected development source; Twitch remains an additional provider to configure later. Keep provider observation, media resolution and capture behind replaceable boundaries. Do not require Twitch credentials for YouTube development.
 - Initial production runs on the owner's current Windows machine after local validation. Cloud hosting is optional later work; preserve boundaries for moving backend components gradually without rebuilding the pipeline.
 - Start with one stream, with configurable capacity and a path to additional recorder/worker nodes. There is no fixed three-stream maximum.
 - The selected model-access approach is a subscription-authenticated worker. Codex signed in through the owner's ChatGPT account is the initial working provider choice.

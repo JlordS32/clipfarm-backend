@@ -89,7 +89,7 @@ clipfarm-service submit recording.mp4 --creator creator --source-url https://exa
 clipfarm-service status
 ```
 
-Run the worker in a separate configured terminal. Submission queues work; it does not produce a clip by itself. Real editorial work is disabled by default while P0 acceptance remains open. This increment does not start live capture or deploy an unattended service.
+Run the worker in a separate configured terminal. Submission queues work; it does not produce a clip by itself. Real editorial work is disabled by default while remaining quality and operational acceptance checks remain open. This increment does not start live capture or deploy an unattended service.
 
 ## Dependency updates and reproducibility
 

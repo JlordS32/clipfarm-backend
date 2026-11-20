@@ -1,6 +1,6 @@
 # P0 feasibility record
 
-Updated 20 November 2026. Status: local editorial runtime checks passed; full P0 remains open for authenticated Twitch provider preflight. No live capture or deployment was started. Representative highlight quality remains a P2 acceptance task.
+Updated 21 November 2026. Status: local editorial runtime checks and public YouTube development-source feasibility passed. The owner selected YouTube for development; Twitch preflight is deferred. No live capture or deployment was started. Representative highlight quality remains a P2 acceptance task.
 
 ## Selected local runtime
 
@@ -10,7 +10,7 @@ Feature switches alone were insufficient: the bundled model profile specified an
 
 This is an enforced model-capability boundary: the model receives no tools, and the CLI dispatcher rejects tool calls. The trusted CLI still reads its authentication state and explicitly attached images and connects to the model service. This is not an OS sandbox around the whole CLI process or protection against a compromised CLI binary. Host filesystem/network isolation must not be claimed from these tests. The service remains editorial-disabled by default while remaining gates are open.
 
-Resolved runtime policy is included in successful execution metadata and source submission snapshots. The pipeline snapshot version changed to p3-offline-v2; previously queued snapshots are deliberately rejected if they differ from the installed pipeline. Do not reset source invocation accounting to work around that check.
+Resolved runtime policy is included in successful execution metadata and source submission snapshots. The pipeline snapshot version is now p3-offline-v3 with an explicit observed-PTS frame sampler identity; previously queued snapshots are deliberately rejected if they differ from the installed pipeline. Do not reset source invocation accounting to work around that check.
 
 ## Native enforcement evidence
 
@@ -60,7 +60,9 @@ The full regression run also exposed a Windows transcript-cache publication race
 
 P5 will consume normalized observations containing canonical channel identity, optional broadcast identity, online/offline/unknown/unavailable status, category, check time and last-success/staleness metadata. An observation creates eligible start/continue/drain intent; a separate coordinator owns recorder capacity and leases. Provider authentication/network errors produce unknown/degraded state, not an offline conclusion. This is a contract proposal, not an implemented observer.
 
-An unauthenticated Helix streams request returned HTTP 401 during this increment. That proves the missing-authentication path only. The owner confirmed no Twitch developer application is configured. Authenticated online/offline/category/unavailable behavior remains unverified, so full P0 is not marked passed. Follow [the Twitch preflight setup](p0-twitch-preflight.md), then record a bounded authenticated check before closing P0. The observer and recorder remain P5 implementation work.
+The owner selected public YouTube for development and will consider Twitch separately. Anonymous yt-dlp 2026.10.26 metadata probes resolved an uploaded SpeedUniverse source as public/not_live/Entertainment and the existing IShowSpeed source hwSg39yIBGU as public/is_live/Gaming. Missing/unavailable sources were recorded as unavailable/unknown, not offline. A bounded 100-second evaluation window was retrieved successfully without credentials, browser cookies or playback-token extraction. Only allowlisted metadata was retained in sanitized preflight reports; no signed playback URLs were committed.
+
+This establishes URL-level development feasibility, not a continuous channel observer or reliable offline-transition monitoring. YouTube's broad Gaming category does not establish a specific GTA version. Those provider-policy and lifecycle checks remain P5 work. Twitch is no longer a dependency of the selected development gate. Its unauthenticated Helix request returned 401; [authenticated Twitch preflight](p0-twitch-preflight.md) remains required before enabling that additional provider.
 
 ## P2 evaluation handoff
 

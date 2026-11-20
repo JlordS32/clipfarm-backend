@@ -1,12 +1,12 @@
 # Project status
 
-Updated 20 November 2026.
+Updated 21 November 2026.
 
 ## Current phase
 
 P3/P4 saved-source service implementation is present: PostgreSQL durable jobs, separate worker processes, a private local API and exact-revision review. See [the service guide](p3-p4-service.md) and [implementation review](reviews/p3-p4-review.md).
 
-P0 local tool-free editorial checks passed on the pinned runtime; authenticated Twitch provider preflight remains pending owner application setup. P2 representative editorial/framing acceptance and longer recovery/resource checks remain open. See [P0 evidence](p0-feasibility.md). Real editorial work is disabled by default in the service. Live capture, Discord, frontend, publishing and deployment remain deferred. The entries below retain the earlier setup/planning history; their deferred-work lists describe those earlier increments.
+P0 local tool-free editorial checks and public YouTube development-source feasibility passed. The owner selected public YouTube for development and deferred Twitch credentials/integration. A real autonomous 37.567-second GTA RP clip is ready for owner review. P2 representative quality/framing acceptance and longer recovery/resource checks remain open. See [the acceptance ledger](reviews/acceptance-gates.md) and [follow-up checklist](todo.md). See [P0 evidence](p0-feasibility.md). Real editorial work is disabled by default in the service. Live capture, Discord, frontend, publishing and deployment remain deferred. The entries below retain the earlier setup/planning history; their deferred-work lists describe those earlier increments.
 
 ## Repository setup
 

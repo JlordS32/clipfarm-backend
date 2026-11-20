@@ -36,5 +36,6 @@ Development is authorized through P4. Earlier planning-stage descriptions refer 
 
 ## Current follow-up
 
-- [Tomorrow checklist and owner actions](todo.md)
+- [Follow-up checklist and owner actions](todo.md)
 - [Acceptance gate ledger](reviews/acceptance-gates.md)
+- [Acceptance follow-up review and verification](reviews/acceptance-follow-up.md)

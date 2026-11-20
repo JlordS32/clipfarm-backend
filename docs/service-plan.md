@@ -1,6 +1,6 @@
 # Clip Factory service plan
 
-Revision 4 - 20 November 2026. Status: service architecture draft under review.
+Revision 5 - 21 November 2026. Status: service architecture draft under review.
 
 The [implementation plan](implementation-plan.md) now defines a local-first sequence and acceptance checks. All configuration values and milestone gates remain proposals for review. P0/P1 development is now authorized and has started; deployment remains deferred. See [P0 evidence](p0-feasibility.md) and [local development](local-development.md) for actual progress.
 
@@ -14,7 +14,7 @@ The user selected option 2: a subscription-authenticated agent worker. Use Codex
 
 Run the backend continuously on the owner's current Windows machine for initial production, after local validation. Cloud hosting is optional later work, with components moved gradually. The backend owns recording, timing, job state, retries, storage, rendering and operational control. A bounded Codex worker makes editorial decisions for queued candidates. It does not own the service scheduler or supervise the recorder.
 
-Start with one Twitch stream. Channel limits and node capacity are configurable. Support growth through additional recorder nodes and processing workers, without a fixed three-stream ceiling. One account's model allowance remains an independent capacity constraint.
+Start with one stream. Public YouTube is the selected development source; Twitch is an additional provider after owner setup. Channel limits and node capacity are configurable. Support growth through additional recorder nodes and processing workers, without a fixed three-stream ceiling. One account's model allowance remains an independent capacity constraint.
 
 The first production deliverable is playable clips in an owner review queue. Basic Discord status and controls follow the working pipeline. The local frontend, automatic social publishing, multilingual output, commercial campaign submission and a conversational operations agent are later phases.
 
@@ -67,7 +67,7 @@ Recording resources are reserved. Rendering and agent execution have independent
 
 ## 3. How a clip moves through the factory
 
-1. Owner registers a canonical Twitch channel and capture policy. Preserve creator credit and any campaign or permission reference.
+1. Owner registers a canonical provider/channel and capture policy. Preserve creator credit and any campaign or permission reference.
 2. Source observer checks online state/category and persists fresh observations plus eligible capture intent. Coordinator reconciles intent against existing sessions and assigns a recorder lease on a node with capacity. Unknown/stale provider state is visible and follows configured grace policies; duplicate checks or restarts do not create duplicate broadcast sessions.
 3. Recorder resolves playback sources, captures video and audio, and ingests chat independently. Keep actual media timestamps and UTC anchors across reconnects.
 4. Cheap detectors identify chat bursts and audio changes. Persist signal evidence and candidate intervals, merge overlapping detections, and pin their source segments.
@@ -342,7 +342,7 @@ There is no verified campaign or permission agreement with the streamer used in 
 
 1. Confirm the owner's current ChatGPT subscription and available Codex model for local execution. Verify hosted login entitlement only if the authenticated worker later moves. Do not purchase or upgrade a plan before measuring the initial workload.
 2. Keep initial production on the current machine. Choose cloud region/provider, remote storage and infrastructure budget only when a component migration is requested.
-3. Choose the initial permitted Twitch channel and production discovery/chat credentials.
+3. Choose the initial permitted provider/channel and the relevant production discovery/chat access.
 4. Select the initial model/effort and acceptance rubric using the labeled evaluation set.
 5. Set pending-candidate count/byte limits, expiry, approved-output retention, backup destination and alert routing.
 6. Create the private Discord bot/server connection when its milestone is reached. Keep the local frontend deferred.

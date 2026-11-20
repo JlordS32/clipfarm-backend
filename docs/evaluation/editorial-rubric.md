@@ -19,8 +19,10 @@ Proposed acceptance: a worthwhile labeled case reaches a technically valid, revi
 |---|---|---|
 | Ordinary dialogue/travel, existing 90-second sample | Real selection rejects; diagnostic preview rejects weak value and captions | Useful negative diagnostic; not independently labeled/held out |
 | Clear streamer reaction or worthwhile event | Source and independent label needed | Pending |
-| Quiet worthwhile event | Source and independent label needed | Pending |
+| Quieter GTA RP possibility,100s edited upload | Independent assistant pre-label needs_review; autonomous selection/render/preview accepted37.567s | Owner whole-video review pending; not held-out ground truth |
 | Gameplay/webcam or scene change | Source and independent label needed | Pending; automatic reaction layout is unfinished |
 | Ambiguous ordinary gameplay | Independent source and label needed | Pending |
 
 For every new case, record source provenance/digest, source-relative bounds, label/reviewer reason, detector proposals and misses, selected edit, exact rendered revision, whole-video review and configuration versions. Do not infer ground truth from activity scores, an upstream title or an agent's self-assessment. P2 currently accepts bounded source windows of at most 120 seconds; longer evaluation material must be split with known source offsets.
+
+The new functional output and its exact local paths are recorded in [the acceptance ledger](../reviews/acceptance-gates.md). Automatic webcam estimation and representative held-out coverage remain unfinished.

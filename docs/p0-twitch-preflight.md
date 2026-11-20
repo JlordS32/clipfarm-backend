@@ -1,6 +1,6 @@
 # P0 Twitch provider preflight
 
-Status: pending owner application registration. This is a bounded authentication/status check, not the P5 observer, chat integration or recorder.
+Status: optional provider expansion, pending owner application registration. Public YouTube is the selected development path and does not require this setup. This is a bounded authentication/status check, not the P5 observer, chat integration or recorder.
 
 ## Register the backend application
 

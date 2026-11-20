@@ -25,7 +25,9 @@ Replace the sample DSN with the separately provisioned database credentials. Kee
 | `CLIPFARM_API_TOKEN` | Required for API startup, at least 32 characters |
 | `CLIPFARM_ARTIFACT_ROOT` | `~/.clipfarm/artifacts` |
 | `CLIPFARM_WORK_ROOT` | `~/.clipfarm/work` |
-| `CLIPFARM_EDITORIAL_ENABLED` | `false`; real editorial admission remains gated by P0 |
+| `CLIPFARM_DETECTOR_ID` | `heuristic-v1`; validated named registration |
+| `CLIPFARM_RANKER_ID` | `source-relative-v1`; validated named registration |
+| `CLIPFARM_EDITORIAL_ENABLED` | `false`; real editorial admission remains explicitly gated pending remaining acceptance |
 
 The local API binds to `127.0.0.1:8000`. Upload defaults are 128 MiB per file and a 5 GiB artifact-storage budget. Queue policy defaults include 100 pending runs globally, 25 per creator stream, a 24-hour pending age, 120-second leases, three attempts, three editorial invocations per source and one automatic rerender. These are implementation defaults, not measured sustainable production capacity or a guaranteed account allowance.
 
@@ -47,9 +49,9 @@ In a separate configured terminal:
 clipfarm-service worker --once
 ```
 
-`--once` processes at most one claimed stage, not an entire clip. Run the worker continuously without this option to process eligible stages. The stages are `prepare`, `select`, `render` and `assess`. With editorial disabled, prepare can run while model stages remain visibly blocked. Enabling real model work is a separate decision after the remaining P0 runtime and quality checks; the integration tests use substitute editorial behavior and make no paid model calls.
+`--once` processes at most one claimed stage, not an entire clip. Run the worker continuously without this option to process eligible stages. The stages are `prepare`, `select`, `render` and `assess`. With editorial disabled, prepare can run while model stages remain visibly blocked. Enabling real model work is a separate decision after remaining quality and operational acceptance checks; the integration tests use substitute editorial behavior and make no paid model calls.
 
-Worker attempts run in separate child processes. On Windows, a Job Object terminates the stage and its descendants when the supervising handle closes, including on worker exit. A native test verifies descendant cleanup on handle closure; this does not provide filesystem or network isolation. The parent renews the lease, checks cancellation and enforces a stage deadline. Models are not retained in a shared resident process across jobs. Completion requires the current lease token; a stale attempt cannot publish a database-visible winning result. Publishing the result and scheduling its successor happen transactionally. Files left by interrupted attempts need reconciliation/retention rather than being treated as successful output.
+Worker attempts run in separate child processes. On Windows, stage startup uses a PID handshake and readiness gate before loading adapters, with direct base-interpreter launch preserving the virtual environment. This avoids venv redirector processes escaping per-stage containment. On Windows, a Job Object terminates the stage and its descendants when the supervising handle closes, including on worker exit. A native test verifies descendant cleanup on handle closure; this does not provide filesystem or network isolation. The parent renews the lease, checks cancellation and enforces a stage deadline. Models are not retained in a shared resident process across jobs. Completion requires the current lease token; a stale attempt cannot publish a database-visible winning result. Publishing the result and scheduling its successor happen transactionally. Files left by interrupted attempts need reconciliation/retention rather than being treated as successful output.
 
 ```powershell
 clipfarm-service cancel RUN_ID

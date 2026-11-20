@@ -1,12 +1,12 @@
 # ClipFarm implementation plan
 
-Draft 2, status updated 20 November 2026. The sequence remains a planning reference; phase status below distinguishes implemented behavior from open acceptance gates.
+Draft 2, status updated 21 November 2026. The sequence remains a planning reference; phase status below distinguishes implemented behavior from open acceptance gates.
 
-Development is authorized through P4. The offline prototype and saved-source PostgreSQL/private API increment are implemented. [P2 evidence](p2-offline-pipeline.md) and the [P3/P4 service guide](p3-p4-service.md) distinguish tested behavior from full milestone acceptance. P0 isolation/quality gates remain open. See [P0 evidence](p0-feasibility.md) and [local development](local-development.md) for the earlier increments.
+Development is authorized through P4. The offline prototype and saved-source PostgreSQL/private API increment are implemented. [P2 evidence](p2-offline-pipeline.md) and the [P3/P4 service guide](p3-p4-service.md) distinguish tested behavior from full milestone acceptance. P0 local capability and public YouTube development-source checks passed; P2 quality acceptance and broader unattended-operation gates remain open. See [P0 evidence](p0-feasibility.md) and [local development](local-development.md) for the earlier increments.
 
 This document turns the [service architecture](service-plan.md) into small, testable work packages. The original draft authorized planning only. Later user instructions authorize implementation through P4, including native PostgreSQL verification. P5 live capture, Discord, containers and deployment remain deferred.
 
-The sequence is local first: prove one saved recording can become a reviewable clip, then add durable execution, live Twitch capture and operational controls. Initial production stays on the owner's current Windows machine after validation. Cloud hosting is optional later work, with backend components moved gradually. The [workflow comparison](workflows/clip-generation.md) shows how this replaces the assistant's interventions in the earlier iShowSpeed demo.
+The sequence is local first: prove one saved recording can become a reviewable clip, then add durable execution, live provider capture and operational controls. Initial production stays on the owner's current Windows machine after validation. Cloud hosting is optional later work, with backend components moved gradually. The [workflow comparison](workflows/clip-generation.md) shows how this replaces the assistant's interventions in the earlier iShowSpeed demo.
 
 This revision incorporates the [modularity, observer and scalability review](reviews/implementation-plan-review.md). The user accepts the current heuristic detector as the starting point and requires replaceable modules for later machine learning. Improving highlight quality remains iterative work; no ML training or additional continuous model scanning is added to the initial scope.
 
@@ -37,7 +37,7 @@ flowchart TD
     P1 --> P2["P2: One clip through the editorial and media pipeline"]
     P2 --> P3["P3: Durable jobs and recovery"]
     P3 --> P4["P4: Private API and revision review"]
-    P4 --> P5["P5: Source observer and one live Twitch stream"]
+    P4 --> P5["P5: Source observer and one live stream (YouTube development first)"]
     P5 --> P6["P6: Discord status and controls"]
     P6 --> P7["P7: Local unattended pilot"]
     P7 -. "separate later work" .-> Later["Optional cloud migration, scale-out, frontend and publishing"]
@@ -47,7 +47,7 @@ Complete a work package's checks before depending on its behavior. Ship small ch
 
 ### P0. Verify the risky assumptions locally
 
-**Current status:** local editorial capability enforcement, native timeout cleanup, fresh CPU/media checks and three real structured diagnostics passed on the pinned CLI. Full P0 remains open for authenticated Twitch provider preflight because the owner has not configured an application. The [feasibility record](p0-feasibility.md) distinguishes tool-free model enforcement from whole-process OS isolation. Representative quality acceptance remains P2.
+**Current status:** local editorial capability enforcement, native timeout cleanup, fresh CPU/media checks and three real structured diagnostics passed on the pinned CLI. The owner selected public YouTube development; anonymous uploaded/live/category/unavailable checks and bounded retrieval passed. Twitch preflight is deferred until its application is configured. The [feasibility record](p0-feasibility.md) distinguishes tool-free model enforcement from whole-process OS isolation. Representative quality acceptance remains P2.
 
 **Purpose:** establish that the chosen editorial runtime and input evidence can support the task before investing in a durable service.
 
@@ -156,7 +156,7 @@ Planned work:
 
 **Gate:** unauthenticated callers cannot read clips or mutate state; traversal attempts fail; a stale review cannot approve a newer revision. A quota wait is visible in status while other eligible media jobs can run.
 
-### P5. Observe sources and capture one live Twitch stream
+### P5. Observe sources and capture one live stream (YouTube development first)
 
 **Purpose:** replace manually supplied live URLs with continuous source monitoring, independent ingestion and durable candidate windows.
 
@@ -263,7 +263,7 @@ Use small typed Python protocols at real substitution points. Modules return val
 
 | Public boundary | Initial implementation | Later substitution | Fixed responsibility |
 |---|---|---|---|
-| `StreamProvider` | Selected Twitch provider adapter | Another provider adapter | Canonical identity and source status/playback resolution; no recorder assignment |
+| `StreamProvider` | YouTube development adapter; later Twitch adapter | Another provider adapter | Canonical identity and source status/playback resolution; no recorder assignment |
 | `ChatSource` | Selected chat adapter | Another chat transport | Timestamped chat evidence and connection state |
 | `MomentDetector` | Current heuristic detector | Learned audio/visual/multimodal proposal model | Return source-bounded candidate proposals from explicit input evidence |
 | `CandidateRanker` | Stable ordering of heuristic proposals | Learned relevance/quality ranker | Rank known candidates for admission without rewriting their edit plans |
@@ -387,7 +387,7 @@ Frontend, platform publishing, scheduling, monetization/campaign submission, ext
 | P1 | Python/tool versions, storage location and model footprint | Use tested pinned versions and configurable ignored runtime storage |
 | P1-P2 | Stage contract versions and initial implementation identities | Heuristic detector/ranker, native media tools and Codex editorial adapter; configuration-selected modules |
 | P3 | Local PostgreSQL provisioning/connection and development credentials | Native installation or supplied development connection; no Docker setup now |
-| P5 | Initial permitted Twitch channel, category policy and chat/discovery access | One explicitly configured channel; no automatic streamer selection in production |
+| P5 | Initial permitted provider/channel, category policy and chat/discovery access | One explicitly configured channel; no automatic streamer selection in production |
 | P5 | Observer freshness, backoff, offline confirmation and category-change grace | Named watch policies; unknown does not mean offline; capacity ownership stays with the coordinator |
 | P6 | Discord bot, owner identities and alert destination | Private allowlisted controls |
 | P7 | Candidate budgets, pilot quality threshold and local process supervisor | Tune using measured evidence, then record named versioned settings |

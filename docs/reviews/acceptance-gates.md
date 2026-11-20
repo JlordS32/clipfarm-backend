@@ -1,18 +1,33 @@
 # Acceptance gate ledger
 
-Updated 20 November 2026. This ledger distinguishes implemented behavior from demonstrated acceptance. The assistant is completing available checks through P4; owner and provider prerequisites remain explicit.
+Updated 21 November 2026 (Australia/Sydney). Functional implementation and evidence are distinct from owner quality acceptance or unattended readiness.
 
-| Gate | Starting evidence | Remaining work / dependency |
+| Gate | Evidence now | Status / remaining work |
 |---|---|---|
-| P0 editorial capability enforcement | Verified tool-free pinned CLI, forged-tool rejection, native timeout and real structured calls | Passed local capability check; not a whole-process OS sandbox |
-| P0 Twitch preflight | Unauthenticated request returned 401 | Owner app credentials and authenticated channel observations required |
-| P1 source foundation | Immutable storage, provenance and media adapters exercised | Confirm directory independence and subprocess failure behavior |
-| P2 positive and negative content | Real ordinary-dialogue rejection; heuristic/stub/native tests | Positive autonomous output, independent labels, quiet/scene-change coverage and owner full-video review |
-| P2 substitution | Public detector/ranker contracts exist | Verify configuration substitution and downstream independence |
-| P2 framing | Blur/fill are implemented | Automatic reaction/webcam estimation remains unfinished |
-| P3 durability/recovery | Native PostgreSQL claims, budgets, leases and Windows process-tree tests | Whole-worker crash, stage interruption, source preservation and restart evidence |
-| P3 retention | Dry-run/apply and active-reference protection tested | Explicit approved-revision protection and recovery edge checks |
-| P4 private review API | Native authenticated upload/control/artifact/revision tests | Confirm quota-degraded state permits eligible media work and remaining boundary cases |
-| P5-P7 | Planned only | Not part of this acceptance follow-up |
+| P0 editorial capability enforcement | Pinned tool-free CLI, forged-tool rejection, real structured calls and native timeout checks | Local capability gate passed; trusted CLI is not a whole-process OS sandbox |
+| P0 development source access | Anonymous public YouTube uploaded/live/category/unavailable metadata checks plus bounded media retrieval | Passed development feasibility; Twitch explicitly deferred by owner |
+| P1 source foundation | Native immutable import/provenance and subprocess CLI import from unrelated working directories with stable identity | Exercised; original sources retained |
+| P2 autonomous output | Public 100s GTA RP source yields 37.567s native1080x1920 audio clip; real model selection+preview in 2 calls | Functional positive path demonstrated; owner approval pending |
+| P2 negative/quiet quality | P0 ordinary-dialogue rejection and independently pre-labeled quieter RP possibility | Limited developmental evidence; no held-out representative benchmark |
+| P2 substitution | Named typed configuration, recorded component IDs and native downstream substitution tests | Passed local contract checks; no arbitrary dynamic imports |
+| P2 evidence timing | Native non-grid, short-tail, single-frame, shifted-origin and VFR sampling checks | Actual decoded PTS stored separately from requested time |
+| P2 framing | Blur/fill preserve or crop scene as explicitly configured | Automatic reaction/webcam estimation remains unfinished |
+| P3 durability/recovery | Real PG leases, stale/cancelled result fencing, hard-killed native supervisor and bootstrap admission tests | Controlled-stage crash recovery passed; native codec/inference checkpoint faults and long-duration checks remain |
+| P3 account safety | Unknown launched transport failures remain ambiguous; quota/auth states explicit; durable source budgets survive retry/reanalysis | Verified with native transport stand-ins and PG integration, no billing fallback |
+| P3 retention | Approved source/revision references survive cleanup; aged unapproved control expires | Passed native PG/storage check |
+| P4 private review API | Wrong/duplicate bearer rejection, authenticated status during account waits, Range/registration and exact-revision controls, preserved source URLs | Local API checks passed; frontend/Discord not implemented |
+| P5-P7 | Planned only | Live observer/capture, operations and unattended pilots remain later work |
 
-Use [P0 evidence](../p0-feasibility.md), [P2 evidence](../p2-offline-pipeline.md), [service guide](../p3-p4-service.md) and [implementation review](p3-p4-review.md) for details. Pending owner actions are in [the checklist](../todo.md).
+## Evaluation artifact
+
+Source: https://www.youtube.com/watch?v=iatsOnNoLiI, uploaded by SpeedUniverse, performer IShowSpeed. The first100 seconds were retrieved for local analysis. This is an edited GTA RP upload with source time jumps; original-broadcast offsets remain unknown. Do not label it GTA VI or infer publication/reuse permission from availability.
+
+An independent assistant inspected transcript plus sampled frames before pipeline execution and labeled the source needs_review, with possible quieter comedy around 24.5-58.5 seconds and another carried/released sequence. That limited label is not human whole-video ground truth. The actual pipeline independently chose 29.480-67.040 seconds, wrote its title/caption, rendered and obtained preview acceptance without a replacement edit. The chosen interval overlaps first- and third-ranked proposals; scores did not directly dictate the edit.
+
+Local report: var/evaluation/speed-gta-rp/runs/3b2c4865-7cea-4b81-b580-f22f4d809fca/report.json. Exact clip: revision-0/clip.mp4 beneath that run. Immutable clip digest:1920c1ab95cffc4af2000447414000c84682950d93666dfa8765059e8f17d892. Outputs remain ignored local artifacts. No upload or owner approval occurred.
+
+## Follow-up review
+
+Scoped agents independently reviewed component/sampling code and worker/editorial/API changes. They found and helped repair requested-versus-actual frame timing, completion-read ambiguity, Windows stage containment and provenance redaction. Native tests exposed the Windows venv redirector's separate interpreter process; stage launch now uses CPython's base interpreter with the venv launcher marker, a PID handshake and a readiness gate before adapters execute. The same native tests verify preserved venv resolution and cleanup after supervisor death and ordinary per-stage closure.
+
+Full regression, lint and type results are recorded in [the follow-up review](acceptance-follow-up.md). Remaining owner actions are in [the checklist](../todo.md). [The implementation plan](../implementation-plan.md) retains later milestone gates; passing these checks does not establish production 24/7 readiness.
