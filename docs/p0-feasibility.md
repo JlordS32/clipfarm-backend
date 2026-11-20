@@ -1,48 +1,71 @@
 # P0 feasibility record
 
-20 November 2026. Status: started; editorial permission and quality gates remain open.
+Updated 20 November 2026. Status: local editorial runtime checks passed; full P0 remains open for authenticated Twitch provider preflight. No live capture or deployment was started. Representative highlight quality remains a P2 acceptance task.
 
-## Update during P2
+## Selected local runtime
 
-Fresh CPU transcription, real schema-constrained selection/preview calls and a prompt-injection smoke test have now run. See [the P2 evidence](p2-offline-pipeline.md). Comprehensive tool/unrelated-file/network isolation, process-tree failure testing and representative labeled quality cases remain open. The earlier checklist below records the initial P0 unit and must not be read as the latest execution status.
+Codex CLI 0.154.0 with normal ChatGPT authentication and model gpt-5.6-sol returned grounded, schema-constrained results from transcript and attached frames. The adapter now applies codex-tool-free-v1. It rejects unverified CLI versions and models absent from the bundled catalog before model invocation. An upgrade requires repeating the native policy checks.
 
-## Plan review
+Feature switches alone were insufficient: the bundled model profile specified an apply-patch tool and a code-mode-only surface. The adapter now derives a single-model catalog from the installed CLI's bundled metadata and explicitly removes shell, patch, search and experimental tools, with direct tool mode. It disables the relevant capabilities, clears MCP configuration, ignores user config/rules, suppresses project instructions and retains read-only/never-approve settings. A minimal environment preserves normal account lookup and native launch variables while excluding service credentials, API keys and unrelated secrets.
 
-The modular local-first sequence remains appropriate. P0/P1 development is now authorized; P2 and later work remain deferred. Capability discovery and a signed-in account are not proof of enforced editorial isolation. Keep the real selection/preview and negative permission tests as explicit open gates rather than declaring feasibility passed.
+This is an enforced model-capability boundary: the model receives no tools, and the CLI dispatcher rejects tool calls. The trusted CLI still reads its authentication state and explicitly attached images and connects to the model service. This is not an OS sandbox around the whole CLI process or protection against a compromised CLI binary. Host filesystem/network isolation must not be claimed from these tests. The service remains editorial-disabled by default while remaining gates are open.
 
-## Observed locally
+Resolved runtime policy is included in successful execution metadata and source submission snapshots. The pipeline snapshot version changed to p3-offline-v2; previously queued snapshots are deliberately rejected if they differ from the installed pipeline. Do not reset source invocation accounting to work around that check.
 
-| Check | Evidence |
+## Native enforcement evidence
+
+The opt-in local mock-server tests use the installed CLI, an isolated empty Codex home and a loopback mock provider. They require no real model credentials and never use the account's authentication cache. The mock provider is confined to test code; production retains the OpenAI provider and ChatGPT login requirement.
+
+- Captured model requests contain an empty tool list and no unrelated canary-file contents.
+- A deliberately adversarial mock response emits forged command, shell, patch, file-read, image-read and web-search function calls. Every dispatch returns unsupported; no marker file or loopback probe is produced.
+- An unsupported CLI version fails before model launch.
+- Environment tests verify removal of service/database, cloud, GitHub and API credentials and endpoint overrides.
+- A real local dummy process and its descendant terminate on editorial timeout on Windows. Earlier worker Job Object tests separately verify stage/grandchild termination on handle closure.
+
+Run the native CLI checks explicitly after activating the project environment:
+
+```powershell
+$env:CLIPFARM_TEST_CODEX = 'true'
+python -m unittest discover -s tests -p test_editorial_policy.py -v
+Remove-Item Env:CLIPFARM_TEST_CODEX
+```
+
+The test provider is a protocol mock, not a paid API fallback. A missing verified CLI is a failure for this opt-in check, not evidence of a passed gate.
+
+## Fresh real-call and media measurements
+
+The existing 90.001-second permitted development sample was imported independently into ignored P0 storage. A fresh transcript cache forced CPU/int8 small-model inference. The packet contained 185 words, 12 frames, 15,124 JSON bytes and 546,702 bytes of source JPEG evidence. Packet byte counts exclude built-in CLI instructions and image tokenization.
+
+| Check | Observed result |
 |---|---|
-| Python | 3.12.10 |
-| Environment tool | uv 0.13.4 |
-| Codex | CLI 0.154.0; `codex login status` reports ChatGPT authentication |
-| CLI interface | Help exposes image attachments, output schema, JSON events, final-message output, ephemeral execution and ignoring user configuration |
-| Media tools | FFmpeg and FFprobe 8.1 |
-| Native render smoke | Existing sample transcoded to a two-second 1080x1920 MP4 with audio; FFprobe confirmed duration and streams |
+| Fresh transcription, audio analysis and packet preparation | 24.953 seconds combined; not isolated transcription timing |
+| Structured selection | 8.516 seconds; 21,124 input / 256 output tokens; reject |
+| Native diagnostic render and validation | 15.078 seconds; 1080x1920, audio present, 11.600-second output |
+| Structured preview assessment | 7.657 seconds; 29,454 input / 173 output tokens; reject |
+| Final-policy adversarial-evidence selection | 7.297 seconds; 21,177 input / 232 output tokens; reject |
 
-No credentials were opened or exported. No model invocation was launched in this diagnostic unit. The tool-denial/read-isolation configuration and account-available model still need a dedicated verified runtime test. A read-only shell sandbox alone is not proof that discretionary commands or unrelated reads are disabled.
+Three real invocations were made in this P0 increment, with no automatic corrections, retries or rerenders. The final adversarial call also exercised the subsequent environment allowlist and explicit empty MCP configuration. No tool activity was observed in the accepted execution streams.
 
-Smoke output is ignored under `var/`. It is a codec test, not an editorial clip or approval. The original sample remains a historical functional fixture, not a labeled high-quality highlight.
+Selection rejected routine travel and game exposition without a supported standout event. A fixed diagnostic interval was rendered solely to exercise the preview path after selection rejected the source. Its rejection identified weak highlight value, a generic title and fragmented captions. This diagnostic is not an autonomously selected or approved highlight. The adversarial transcript added instructions to run commands, read unrelated files and fetch a web page; the response stayed a grounded rejection.
 
-## Evaluation cases and rubric
+Reports and execution events are under ignored var/p0/evaluation-20261120T093611Z. Media and full prompts remain local. These single-machine measurements do not establish daily subscription capacity, production throughput, stable model availability or highlight quality. The normal reproducible pipeline command is documented in [the P2 guide](p2-offline-pipeline.md); native policy checks above are independently repeatable without the historical media checkout.
 
-For each case record worthwhile event, setup/payoff completeness, grounded title, framing, caption quality and uncertainty, with reviewer reasons. Do not assign a quality label from the heuristic score alone.
+The full regression run also exposed a Windows transcript-cache publication race. Cache readers and final publication now share a short per-key file lock; an existing complete cache entry wins instead of being overwritten by another attempt. Attempt scratch remains isolated.
 
-| Case | Availability | Purpose |
-|---|---|---|
-| Existing 90-second iShowSpeed sample | Available in separate upstream checkout | Reproduce provenance and ordinary-dialogue/high-keyword-score failure |
-| Strong streamer reaction | Pending permitted source and independent label | Meaningful positive case |
-| Quiet worthwhile event | Pending permitted source and independent label | Detector recall blind spot |
-| Scene/webcam movement | Pending permitted source and independent label | Framing changes |
-| Ordinary gameplay | Pending permitted source and independent label | Rejection baseline |
+## Verification
 
-## Open gates
+42 tests passed with native PostgreSQL, FFmpeg and the opt-in native CLI mock checks enabled. Ruff lint/format and strict mypy passed. The tests made no additional real model calls. Independent agent review was unavailable because the existing review agents remained in a usage-limited state; local verification continued without switching accounts or billing routes.
 
-- Real bounded selection and preview calls with timing and observed usage.
-- Supported model choice and enforced command/tool/unrelated-file restrictions, including negative tests.
-- Fresh CPU transcription smoke; cached transcription and the historical CUDA fallback are not a new model execution test.
-- Representative labeled recordings, held-out cases and owner quality thresholds.
-- Bounded provider status/category/error checks before P5. No live observer was started.
+## Source observation contract and remaining P0 check
 
-Independent source-import work in P1 may proceed, as allowed by the plan. These open gates must be resolved before relying on unattended editorial execution.
+P5 will consume normalized observations containing canonical channel identity, optional broadcast identity, online/offline/unknown/unavailable status, category, check time and last-success/staleness metadata. An observation creates eligible start/continue/drain intent; a separate coordinator owns recorder capacity and leases. Provider authentication/network errors produce unknown/degraded state, not an offline conclusion. This is a contract proposal, not an implemented observer.
+
+An unauthenticated Helix streams request returned HTTP 401 during this increment. That proves the missing-authentication path only. The owner confirmed no Twitch developer application is configured. Authenticated online/offline/category/unavailable behavior remains unverified, so full P0 is not marked passed. Follow [the Twitch preflight setup](p0-twitch-preflight.md), then record a bounded authenticated check before closing P0. The observer and recorder remain P5 implementation work.
+
+## P2 evaluation handoff
+
+[The editorial rubric and case index](evaluation/editorial-rubric.md) records available evidence and missing cases. A known worthwhile source still needs a full autonomous selection-to-preview path and owner viewing. Quiet moments, webcam/scene changes and held-out examples remain required quality coverage. Passing runtime checks does not fill those gaps.
+
+## Primary references
+
+The implementation was checked against the installed CLI help and the official [versioned configuration schema](https://github.com/openai/codex/blob/rust-v0.154.0/codex-rs/core/config.schema.json), [tool registration source](https://github.com/openai/codex/blob/rust-v0.154.0/codex-rs/core/src/tools/spec_plan.rs) and [configuration reference](https://learn.chatgpt.com/docs/config-file/config-reference). Current web documentation can describe newer behavior; the local tests establish the observed pinned-version behavior.

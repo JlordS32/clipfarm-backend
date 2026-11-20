@@ -2,6 +2,10 @@
 
 20 November 2026. Status: offline prototype implemented and exercised. Full milestone acceptance remains open for stronger labeled footage, editorial isolation and reaction-layout coverage. This is not a deployed or unattended service.
 
+## P0 follow-up
+
+The newer [P0 record](p0-feasibility.md) validates the pinned tool-free runtime and records fresh real-call/media measurements. The old permission and future-P3 statements below describe the original P2 increment; durable jobs and the private API now exist as documented in [the service guide](p3-p4-service.md). Positive-case quality, framing and owner acceptance remain open.
+
 ## Run locally
 
 Activate the project environment in each new terminal, then invoke ClipFarm directly.

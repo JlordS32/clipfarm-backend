@@ -27,3 +27,9 @@ Repository conventions are in [AGENTS.md](../AGENTS.md). Onboarding and daily de
 - [Local development and source-import details](local-development.md)
 
 Development is authorized through P4. Earlier planning-stage descriptions refer to the initial drafting task; P5 live capture and later milestones remain deferred.
+
+## P0 verification follow-up
+
+- [Updated local feasibility and enforcement evidence](p0-feasibility.md)
+- [Twitch application setup and bounded provider preflight](p0-twitch-preflight.md)
+- [Editorial evaluation rubric and case index](evaluation/editorial-rubric.md)

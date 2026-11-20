@@ -47,6 +47,8 @@ Complete a work package's checks before depending on its behavior. Ship small ch
 
 ### P0. Verify the risky assumptions locally
 
+**Current status:** local editorial capability enforcement, native timeout cleanup, fresh CPU/media checks and three real structured diagnostics passed on the pinned CLI. Full P0 remains open for authenticated Twitch provider preflight because the owner has not configured an application. The [feasibility record](p0-feasibility.md) distinguishes tool-free model enforcement from whole-process OS isolation. Representative quality acceptance remains P2.
+
 **Purpose:** establish that the chosen editorial runtime and input evidence can support the task before investing in a durable service.
 
 Planned work:
