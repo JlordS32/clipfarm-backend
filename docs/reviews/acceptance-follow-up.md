@@ -4,7 +4,7 @@ Updated 21 November 2026 (Australia/Sydney).
 
 ## Outcome and scope
 
-Public YouTube is the selected development source. The local P0 editorial/source feasibility gate is supported by real structured model calls, native restriction tests, anonymous uploaded/live/category/unavailable metadata probes and bounded media retrieval. Twitch is an optional later adapter with owner setup pending. No continuous source observer or live recorder was implemented in this follow-up.
+Public YouTube is the selected development source. The local P0 editorial/source feasibility gate is supported by real structured model calls, native restriction tests, anonymous uploaded/live/category/unavailable metadata probes and bounded media retrieval. Twitch is an optional later adapter; owner credentials and bounded authenticated API checks subsequently passed on 21 November. No continuous source observer or live recorder was implemented in this follow-up.
 
 A new 100-second GTA RP development source completed autonomous selection, title/caption creation, native rendering and model preview in two invocations. The resulting 37.567-second clip is ready for owner review, with owner_approved=false. The independent assistant pre-label was recorded before model output and remained needs_review because only transcript and sampled frames were inspected. This is a functional positive path, not a completed quality benchmark.
 
@@ -46,6 +46,6 @@ The existing local-file pipeline still accepts recordings, not arbitrary online 
 
 ## Remaining acceptance
 
-Owner whole-video review and quality thresholds are pending. More independent/held-out sources, strong reactions, quiet events and scene/webcam changes are needed. Blur/fill remain supported; automatic reaction/webcam estimation is unfinished. Controlled sleeping stages prove supervisor/lease recovery, while native rendering/transcription happy paths are tested separately; internal Whisper/FFmpeg interruption and long-duration resource/fault drills remain open. Channel offline transitions, precise game eligibility, capture continuity, Discord, the unattended pilot and deployment remain later milestones.
+The owner subsequently watched the clip and gave positive initial feedback on 21 November. Final quality thresholds and broader representative acceptance remain pending. More independent/held-out sources, strong reactions, quiet events and scene/webcam changes are needed. Blur/fill remain supported; automatic reaction/webcam estimation is unfinished. Controlled sleeping stages prove supervisor/lease recovery, while native rendering/transcription happy paths are tested separately; internal Whisper/FFmpeg interruption and long-duration resource/fault drills remain open. Channel offline transitions, precise game eligibility, capture continuity, Discord, the unattended pilot and deployment remain later milestones.
 
 See [the gate ledger](acceptance-gates.md) and [owner checklist](../todo.md). No production 24/7 readiness or publishing approval is claimed.

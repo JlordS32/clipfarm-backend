@@ -5,9 +5,9 @@ Updated 21 November 2026 (Australia/Sydney). Functional implementation and evide
 | Gate | Evidence now | Status / remaining work |
 |---|---|---|
 | P0 editorial capability enforcement | Pinned tool-free CLI, forged-tool rejection, real structured calls and native timeout checks | Local capability gate passed; trusted CLI is not a whole-process OS sandbox |
-| P0 development source access | Anonymous public YouTube uploaded/live/category/unavailable metadata checks plus bounded media retrieval | Passed development feasibility; Twitch explicitly deferred by owner |
+| P0 development source access | Anonymous public YouTube uploaded/live/category/unavailable metadata checks plus bounded media retrieval | Passed development feasibility; Twitch credentials and bounded authenticated API preflight also passed; adapter implementation remains future work |
 | P1 source foundation | Native immutable import/provenance and subprocess CLI import from unrelated working directories with stable identity | Exercised; original sources retained |
-| P2 autonomous output | Public 100s GTA RP source yields 37.567s native1080x1920 audio clip; real model selection+preview in 2 calls | Functional positive path demonstrated; owner approval pending |
+| P2 autonomous output | Public 100s GTA RP source yields 37.567s native1080x1920 audio clip; real model selection+preview in 2 calls | Functional positive path demonstrated; owner watched and gave positive initial feedback on 21 November |
 | P2 negative/quiet quality | P0 ordinary-dialogue rejection and independently pre-labeled quieter RP possibility | Limited developmental evidence; no held-out representative benchmark |
 | P2 substitution | Named typed configuration, recorded component IDs and native downstream substitution tests | Passed local contract checks; no arbitrary dynamic imports |
 | P2 evidence timing | Native non-grid, short-tail, single-frame, shifted-origin and VFR sampling checks | Actual decoded PTS stored separately from requested time |
@@ -24,10 +24,14 @@ Source: https://www.youtube.com/watch?v=iatsOnNoLiI, uploaded by SpeedUniverse, 
 
 An independent assistant inspected transcript plus sampled frames before pipeline execution and labeled the source needs_review, with possible quieter comedy around 24.5-58.5 seconds and another carried/released sequence. That limited label is not human whole-video ground truth. The actual pipeline independently chose 29.480-67.040 seconds, wrote its title/caption, rendered and obtained preview acceptance without a replacement edit. The chosen interval overlaps first- and third-ranked proposals; scores did not directly dictate the edit.
 
-Local report: var/evaluation/speed-gta-rp/runs/3b2c4865-7cea-4b81-b580-f22f4d809fca/report.json. Exact clip: revision-0/clip.mp4 beneath that run. Immutable clip digest:1920c1ab95cffc4af2000447414000c84682950d93666dfa8765059e8f17d892. Outputs remain ignored local artifacts. No upload or owner approval occurred.
+Local report: var/evaluation/speed-gta-rp/runs/3b2c4865-7cea-4b81-b580-f22f4d809fca/report.json. Exact clip: revision-0/clip.mp4 beneath that run. Immutable clip digest: 1920c1ab95cffc4af2000447414000c84682950d93666dfa8765059e8f17d892. Outputs remain ignored local artifacts. No upload occurred. Subsequent owner review on 21 November was positive initial feedback; no publication authorization or formal API review mutation was requested.
 
 ## Follow-up review
 
 Scoped agents independently reviewed component/sampling code and worker/editorial/API changes. They found and helped repair requested-versus-actual frame timing, completion-read ambiguity, Windows stage containment and provenance redaction. Native tests exposed the Windows venv redirector's separate interpreter process; stage launch now uses CPython's base interpreter with the venv launcher marker, a PID handshake and a readiness gate before adapters execute. The same native tests verify preserved venv resolution and cleanup after supervisor death and ordinary per-stage closure.
 
 Full regression, lint and type results are recorded in [the follow-up review](acceptance-follow-up.md). Remaining owner actions are in [the checklist](../todo.md). [The implementation plan](../implementation-plan.md) retains later milestone gates; passing these checks does not establish production 24/7 readiness.
+
+## Twitch credential and API follow-up
+
+On21 November 2026, owner-provided local credentials obtained an app token and passed client/token validation. Existing TwitchDev was offline; xqc and a separate bounded live-stream metadata probe were online with category metadata. A random missing login returned an empty users array and an invalid-token probe returned 401. The token was saved only to ignored .env; the sanitized report is var/evaluation/twitch-preflight/summary.json. No capture, chat connection, observer, watchlist assignment or deployment was started. YouTube remains the development source.

@@ -47,7 +47,7 @@ Complete a work package's checks before depending on its behavior. Ship small ch
 
 ### P0. Verify the risky assumptions locally
 
-**Current status:** local editorial capability enforcement, native timeout cleanup, fresh CPU/media checks and three real structured diagnostics passed on the pinned CLI. The owner selected public YouTube development; anonymous uploaded/live/category/unavailable checks and bounded retrieval passed. Twitch preflight is deferred until its application is configured. The [feasibility record](p0-feasibility.md) distinguishes tool-free model enforcement from whole-process OS isolation. Representative quality acceptance remains P2.
+**Current status:** local editorial capability enforcement, native timeout cleanup, fresh CPU/media checks and three real structured diagnostics passed on the pinned CLI. The owner selected public YouTube development; anonymous uploaded/live/category/unavailable checks and bounded retrieval passed. Twitch application setup and bounded authenticated metadata checks subsequently passed on 21 November; its adapter implementation remains P5 work. The [feasibility record](p0-feasibility.md) distinguishes tool-free model enforcement from whole-process OS isolation. Representative quality acceptance remains P2.
 
 **Purpose:** establish that the chosen editorial runtime and input evidence can support the task before investing in a durable service.
 

@@ -1,6 +1,6 @@
 # P0 feasibility record
 
-Updated 21 November 2026. Status: local editorial runtime checks and public YouTube development-source feasibility passed. The owner selected YouTube for development; Twitch preflight is deferred. No live capture or deployment was started. Representative highlight quality remains a P2 acceptance task.
+Updated 21 November 2026. Status: local editorial runtime checks and public YouTube development-source feasibility passed. The owner selected YouTube for development; Twitch application setup and bounded authenticated API preflight also passed on 21 November; the adapter remains later work. No live capture or deployment was started. Representative highlight quality remains a P2 acceptance task.
 
 ## Selected local runtime
 
@@ -62,7 +62,7 @@ P5 will consume normalized observations containing canonical channel identity, o
 
 The owner selected public YouTube for development and will consider Twitch separately. Anonymous yt-dlp 2026.10.26 metadata probes resolved an uploaded SpeedUniverse source as public/not_live/Entertainment and the existing IShowSpeed source hwSg39yIBGU as public/is_live/Gaming. Missing/unavailable sources were recorded as unavailable/unknown, not offline. A bounded 100-second evaluation window was retrieved successfully without credentials, browser cookies or playback-token extraction. Only allowlisted metadata was retained in sanitized preflight reports; no signed playback URLs were committed.
 
-This establishes URL-level development feasibility, not a continuous channel observer or reliable offline-transition monitoring. YouTube's broad Gaming category does not establish a specific GTA version. Those provider-policy and lifecycle checks remain P5 work. Twitch is no longer a dependency of the selected development gate. Its unauthenticated Helix request returned 401; [authenticated Twitch preflight](p0-twitch-preflight.md) remains required before enabling that additional provider.
+This establishes URL-level development feasibility, not a continuous channel observer or reliable offline-transition monitoring. YouTube's broad Gaming category does not establish a specific GTA version. Those provider-policy and lifecycle checks remain P5 work. Twitch is no longer a dependency of the selected development gate. Its unauthenticated Helix request returned 401; [authenticated Twitch preflight](p0-twitch-preflight.md) was required before enabling that additional provider and is now recorded below as passed.
 
 ## P2 evaluation handoff
 
@@ -71,3 +71,7 @@ This establishes URL-level development feasibility, not a continuous channel obs
 ## Primary references
 
 The implementation was checked against the installed CLI help and the official [versioned configuration schema](https://github.com/openai/codex/blob/rust-v0.154.0/codex-rs/core/config.schema.json), [tool registration source](https://github.com/openai/codex/blob/rust-v0.154.0/codex-rs/core/src/tools/spec_plan.rs) and [configuration reference](https://learn.chatgpt.com/docs/config-file/config-reference). Current web documentation can describe newer behavior; the local tests establish the observed pinned-version behavior.
+
+## Authenticated Twitch follow-up
+
+The owner subsequently configured a local client ID/secret. Bounded checks on 21 November 2026 obtained and validated an app token, verified live and existing-offline observations and category metadata, distinguished an unavailable user, and confirmed invalid-token 401 handling. Only the ignored .env stores the token; diagnostics contain no credential values. This closes the earlier credential/provider-feasibility prerequisite without implementing the P5 observer or recorder. Public YouTube remains the selected development path.

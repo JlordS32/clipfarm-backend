@@ -4,10 +4,11 @@ Updated 21 November 2026 (Australia/Sydney). Originally saved for revisiting on 
 
 ## Owner actions
 
-- [ ] Watch the complete 37.567-second evaluation clip and record whether you would post it. Review context/payoff, caption accuracy/readability, audio and gameplay/webcam framing. Exact local output: var/evaluation/speed-gta-rp/runs/3b2c4865-7cea-4b81-b580-f22f4d809fca/revision-0/clip.mp4. Its report is alongside that revision directory. These ignored artifacts exist on this development machine, not in a fresh clone.
-- [ ] Review [the editorial rubric](evaluation/editorial-rubric.md) and agree acceptance thresholds. The clip has model-preview acceptance and no owner approval.
-- [ ] Optional Twitch expansion: register the backend application and configure credentials locally using [the preflight guide](p0-twitch-preflight.md). Keep secrets out of chat and Git. Twitch setup does not block the selected public YouTube development path.
-- [ ] Tell the assistant when Twitch is configured so its authenticated provider checks can be run before enabling that adapter.
+- [x] Watched the generated 37.567-second clip. Owner feedback on 21 November 2026: "looks good so far." Recorded as positive prototype feedback, not publishing authorization. Exact output: var/evaluation/speed-gta-rp/runs/3b2c4865-7cea-4b81-b580-f22f4d809fca/revision-0/clip.mp4.
+- [x] Registered the Twitch application and configured client ID/secret in ignored .env.
+- [x] Completed bounded authenticated Twitch preflight: matching client/token, live/offline/category metadata, unknown user and invalid-token 401 behavior. An app token was saved locally without displaying it.
+- [ ] Refine [the editorial rubric](evaluation/editorial-rubric.md) as more examples are reviewed. No additional owner action is required immediately.
+- [ ] Choose the initial approved channel/watchlist when P5 live monitoring begins; public YouTube remains the selected development path.
 
 ## Completed assistant follow-up
 
@@ -22,7 +23,8 @@ Updated 21 November 2026 (Australia/Sydney). Originally saved for revisiting on 
 
 ## Remaining acceptance and engineering work
 
-- [ ] Owner whole-video review and final quality thresholds.
+- [x] Owner viewed the initial clip and gave positive prototype feedback.
+- [ ] Final quality thresholds and broader per-case acceptance remain iterative work.
 - [ ] Broader independently labeled and held-out footage, including a clear strong reaction, quieter worthwhile events, and scene/webcam changes. The current sample is promising developmental evidence, not a completed benchmark.
 - [ ] Automatic reaction/webcam estimation and layout coverage. Current supported layouts remain blur/fill; do not claim automatic webcam tracking.
 - [ ] Native Whisper/FFmpeg interruption at internal processing checkpoints and broader long-running fault/resource evidence. Current hard-kill tests use controlled sleeping stage fixtures; native media happy paths are verified separately.

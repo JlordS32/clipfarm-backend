@@ -1,6 +1,6 @@
 # P0 Twitch provider preflight
 
-Status: optional provider expansion, pending owner application registration. Public YouTube is the selected development path and does not require this setup. This is a bounded authentication/status check, not the P5 observer, chat integration or recorder.
+Status: owner application registration and bounded authenticated preflight completed on 21 November 2026. Adapter implementation remains later work. Public YouTube is the selected development path and does not require this setup. This is a bounded authentication/status check, not the P5 observer, chat integration or recorder.
 
 ## Register the backend application
 
@@ -66,7 +66,7 @@ Record these cases with sanitized responses and UTC check times:
 - Unknown/unavailable login: users array empty; do not conflate it with a confirmed offline existing user.
 - Missing/invalid token or a failed request: auth/dependency error, never an offline observation. One unauthenticated request already returned HTTP 401 in the P0 diagnostic.
 
-The authenticated cases are not yet validated. A live observation alone does not prove offline transitions, chat access, playback resolution or continuous operation; those are P5/P7 checks. Do not use borrowed credentials, playback tokens or unrestricted channel discovery to bypass this prerequisite.
+The authenticated cases below were validated on 21 November 2026: matching client/token, existing offline and live users, live category metadata, an unavailable user and invalid-token 401. The saved sanitized report is var/evaluation/twitch-preflight/summary.json. The following commands remain a manual reproduction guide. A live observation alone does not prove offline transitions, chat access, playback resolution or continuous operation; those are P5/P7 checks. Do not use borrowed credentials, playback tokens or unrestricted channel discovery to bypass this prerequisite.
 
 When finished, clear local temporary values if you no longer need them:
 
