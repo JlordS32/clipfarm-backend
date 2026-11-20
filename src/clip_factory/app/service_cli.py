@@ -1,0 +1,99 @@
+import argparse
+import json
+import time
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+from uuid import uuid4
+
+import uvicorn
+
+from clip_factory.features.imports import SourceCredit, SourceRegistrar
+from clip_factory.features.jobs import JobQueue
+from clip_factory.features.storage import (
+    FilesystemArtifactStore,
+    RetentionPolicy,
+    cleanup_artifacts,
+)
+from clip_factory.infrastructure.database import Database
+
+from .api import create_app
+from .settings import ServiceSettings
+from .worker import worker_once
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="ClipFarm durable local service")
+    commands = parser.add_subparsers(dest="action", required=True)
+    for name in ["migrate", "api", "status", "resume-account"]:
+        commands.add_parser(name)
+    worker = commands.add_parser("worker")
+    worker.add_argument("--once", action="store_true")
+    submit = commands.add_parser("submit")
+    submit.add_argument("source", type=Path)
+    for option in ["creator", "source-url", "model", "key"]:
+        submit.add_argument("--" + option, required=True)
+    for name in ["cancel", "retry"]:
+        commands.add_parser(name).add_argument("run_id")
+    reconcile = commands.add_parser("reconcile-invocation")
+    reconcile.add_argument("invocation_id", type=int)
+    reconcile.add_argument("outcome", choices=["completed", "failed", "not_started"])
+    cleanup = commands.add_parser("cleanup")
+    cleanup.add_argument("--apply", action="store_true")
+    cleanup.add_argument("--include-orphans", action="store_true")
+    args = parser.parse_args()
+    settings = ServiceSettings.from_env()
+    if args.action == "api":
+        uvicorn.run(create_app(settings), host=settings.host, port=settings.port)
+        return
+    database = Database(settings.database_url)
+    try:
+        database.migrate()
+        queue = JobQueue(database)
+        if args.action == "migrate":
+            print("Database migrations applied")
+        elif args.action == "submit":
+            store = FilesystemArtifactStore(settings.artifact_root, settings.storage_limit_bytes)
+            result = SourceRegistrar(
+                queue,
+                store,
+                settings.work_root,
+                settings.upload_limit_bytes,
+                settings.storage_limit_bytes,
+            ).submit_file(
+                args.source, SourceCredit(args.creator, args.source_url), args.model, args.key
+            )
+            print(json.dumps(result, default=str))
+        elif args.action == "cleanup":
+            result = cleanup_artifacts(
+                database,
+                FilesystemArtifactStore(settings.artifact_root, settings.storage_limit_bytes),
+                apply=args.apply,
+                policy=RetentionPolicy(include_orphans=args.include_orphans),
+            )
+            print(json.dumps(result))
+        elif args.action == "worker":
+            worker_id = str(uuid4())
+            while True:
+                processed = worker_once(queue, settings, worker_id)
+                if args.once:
+                    break
+                if not processed:
+                    time.sleep(settings.idle_seconds)
+        else:
+            actions: dict[str, Callable[[], Any]] = {
+                "status": lambda: queue.list_runs(),
+                "cancel": lambda: queue.cancel(args.run_id),
+                "retry": lambda: queue.retry(args.run_id),
+                "resume-account": queue.resume_account,
+                "reconcile-invocation": lambda: queue.reconcile_invocation(
+                    args.invocation_id, args.outcome
+                ),
+            }
+            print(json.dumps(actions[args.action](), default=str))
+    finally:
+        database.close()
+
+
+if __name__ == "__main__":
+    main()

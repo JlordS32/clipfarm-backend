@@ -40,7 +40,9 @@ def subscription_environment() -> dict[str, str]:
     return {
         k: v
         for k, v in os.environ.items()
-        if k not in excluded and not k.startswith("CODEX_THREAD")
+        if k not in excluded
+        and not k.startswith(("CODEX_THREAD", "CLIPFARM_", "PG", "OPENAI_", "AZURE_"))
+        and k != "DATABASE_URL"
     }
 
 

@@ -46,6 +46,12 @@ def reserve_rerender(queue: JobQueue, job_id: int, token: str) -> bool:
         job = queue._owned(connection, job_id, token)
         if job is None or job["stage"] != "assess":
             return False
+        count = connection.execute(
+            "SELECT count(*) AS count FROM invocations WHERE source_id=(SELECT source_id FROM runs WHERE id=%s)",
+            (job["run_id"],),
+        ).fetchone()
+        if count is not None and count["count"] >= queue.policy.max_invocations_per_source:
+            return False
         return (
             connection.execute(
                 "UPDATE runs SET rerenders=rerenders+1 WHERE id=%s AND rerenders<%s RETURNING id",

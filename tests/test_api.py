@@ -1,0 +1,183 @@
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from uuid import uuid4
+
+import psycopg
+from fastapi.testclient import TestClient
+from psycopg import sql
+from psycopg.conninfo import make_conninfo
+from psycopg.types.json import Jsonb
+
+from clip_factory.app.api import create_app
+from clip_factory.app.settings import ServiceSettings
+from clip_factory.infrastructure.database import Database
+
+TEST_TOKEN = "test-owner-token-" + "x" * 32
+TEST_UPLOAD_LIMIT = 512
+
+
+@unittest.skipUnless(os.environ.get("CLIPFARM_DATABASE_URL"), "Real PostgreSQL DSN required")
+class ApiTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.dsn = os.environ["CLIPFARM_DATABASE_URL"]
+        self.schema = "api_test_" + uuid4().hex
+        with psycopg.connect(self.dsn, autocommit=True) as connection:
+            connection.execute(sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(self.schema)))
+        self.db = Database(make_conninfo(self.dsn, options=f"-csearch_path={self.schema}"))
+        self.temporary = tempfile.TemporaryDirectory()
+        root = Path(self.temporary.name)
+        self.settings = ServiceSettings(
+            database_url=self.dsn,
+            api_token=TEST_TOKEN,
+            artifact_root=root / "artifacts",
+            work_root=root / "work",
+            upload_limit_bytes=TEST_UPLOAD_LIMIT,
+        )
+        self.client = TestClient(create_app(self.settings, self.db), raise_server_exceptions=False)
+        self.client.__enter__()
+        self.headers = {"Authorization": f"Bearer {TEST_TOKEN}"}
+
+    def tearDown(self) -> None:
+        self.client.__exit__(None, None, None)
+        self.db.close()
+        with psycopg.connect(self.dsn, autocommit=True) as connection:
+            connection.execute(
+                sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(self.schema))
+            )
+        self.temporary.cleanup()
+
+    def submit(self, key: str = "first", content: bytes = b"test source") -> dict[str, object]:
+        response = self.client.post(
+            "/v1/imports",
+            headers={**self.headers, "Idempotency-Key": key},
+            data={
+                "creator": "Creator",
+                "original_url": "https://example.com/video",
+                "model": "gpt-5",
+            },
+            files={"file": ("recording.mp4", content, "video/mp4")},
+        )
+        self.assertEqual(response.status_code, 202, response.text)
+        return response.json()
+
+    def test_auth_precedes_parsing_and_docs_are_disabled(self) -> None:
+        for route in ("/v1/imports", "/v1/events", "/v1/unknown", "/v1"):
+            response = self.client.post(route, content=b"invalid multipart")
+            self.assertEqual(response.status_code, 401)
+            self.assertEqual(response.json(), {"detail": "Unauthorized"})
+        self.assertEqual(self.client.get("/health/live").json(), {"status": "live"})
+        self.assertEqual(self.client.get("/health/ready").json(), {"status": "ready"})
+        for route in ("/docs", "/redoc", "/openapi.json"):
+            self.assertEqual(self.client.get(route).status_code, 404)
+
+    def test_submission_idempotency_conflict_and_cancellation(self) -> None:
+        run = self.submit()
+        self.assertEqual(self.submit()["id"], run["id"])
+        response = self.client.post(
+            "/v1/imports",
+            headers={**self.headers, "Idempotency-Key": "first"},
+            data={
+                "creator": "Creator",
+                "original_url": "https://example.com/video",
+                "model": "gpt-5",
+            },
+            files={"file": ("recording.mp4", b"different", "video/mp4")},
+        )
+        self.assertEqual(response.status_code, 409)
+        response = self.client.get(f"/v1/jobs/{run['id']}", headers=self.headers)
+        self.assertEqual(response.status_code, 200)
+        for field in ("snapshot", "context", "lease_token"):
+            self.assertNotIn(field, response.json())
+        self.assertEqual(
+            self.client.post(f"/v1/jobs/{run['id']}/cancel", headers=self.headers).status_code, 200
+        )
+        self.assertEqual(
+            self.client.get(f"/v1/jobs/{run['id']}", headers=self.headers).json()["state"],
+            "cancelled",
+        )
+
+    def test_registered_artifact_range_and_unregistered_file_denial(self) -> None:
+        run = self.submit(content=b"0123456789")
+        artifacts = run["source_metadata"]["artifacts"]
+        artifact_id = next(item["id"] for item in artifacts if item["kind"] == "source")
+        response = self.client.get(
+            f"/v1/artifacts/{artifact_id}", headers={**self.headers, "Range": "bytes=2-5"}
+        )
+        self.assertEqual(response.status_code, 206)
+        self.assertEqual(response.content, b"2345")
+        unregistered = "a" * 64
+        (self.settings.artifact_root / unregistered).write_bytes(b"private")
+        self.assertEqual(
+            self.client.get(f"/v1/artifacts/{unregistered}", headers=self.headers).status_code, 404
+        )
+        self.assertEqual(
+            self.client.get("/v1/artifacts/not-an-id", headers=self.headers).status_code, 404
+        )
+
+    def test_review_requires_current_exact_revision(self) -> None:
+        run = self.submit()
+        artifact_id = run["source_metadata"]["artifacts"][0]["id"]
+        with self.db.connection() as connection:
+            row = connection.execute(
+                "INSERT INTO clip_revisions(run_id,revision,artifact_id,decision,technical) "
+                "VALUES(%s,0,%s,%s,%s) RETURNING id",
+                (run["id"], artifact_id, Jsonb({"title": "clip"}), Jsonb({})),
+            ).fetchone()
+            revision_id = row["id"]
+            connection.execute(
+                "UPDATE runs SET state='succeeded',current_revision_id=%s WHERE id=%s",
+                (revision_id, run["id"]),
+            )
+        path = f"/v1/clips/{run['id']}/reviews"
+        self.assertEqual(
+            self.client.post(
+                path,
+                headers=self.headers,
+                json={"expected_revision_id": revision_id + 1, "action": "approve"},
+            ).status_code,
+            409,
+        )
+        self.assertEqual(
+            self.client.post(
+                path,
+                headers=self.headers,
+                json={"expected_revision_id": revision_id, "action": "approve"},
+            ).status_code,
+            200,
+        )
+        clip = self.client.get(f"/v1/clips/{run['id']}", headers=self.headers).json()
+        self.assertEqual(clip["approved_revision_id"], revision_id)
+
+    def test_limits_missing_commands_and_validation_do_not_expose_input(self) -> None:
+        response = self.client.post(
+            "/v1/imports",
+            headers={**self.headers, "Idempotency-Key": "large"},
+            data={
+                "creator": "Creator",
+                "original_url": "https://example.com/video",
+                "model": "gpt-5",
+            },
+            files={"file": ("large.mp4", b"x" * (TEST_UPLOAD_LIMIT + 1))},
+        )
+        self.assertEqual(response.status_code, 413)
+        response = self.client.post(
+            "/v1/imports",
+            headers=self.headers,
+            content=iter([b"x" * (1024 * 1024), b"y" * 1024]),
+        )
+        self.assertEqual(response.status_code, 413)
+        for route in ("/v1/jobs/missing", "/v1/clips/missing"):
+            self.assertEqual(self.client.get(route, headers=self.headers).status_code, 404)
+        response = self.client.post(
+            "/v1/clips/missing/reviews",
+            headers=self.headers,
+            json={"expected_revision_id": "secret-value", "action": "approve"},
+        )
+        self.assertEqual(response.status_code, 422)
+        self.assertNotIn("secret-value", response.text)
+
+
+if __name__ == "__main__":
+    unittest.main()

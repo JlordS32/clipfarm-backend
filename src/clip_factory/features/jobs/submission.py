@@ -96,7 +96,7 @@ def _artifacts(
         ):
             raise ValueError("Invalid registered artifact")
         connection.execute(
-            "INSERT INTO artifacts(id,size_bytes,kind) VALUES(%s,%s,%s) ON CONFLICT DO NOTHING",
+            "INSERT INTO artifacts(id,size_bytes,kind) VALUES(%s,%s,%s) ON CONFLICT(id) DO UPDATE SET deleted_at=NULL",
             (artifact["id"], artifact["size_bytes"], artifact["kind"]),
         )
         stored = connection.execute(

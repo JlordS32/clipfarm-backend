@@ -1,0 +1,84 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from starlette.responses import JSONResponse
+
+from clip_factory.app.settings import ServiceSettings
+from clip_factory.features.api import MINIMUM_TOKEN_LENGTH, OwnerBoundary, register_routes
+from clip_factory.features.clips import ClipReviews
+from clip_factory.features.imports import SourceRegistrar
+from clip_factory.features.jobs import JobQueue
+from clip_factory.features.storage import FilesystemArtifactStore
+from clip_factory.infrastructure.database import Database
+
+
+def create_app(settings: ServiceSettings, database: Database | None = None) -> FastAPI:
+    if len(settings.api_token) < MINIMUM_TOKEN_LENGTH:
+        raise ValueError("API token must contain at least 32 characters")
+    owned_database = database is None
+    db = database if database is not None else Database(settings.database_url)
+    try:
+        db.migrate()
+    except Exception:
+        if owned_database:
+            db.close()
+        raise
+    queue = JobQueue(db)
+    store = FilesystemArtifactStore(settings.artifact_root, settings.storage_limit_bytes)
+    registrar = SourceRegistrar(
+        queue, store, settings.work_root, settings.upload_limit_bytes, settings.storage_limit_bytes
+    )
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        try:
+            yield
+        finally:
+            if owned_database:
+                db.close()
+
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
+    app.add_middleware(
+        OwnerBoundary, token=settings.api_token, upload_limit_bytes=settings.upload_limit_bytes
+    )
+
+    @app.exception_handler(LookupError)
+    async def missing(request: Request, error: LookupError) -> JSONResponse:
+        return JSONResponse({"detail": "Resource not found"}, status_code=404)
+
+    @app.exception_handler(ValueError)
+    async def conflict(request: Request, error: ValueError) -> JSONResponse:
+        return JSONResponse({"detail": "Command conflicts with current state"}, status_code=409)
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid(request: Request, error: RequestValidationError) -> JSONResponse:
+        return JSONResponse({"detail": "Invalid request"}, status_code=422)
+
+    @app.exception_handler(Exception)
+    async def failure(request: Request, error: Exception) -> JSONResponse:
+        return JSONResponse({"detail": "Service unavailable"}, status_code=503)
+
+    @app.get("/health/live")
+    def live() -> dict[str, str]:
+        return {"status": "live"}
+
+    @app.get("/health/ready")
+    def ready() -> JSONResponse:
+        is_ready = db.ready()
+        return JSONResponse(
+            {"status": "ready" if is_ready else "unavailable"},
+            status_code=200 if is_ready else 503,
+        )
+
+    register_routes(
+        app,
+        queue,
+        ClipReviews(db),
+        registrar,
+        store,
+        settings.upload_limit_bytes,
+        settings.editorial_enabled,
+    )
+    return app

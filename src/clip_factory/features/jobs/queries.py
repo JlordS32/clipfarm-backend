@@ -44,7 +44,9 @@ def get_artifact(queue: JobQueue, artifact_id: str) -> Row | None:
     if not ARTIFACT_PATTERN.fullmatch(artifact_id):
         return None
     with queue.db.connection() as connection:
-        return connection.execute("SELECT * FROM artifacts WHERE id=%s", (artifact_id,)).fetchone()
+        return connection.execute(
+            "SELECT * FROM artifacts WHERE id=%s AND deleted_at IS NULL", (artifact_id,)
+        ).fetchone()
 
 
 def list_artifacts(queue: JobQueue, run_id: str | None = None) -> list[Row]:

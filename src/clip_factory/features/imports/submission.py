@@ -1,0 +1,100 @@
+import json
+import re
+import tempfile
+from dataclasses import asdict
+from importlib.metadata import version
+from pathlib import Path
+from typing import TYPE_CHECKING, BinaryIO
+
+from clip_factory.features.storage import FilesystemArtifactStore
+
+from .sources import SourceCredit
+
+if TYPE_CHECKING:
+    from clip_factory.features.jobs import JobQueue
+
+MODEL_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}")
+COPY_CHUNK_BYTES = 1048576
+
+
+def pipeline_snapshot(model: str) -> dict[str, object]:
+    if not MODEL_NAME.fullmatch(model):
+        raise ValueError("Invalid model identifier")
+    return {
+        "pipeline_version": "p3-offline-v1",
+        "model": model,
+        "detector_id": "heuristic-v1",
+        "ranker_id": "source-relative-v1",
+        "transcriber_id": "whisper-small-cpu-int8-v1",
+        "renderer_id": "ffmpeg-v1",
+        "source_max_ms": 120000,
+        "clip_max_ms": 60000,
+        "frame_limit": 12,
+        "packages": {
+            name: version(name) for name in ["clipfarm", "faster-whisper", "numpy", "pydantic"]
+        },
+    }
+
+
+class SourceRegistrar:
+    def __init__(
+        self,
+        queue: "JobQueue",
+        store: FilesystemArtifactStore,
+        work_root: Path,
+        upload_limit_bytes: int = 134217728,
+        storage_limit_bytes: int = 5368709120,
+    ) -> None:
+        self.queue = queue
+        self.store = store
+        self.work_root = work_root.resolve()
+        self.upload_limit_bytes = upload_limit_bytes
+        self.storage_limit_bytes = storage_limit_bytes
+        if store.max_bytes is None or store.max_bytes > storage_limit_bytes:
+            raise ValueError("Source registration requires a byte-bounded artifact store")
+
+    def submit_file(
+        self, path: Path, credit: SourceCredit, model: str, idempotency_key: str
+    ) -> dict[str, object]:
+        with path.open("rb") as stream:
+            return self.submit_stream(stream, credit, model, idempotency_key)
+
+    def submit_stream(
+        self, stream: BinaryIO, credit: SourceCredit, model: str, idempotency_key: str
+    ) -> dict[str, object]:
+        snapshot = pipeline_snapshot(model)
+        if not idempotency_key.strip() or len(idempotency_key) > 200:
+            raise ValueError("Idempotency key must contain 1-200 characters")
+        staging = self.work_root / "ingest"
+        staging.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=staging) as temporary:
+            source = Path(temporary) / "upload"
+            size = 0
+            with source.open("wb") as output:
+                while chunk := stream.read(COPY_CHUNK_BYTES):
+                    size += len(chunk)
+                    if size > self.upload_limit_bytes:
+                        raise ValueError("Source exceeds upload byte limit")
+                    output.write(chunk)
+            if size == 0:
+                raise ValueError("Source is empty")
+            media_id = self.store.put_file(source)
+            manifest: dict[str, object] = {
+                "schema_version": 1,
+                "media_artifact_id": media_id,
+                "credit": asdict(credit),
+            }
+            path = Path(temporary) / "source.json"
+            path.write_text(json.dumps(manifest, sort_keys=True) + "\n", encoding="utf-8")
+            source_id = self.store.put_file(path)
+        manifest["artifacts"] = [
+            {"id": media_id, "size_bytes": size, "kind": "source"},
+            {
+                "id": source_id,
+                "size_bytes": self.store.path_for(source_id).stat().st_size,
+                "kind": "json",
+            },
+        ]
+        return self.queue.submit(
+            source_id, manifest, snapshot, credit.creator.casefold(), idempotency_key
+        )
