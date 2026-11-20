@@ -6,8 +6,10 @@ from .contracts import (
     PreviewAssessment,
     validate_decision,
 )
+from .policy import RUNTIME_POLICY_VERSION
 
 __all__ = [
+    "RUNTIME_POLICY_VERSION",
     "CodexAgent",
     "Decision",
     "EditorialAgent",

@@ -36,14 +36,32 @@ def codex_command() -> list[str]:
 
 
 def subscription_environment() -> dict[str, str]:
-    excluded = {"OPENAI_API_KEY", "CODEX_API_KEY", "AZURE_OPENAI_API_KEY"}
-    return {
-        k: v
-        for k, v in os.environ.items()
-        if k not in excluded
-        and not k.startswith(("CODEX_THREAD", "CLIPFARM_", "PG", "OPENAI_", "AZURE_"))
-        and k != "DATABASE_URL"
+    allowed = {
+        "PATH",
+        "PATHEXT",
+        "SYSTEMROOT",
+        "WINDIR",
+        "COMSPEC",
+        "TEMP",
+        "TMP",
+        "USERPROFILE",
+        "HOMEDRIVE",
+        "HOMEPATH",
+        "APPDATA",
+        "LOCALAPPDATA",
+        "PROGRAMFILES",
+        "PROGRAMFILES(X86)",
+        "PROGRAMDATA",
+        "OS",
+        "PROCESSOR_ARCHITECTURE",
+        "NUMBER_OF_PROCESSORS",
+        "HOME",
+        "CODEX_HOME",
+        "LANG",
+        "LC_ALL",
+        "PYTHONIOENCODING",
     }
+    return {key: value for key, value in os.environ.items() if key.upper() in allowed}
 
 
 def run_editorial(

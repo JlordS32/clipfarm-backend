@@ -6,6 +6,7 @@ from importlib.metadata import version
 from pathlib import Path
 from typing import TYPE_CHECKING, BinaryIO
 
+from clip_factory.features.editorial import RUNTIME_POLICY_VERSION
 from clip_factory.features.storage import FilesystemArtifactStore
 
 from .sources import SourceCredit
@@ -21,8 +22,9 @@ def pipeline_snapshot(model: str) -> dict[str, object]:
     if not MODEL_NAME.fullmatch(model):
         raise ValueError("Invalid model identifier")
     return {
-        "pipeline_version": "p3-offline-v1",
+        "pipeline_version": "p3-offline-v2",
         "model": model,
+        "editorial_runtime": RUNTIME_POLICY_VERSION,
         "detector_id": "heuristic-v1",
         "ranker_id": "source-relative-v1",
         "transcriber_id": "whisper-small-cpu-int8-v1",
