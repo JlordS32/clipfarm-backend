@@ -72,9 +72,40 @@ class ApiTests(unittest.TestCase):
         for route in ("/docs", "/redoc", "/openapi.json"):
             self.assertEqual(self.client.get(route).status_code, 404)
 
+    def test_source_urls_with_path_and_query_punctuation_preserve_provenance(self) -> None:
+        for index, url in enumerate(
+            [
+                "https://example.com/watch?next=/video/123",
+                "https://example.com/foo-/bar",
+                "https://example.com/C:/clip",
+            ]
+        ):
+            response = self.client.post(
+                "/v1/imports",
+                headers={**self.headers, "Idempotency-Key": f"url-{index}"},
+                data={"creator": "fixture", "original_url": url, "model": "gpt-5"},
+                files={"file": ("recording.mp4", b"source fixture", "video/mp4")},
+            )
+            self.assertEqual(response.status_code, 202)
+            self.assertEqual(response.json()["source_metadata"]["credit"]["original_url"], url)
+
+    def test_wrong_and_duplicate_bearers_fail_before_parsing(self) -> None:
+        for headers in [
+            {"Authorization": "Bearer " + "z" * 40},
+            [("Authorization", "Bearer " + TEST_TOKEN), ("Authorization", "Bearer " + TEST_TOKEN)],
+        ]:
+            with self.subTest(headers=headers):
+                response = self.client.post(
+                    "/v1/imports", headers=headers, content=b"invalid multipart"
+                )
+                self.assertEqual(response.status_code, 401)
+
     def test_submission_idempotency_conflict_and_cancellation(self) -> None:
         run = self.submit()
         self.assertEqual(self.submit()["id"], run["id"])
+        self.assertEqual(
+            run["source_metadata"]["credit"]["original_url"], "https://example.com/video"
+        )
         response = self.client.post(
             "/v1/imports",
             headers={**self.headers, "Idempotency-Key": "first"},

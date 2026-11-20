@@ -2,6 +2,7 @@ import re
 from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Any, Literal
+from urllib.parse import urlsplit
 
 from fastapi import FastAPI, File, Form, Header, HTTPException, Query, UploadFile
 from pydantic import BaseModel, ConfigDict, Field
@@ -16,7 +17,7 @@ DEFAULT_PAGE_SIZE = 50
 MAXIMUM_PAGE_SIZE = 100
 MAXIMUM_IDEMPOTENCY_LENGTH = 200
 PRIVATE_TEXT = re.compile(
-    r"postgres(?:ql)?://[^\s\"'<>]+|[A-Za-z]:[\\/][^\s\"'<>]*"
+    r"postgres(?:ql)?://[^\s\"'<>]+|(?<![\w])[A-Za-z]:[\\/][^\s\"'<>]*"
     r"|\\\\[^\s\"'<>]+|(?<![\w:/])/(?!/)[^\s\"'<>]+"
 )
 PRIVATE_FIELDS = frozenset(
@@ -55,6 +56,17 @@ def public_data(value: Any) -> Any:
     if isinstance(value, Path):
         return "[private]"
     if isinstance(value, str):
+        try:
+            parsed = urlsplit(value)
+            if (
+                parsed.scheme in {"http", "https"}
+                and parsed.netloc
+                and not parsed.username
+                and not parsed.password
+            ):
+                return value
+        except ValueError:
+            pass
         return PRIVATE_TEXT.sub("[private]", value)
     return value
 
