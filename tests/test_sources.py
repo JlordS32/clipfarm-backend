@@ -1,5 +1,6 @@
 import json
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -42,6 +43,58 @@ class SourceImportTests(unittest.TestCase):
             other = import_source(video, SourceCredit("other", credit.original_url), store)
             self.assertNotEqual(first, other)
             self.assertEqual(len(list(store.root.iterdir())), 3)
+
+    def test_cli_import_is_independent_of_working_directory(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            video = root / "fixture.mp4"
+            subprocess.run(
+                [
+                    "ffmpeg",
+                    "-v",
+                    "error",
+                    "-f",
+                    "lavfi",
+                    "-i",
+                    "color=size=64x64:rate=10",
+                    "-t",
+                    "0.5",
+                    "-c:v",
+                    "libx264",
+                    str(video),
+                ],
+                check=True,
+                capture_output=True,
+                timeout=30,
+            )
+            other = root / "unrelated-working-directory"
+            other.mkdir()
+            command = [
+                sys.executable,
+                "-m",
+                "clip_factory.app.cli",
+                str(video),
+                "--creator",
+                "fixture",
+                "--source-url",
+                "https://example.com/source",
+                "--broadcast-offset-ms",
+                "42000",
+                "--store",
+                str(root / "store"),
+            ]
+            results = [
+                subprocess.run(
+                    command, cwd=cwd, capture_output=True, text=True, check=True, timeout=15
+                )
+                for cwd in [root, other]
+            ]
+            identities = [json.loads(result.stdout)["source_id"] for result in results]
+            self.assertEqual(identities[0], identities[1])
+            manifest = json.loads((root / "store" / identities[0]).read_text())
+            self.assertEqual(manifest["credit"]["broadcast_offset_ms"], 42000)
+            self.assertEqual(manifest["credit"]["original_url"], "https://example.com/source")
+            self.assertEqual(len(list((root / "store").iterdir())), 2)
 
     def test_failed_copy_does_not_publish_or_leave_scratch(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
