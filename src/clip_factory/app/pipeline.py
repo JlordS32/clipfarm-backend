@@ -1,0 +1,65 @@
+import json
+import subprocess
+from pathlib import Path
+from uuid import uuid4
+
+from clip_factory.features.detection import CandidateRanker, MomentDetector
+from clip_factory.features.editorial import EditorialAgent, validate_decision
+from clip_factory.features.processing import (
+    ClipRenderer,
+    Transcriber,
+)
+from clip_factory.features.storage import ArtifactStore
+
+from .editing import edit_until_review
+from .preparation import prepare_packet
+
+
+def run_pipeline(
+    source_id: str,
+    store: ArtifactStore,
+    transcriber: Transcriber,
+    detector: MomentDetector,
+    ranker: CandidateRanker,
+    agent: EditorialAgent,
+    renderer: ClipRenderer,
+    root: Path,
+) -> Path:
+    work = root.resolve() / str(uuid4())
+    work.mkdir(parents=True)
+    report: dict[str, object] = {
+        "source_id": source_id,
+        "status": "preparing",
+        "owner_approved": False,
+        "detector": type(detector).__name__,
+        "ranker": type(ranker).__name__,
+        "renderer": type(renderer).__name__,
+        "agent": type(agent).__name__,
+        "model": str(getattr(agent, "model", "test-adapter")),
+        "pipeline_version": "p2-offline-v1",
+    }
+    try:
+        packet, source = prepare_packet(source_id, store, transcriber, detector, ranker, work)
+        try:
+            decision = agent.select(packet, str(work / "editorial"))
+            validate_decision(decision, packet)
+        except ValueError:
+            decision = agent.select(packet, str(work / "editorial"))
+            validate_decision(decision, packet)
+        report["decision"] = decision.model_dump()
+        report["status"] = decision.disposition
+        if decision.disposition == "keep":
+            transcript = transcriber.transcribe(source, work.parent / "transcripts")
+            report.update(
+                edit_until_review(
+                    source, transcript, decision, packet, renderer, agent, store, work
+                )
+            )
+
+    except (ValueError, OSError, RuntimeError, subprocess.SubprocessError) as error:
+        report.update(status="needs_review", error=str(error))
+    finally:
+        report["editorial_calls"] = agent.calls
+        path = work / "report.json"
+        path.write_text(json.dumps(report, indent=2), encoding="utf-8")
+    return path

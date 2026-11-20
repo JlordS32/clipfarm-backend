@@ -1,0 +1,67 @@
+import os
+import shutil
+import subprocess
+from pathlib import Path
+
+
+def codex_command() -> list[str]:
+    executable = shutil.which("codex")
+    if executable is None:
+        raise RuntimeError("Codex CLI unavailable")
+    if Path(executable).suffix.lower() in {".cmd", ".bat"}:
+        node = shutil.which("node")
+        script = Path(executable).parent / "node_modules" / "@openai" / "codex" / "bin" / "codex.js"
+        if node is None or not script.is_file():
+            raise RuntimeError("Cannot safely resolve the npm Codex launcher")
+        # Avoid cmd.exe argument interpretation when model names or paths contain shell syntax.
+        return [node, str(script)]
+    return [executable]
+
+
+def subscription_environment() -> dict[str, str]:
+    excluded = {"OPENAI_API_KEY", "CODEX_API_KEY", "AZURE_OPENAI_API_KEY"}
+    return {
+        k: v
+        for k, v in os.environ.items()
+        if k not in excluded and not k.startswith("CODEX_THREAD")
+    }
+
+
+def run_editorial(
+    command: list[str],
+    prompt: str,
+    directory: Path,
+    events_path: Path,
+    timeout_seconds: int,
+    environment: dict[str, str],
+) -> None:
+    with events_path.open("w", encoding="utf-8") as events:
+        process = subprocess.Popen(
+            command,
+            cwd=directory,
+            env=environment,
+            stdin=subprocess.PIPE,
+            stdout=events,
+            stderr=subprocess.PIPE,
+            text=True,
+            creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0),
+        )
+        try:
+            _, errors = process.communicate(prompt, timeout=timeout_seconds)
+        except BaseException:
+            try:
+                if os.name == "nt":
+                    subprocess.run(
+                        ["taskkill", "/PID", str(process.pid), "/T", "/F"],
+                        check=False,
+                        capture_output=True,
+                        timeout=15,
+                    )
+            finally:
+                process.kill()
+                process.communicate()
+            raise
+    if process.returncode:
+        raise RuntimeError(
+            f"Editorial process failed; inspect {events_path.name}: {errors[-1500:]}"
+        )
