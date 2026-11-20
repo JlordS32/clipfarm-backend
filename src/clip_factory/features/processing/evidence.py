@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 import numpy as np
+from filelock import FileLock
 from pydantic import BaseModel, ConfigDict, Field
 
 
@@ -41,8 +42,9 @@ class WhisperTranscriber:
         key = hashlib.sha256(f"{digest}:{producer}".encode()).hexdigest()
         cache.mkdir(parents=True, exist_ok=True)
         saved = cache / f"{key}.json"
-        if saved.exists():
-            return Transcript.model_validate_json(saved.read_text(encoding="utf-8"))
+        with self._cache_lock(saved):
+            if saved.exists():
+                return Transcript.model_validate_json(saved.read_text(encoding="utf-8"))
         if self._model is None:
             self._model = WhisperModel(self.model_name, device="cpu", compute_type="int8")
         with tempfile.TemporaryDirectory(prefix=f"{key}-", dir=cache) as scratch:
@@ -87,8 +89,16 @@ class WhisperTranscriber:
         result = Transcript(source_digest=digest, producer=producer, words=words)
         temporary = scratch / "transcript.json"
         temporary.write_text(result.model_dump_json(indent=2), encoding="utf-8")
-        temporary.replace(saved)
+        with self._cache_lock(saved):
+            if saved.exists():
+                return Transcript.model_validate_json(saved.read_text(encoding="utf-8"))
+            temporary.replace(saved)
         return result
+
+    @staticmethod
+    def _cache_lock(saved: Path) -> FileLock:
+        cache_lock_seconds = 10
+        return FileLock(str(saved) + ".lock", timeout=cache_lock_seconds)
 
 
 def sample_frames(

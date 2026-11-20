@@ -49,8 +49,9 @@ class TranscriptionCacheTests(unittest.TestCase):
                 results = [future.result(timeout=15) for future in futures]
             self.assertEqual(results[0], results[1])
             self.assertEqual(len(set(outputs)), 2)
-            published = list(cache.iterdir())
+            published = list(cache.glob("*.json"))
             self.assertEqual(len(published), 1)
+            self.assertFalse(any(path.is_dir() for path in cache.iterdir()))
             self.assertEqual(json.loads(published[0].read_text())["words"][0]["text"], "hello")
             with patch("clip_factory.features.processing.evidence.subprocess.run") as run:
                 self.assertEqual(agents[0].transcribe(source, cache), results[0])
@@ -71,4 +72,5 @@ class TranscriptionCacheTests(unittest.TestCase):
                 self.assertRaises(subprocess.TimeoutExpired),
             ):
                 agent.transcribe(source, directory / "cache")
-            self.assertEqual(list((directory / "cache").iterdir()), [])
+            self.assertEqual(list((directory / "cache").glob("*.json")), [])
+            self.assertFalse(any(path.is_dir() for path in (directory / "cache").iterdir()))
