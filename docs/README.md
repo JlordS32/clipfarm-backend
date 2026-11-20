@@ -33,3 +33,8 @@ Development is authorized through P4. Earlier planning-stage descriptions refer 
 - [Updated local feasibility and enforcement evidence](p0-feasibility.md)
 - [Twitch application setup and bounded provider preflight](p0-twitch-preflight.md)
 - [Editorial evaluation rubric and case index](evaluation/editorial-rubric.md)
+
+## Current follow-up
+
+- [Tomorrow checklist and owner actions](todo.md)
+- [Acceptance gate ledger](reviews/acceptance-gates.md)
