@@ -1,5 +1,7 @@
 # Local development
 
+P2 commands, implemented boundaries and open gates are in [the offline pipeline guide](p2-offline-pipeline.md). The P1 details below describe the initial import increment.
+
 P1 foundation increment: source import, media inspection and content-addressed filesystem artifacts. Python 3.12+, FFmpeg and FFprobe must be available. No database, model runtime or upstream checkout is required to import your own recording.
 
 ```powershell
@@ -26,3 +28,14 @@ Failed inspection cannot publish a source manifest. It can leave an unreferenced
 - Ruff, strict mypy and unittest checks.
 
 No upstream code was copied. Transcription, candidate scoring, crop/caption/render adapters and configuration-selected editorial stages still need later P1/P2 increments. The native render diagnostic in P0 is not yet a packaged renderer. See [P0 feasibility](p0-feasibility.md) for unresolved model/runtime checks.
+
+## Reproducing the virtual environment
+
+`uv sync --locked` creates or updates `.venv` using `uv.lock`. The environment is ignored, not committed. Runtime pins/hashes are exported to `requirements.txt`; tooling pins/hashes are in `requirements-dev.txt`.
+
+```powershell
+rtk proxy uv export --no-dev --no-emit-project --output-file requirements.txt
+rtk proxy uv export --only-dev --no-emit-project --output-file requirements-dev.txt
+```
+
+For pip, create a Python 3.12+ virtual environment, install both requirements files with `--require-hashes`, then install this project with `pip install --no-deps -e .`. FFmpeg/FFprobe and the Codex CLI are external prerequisites. Regenerate exports whenever the dependency lock changes.

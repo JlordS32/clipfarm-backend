@@ -2,7 +2,7 @@
 
 Draft 2 - 20 November 2026. Status: proposed implementation sequence for review.
 
-P0 and P1 are now authorized and in progress. See [P0 evidence](p0-feasibility.md) and [local development](local-development.md) for actual progress; neither whole milestone is marked complete.
+Development is authorized through P2. The offline prototype is implemented; [P2 evidence and remaining gates](p2-offline-pipeline.md) distinguish tested behavior from full milestone acceptance. P0 isolation/quality gates remain open. See [P0 evidence](p0-feasibility.md) and [local development](local-development.md) for the earlier increments.
 
 This document turns the [service architecture](service-plan.md) into small, testable work packages. The original draft authorized planning only. The later user instruction authorizes P0/P1 development; database, Discord, containers and deployment remain deferred.
 

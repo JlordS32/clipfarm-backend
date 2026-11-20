@@ -2,6 +2,10 @@
 
 20 November 2026. Status: started; editorial permission and quality gates remain open.
 
+## Update during P2
+
+Fresh CPU transcription, real schema-constrained selection/preview calls and a prompt-injection smoke test have now run. See [the P2 evidence](p2-offline-pipeline.md). Comprehensive tool/unrelated-file/network isolation, process-tree failure testing and representative labeled quality cases remain open. The earlier checklist below records the initial P0 unit and must not be read as the latest execution status.
+
 ## Plan review
 
 The modular local-first sequence remains appropriate. P0/P1 development is now authorized; P2 and later work remain deferred. Capability discovery and a signed-in account are not proof of enforced editorial isolation. Keep the real selection/preview and negative permission tests as explicit open gates rather than declaring feasibility passed.

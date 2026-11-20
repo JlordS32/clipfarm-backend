@@ -4,6 +4,8 @@ Updated 20 November 2026.
 
 ## Current phase
 
+P2 offline prototype implemented and exercised. Its full acceptance gates remain open; P3 and deployment have not started. See [P2 status](p2-offline-pipeline.md). Earlier planning/P0/P1 entries below are historical records.
+
 Repository setup is complete. The service architecture and a new local-first implementation plan are drafts under user review. P0/P1 development is authorized and has started. Deployment remains deferred.
 
 ## Repository setup

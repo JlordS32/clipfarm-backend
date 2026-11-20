@@ -6,7 +6,7 @@
 - Source revision reviewed: `dd95d393c6f74fe2ac14b0239f8826691e5dcb0e`.
 - License: [upstream MIT license](https://github.com/Bodila51/gtavi-claudecode/blob/dd95d393c6f74fe2ac14b0239f8826691e5dcb0e/LICENSE).
 
-ClipFarm is a separate project. No upstream application code has been copied into this repository. If implementation reuses upstream code, preserve its license and attribution notices. This reference does not select a license for ClipFarm's new code.
+ClipFarm is a separate project. The P2 heuristic detector adapts upstream scoring concepts/logic, with attribution retained in [the MIT notice](../../licenses/gtavi-claudecode-MIT.txt). Required media functionality is packaged locally rather than importing from the separate checkout. This reference does not select a license for ClipFarm's new code.
 
 ## What the earlier sample established
 

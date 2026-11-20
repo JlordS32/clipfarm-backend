@@ -2,7 +2,7 @@
 
 A planned local-first service for turning GTA VI streams into reviewable vertical clips.
 
-**Current stage: P0 feasibility and P1 offline foundation.** Source import is implemented; editorial/runtime gates remain open. Containers and deployment remain deferred.
+**Current stage: P2 offline prototype.** Source import, transcription, detection, bounded editorial calls, native rendering and review reports are implemented. Acceptance and P0 isolation/quality gates remain open. Live service, containers and deployment remain deferred.
 
 ## Proposed workflow
 
@@ -27,6 +27,7 @@ Initial production will run on the owner's current Windows machine after local v
 - [Documentation index](docs/README.md)
 - [Project status and scope](docs/project-status.md)
 - [Service plan - draft under review](docs/service-plan.md)
+- [P2 offline pipeline and commands](docs/p2-offline-pipeline.md)
 - [Implementation plan - local-first draft](docs/implementation-plan.md)
 - [Implementation review - modules, observer, ML and storage](docs/reviews/implementation-plan-review.md)
 - [iShowSpeed sample and proposed automated workflow](docs/workflows/clip-generation.md)

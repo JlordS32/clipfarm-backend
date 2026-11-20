@@ -18,6 +18,8 @@ Repository conventions are in [AGENTS.md](../AGENTS.md). The project overview is
 
 ## Development evidence
 
+- [P2 offline pipeline and remaining acceptance gates](p2-offline-pipeline.md)
+
 - [P0 feasibility and open gates](p0-feasibility.md)
 - [Local development and implemented P1 increment](local-development.md)
 
