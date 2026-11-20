@@ -31,19 +31,20 @@ No upstream code was copied. Transcription, candidate scoring, crop/caption/rend
 
 ## Reproducing the virtual environment
 
-`uv sync --locked` creates or updates `.venv` using `uv.lock`. The environment is ignored, not committed. Runtime versions are pinned in a readable, hash-free `requirements.txt`; tooling pins/hashes remain in `requirements-dev.txt`. `uv.lock` is the main dependency lock.
+`pyproject.toml` is the sole editable dependency declaration. `uv.lock` records the generated exact resolution and is committed with dependency changes. Do not edit the lock manually or maintain separate requirements exports.
+
+`uv sync --locked` creates or updates `.venv` using that resolution and checks that the lock matches the project. The environment is ignored, not committed. It also installs the local package and its `clipfarm` command.
 
 ```powershell
-rtk proxy uv export --locked --no-dev --no-emit-project --no-hashes --output-file requirements.txt
-rtk proxy uv export --only-dev --no-emit-project --output-file requirements-dev.txt
+rtk proxy uv sync --locked
 ```
 
-For pip, create a Python 3.12+ virtual environment and install the runtime and development files separately:
+Add or remove dependencies through uv, then commit both project and lock changes together:
 
 ```powershell
-rtk proxy python -m pip install -r requirements.txt
-rtk proxy python -m pip install --require-hashes -r requirements-dev.txt
-rtk proxy python -m pip install --no-deps -e .
+rtk proxy uv add package-name
+rtk proxy uv add --dev development-tool
+rtk proxy uv remove package-name
 ```
 
-FFmpeg/FFprobe and the Codex CLI are external prerequisites. Regenerate exports whenever the dependency lock changes.
+FFmpeg/FFprobe and the Codex CLI remain external prerequisites. Verify the relevant application checks after a dependency change; a consistent lock alone does not prove runtime compatibility.

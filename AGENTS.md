@@ -48,6 +48,7 @@ When implementation is requested:
 ## Commands and verification
 
 - Prefix shell commands with `rtk`. Use `rtk proxy` when a filter is unavailable.
+- Manage dependencies only through `pyproject.toml` and generated `uv.lock`. Use `uv add`/`uv remove` for changes and `uv sync --locked` to reproduce `.venv`. Do not maintain requirements exports alongside this workflow unless a future integration explicitly requires one.
 - Search with `rtk rg` first.
 - Verify only what is relevant to the requested changes. Documentation setup does not need runtime dependencies or application tests.
 - Before a change is complete, check Git status, intended diffs and documentation links. Confirm sensitive and generated paths are ignored.
