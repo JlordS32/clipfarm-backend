@@ -1,7 +1,24 @@
+import json
 import os
 import shutil
 import subprocess
 from pathlib import Path
+
+
+def execution_usage(events_path: Path) -> dict[str, object]:
+    allowed = {"agent_message", "reasoning", "todo_list", "error"}
+    usage: dict[str, object] = {}
+    for line in events_path.read_text(encoding="utf-8").splitlines():
+        event = json.loads(line)
+        item = event.get("item", {})
+        if (
+            event.get("type") in {"item.started", "item.updated", "item.completed"}
+            and item.get("type") not in allowed
+        ):
+            raise RuntimeError("Unexpected tool activity in editorial execution")
+        if event.get("type") == "turn.completed":
+            usage = event.get("usage", {})
+    return usage
 
 
 def codex_command() -> list[str]:

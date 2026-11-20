@@ -16,6 +16,7 @@ HYPE_WORDS = re.compile(
 class Candidate(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     candidate_id: str
+    source_digest: str = ""
     start_ms: int
     end_ms: int
     score: float
@@ -35,6 +36,8 @@ class CandidateRanker(Protocol):
 
 class ScoreRanker:
     def rank(self, candidates: list[Candidate]) -> list[Candidate]:
+        if len({c.source_digest for c in candidates}) > 1:
+            raise ValueError("Relative activity scores cannot rank different sources together")
         if any(c.producer != "heuristic-v1" for c in candidates):
             raise ValueError("Unsupported score producer")
         return sorted(candidates, key=lambda c: (-c.score, c.start_ms, c.candidate_id))
@@ -83,6 +86,7 @@ class HeuristicDetector:
             identity = f"{transcript.source_digest}:{start}:{end}:heuristic-v1"
             candidates.append(
                 Candidate(
+                    source_digest=transcript.source_digest,
                     candidate_id=hashlib.sha256(identity.encode()).hexdigest(),
                     start_ms=start,
                     end_ms=end,

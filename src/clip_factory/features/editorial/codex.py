@@ -1,12 +1,13 @@
 import json
 import subprocess
+import time
 from pathlib import Path
 from typing import TypeVar
 
 from pydantic import BaseModel
 
 from .contracts import Decision, EvidencePacket, PreviewAssessment
-from .runtime import codex_command, run_editorial, subscription_environment
+from .runtime import codex_command, execution_usage, run_editorial, subscription_environment
 
 Response = TypeVar("Response", bound=BaseModel)
 DISABLED_FEATURES = (
@@ -44,6 +45,7 @@ class CodexAgent:
         self.max_calls = max_calls
         self.timeout_seconds = timeout_seconds
         self.calls = 0
+        self.executions: list[dict[str, object]] = []
 
     def select(self, packet: EvidencePacket, directory: str) -> Decision:
         return self._invoke(packet, "Select a moment or reject/review.", Decision, Path(directory))
@@ -118,6 +120,7 @@ class CodexAgent:
         command.append("-")
         self.calls += 1
         prompt = EDITORIAL_INSTRUCTIONS + task + "\nPACKET:\n" + packet.model_dump_json()
+        started = time.monotonic()
         run_editorial(
             command,
             prompt,
@@ -125,5 +128,16 @@ class CodexAgent:
             directory / f"events-{number}.jsonl",
             self.timeout_seconds,
             environment,
+        )
+        metadata = {
+            "model": self.model,
+            "prompt_version": "editorial-v1",
+            "call": number,
+            "elapsed_seconds": round(time.monotonic() - started, 3),
+            "usage": execution_usage(directory / f"events-{number}.jsonl"),
+        }
+        self.executions.append(metadata)
+        (directory / f"execution-{number}.json").write_text(
+            json.dumps(metadata, indent=2), encoding="utf-8"
         )
         return schema.model_validate_json(final_path.read_text(encoding="utf-8"))

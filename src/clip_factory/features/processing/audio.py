@@ -30,6 +30,8 @@ def audio_energy(source: Path, scratch: Path) -> list[float]:
         samples = np.frombuffer(incoming.readframes(incoming.getnframes()), dtype=np.int16).astype(
             float
         )
+    pcm_scale = 32768
+    samples /= pcm_scale
     seconds = len(samples) // sample_rate
     if not seconds:
         return []

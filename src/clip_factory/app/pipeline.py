@@ -60,6 +60,7 @@ def run_pipeline(
         report.update(status="needs_review", error=str(error))
     finally:
         report["editorial_calls"] = agent.calls
+        report["editorial_executions"] = getattr(agent, "executions", [])
         path = work / "report.json"
         path.write_text(json.dumps(report, indent=2), encoding="utf-8")
     return path
