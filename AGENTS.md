@@ -2,9 +2,9 @@
 
 ## Current phase
 
-P2 offline clip pipeline development, with P0 runtime gates still tracked. Read [docs/project-status.md](docs/project-status.md), [docs/service-plan.md](docs/service-plan.md) and [docs/implementation-plan.md](docs/implementation-plan.md) before changing the project.
+P3 durable execution and P4 private API development, with earlier acceptance gates still tracked. Read [docs/project-status.md](docs/project-status.md), [docs/service-plan.md](docs/service-plan.md) and [docs/implementation-plan.md](docs/implementation-plan.md) before changing the project.
 
-The service architecture and implementation plan are drafts under review. The implementation plan defines a local-first sequence; application development is authorized through P2 and deployment remains deferred. The user has authorized P2 implementation and prerequisite P0/P1 work. P3 and later milestones and deployment remain deferred.
+The service architecture and implementation plan are drafts under review. The implementation plan defines a local-first sequence; application development is authorized through P4 and deployment remains deferred. The user has authorized P3 and P4 implementation and prerequisite work. P5 live capture and later milestones/deployment remain deferred.
 
 Limit work to the user's requested scope. Do not create application code, dependency manifests, CI pipelines, containers, deployment files or authenticated agent sessions merely because they appear in the service plan. Begin those activities when the user requests that work.
 
