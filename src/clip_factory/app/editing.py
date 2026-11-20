@@ -68,6 +68,13 @@ def edit_until_review(
             clip_artifact_id=store.put_file(clip), decision=decision.model_dump(), revision=revision
         )
         assessment = agent.assess(preview, decision, str(work / "editorial"))
+        result["post_caption"] = (
+            decision.caption
+            + "\n\nSource: "
+            + str(packet.source_credit.get("creator", ""))
+            + "\n"
+            + str(packet.source_credit.get("original_url", ""))
+        )
         if assessment.packet_id != packet.packet_id:
             raise ValueError("Preview assessment belongs to another source")
         status = "ready_for_review" if assessment.outcome == "accept" else assessment.outcome

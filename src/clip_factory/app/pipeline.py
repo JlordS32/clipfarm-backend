@@ -40,6 +40,7 @@ def run_pipeline(
     }
     try:
         packet, source = prepare_packet(source_id, store, transcriber, detector, ranker, work)
+        report["source_credit"] = packet.source_credit
         try:
             decision = agent.select(packet, str(work / "editorial"))
             validate_decision(decision, packet)

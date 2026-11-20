@@ -61,6 +61,7 @@ def run_editorial(
             stdout=events,
             stderr=subprocess.PIPE,
             text=True,
+            encoding="utf-8",
             creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0),
         )
         try:
