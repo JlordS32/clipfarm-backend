@@ -31,11 +31,19 @@ No upstream code was copied. Transcription, candidate scoring, crop/caption/rend
 
 ## Reproducing the virtual environment
 
-`uv sync --locked` creates or updates `.venv` using `uv.lock`. The environment is ignored, not committed. Runtime pins/hashes are exported to `requirements.txt`; tooling pins/hashes are in `requirements-dev.txt`.
+`uv sync --locked` creates or updates `.venv` using `uv.lock`. The environment is ignored, not committed. Runtime versions are pinned in a readable, hash-free `requirements.txt`; tooling pins/hashes remain in `requirements-dev.txt`. `uv.lock` is the main dependency lock.
 
 ```powershell
-rtk proxy uv export --no-dev --no-emit-project --output-file requirements.txt
+rtk proxy uv export --locked --no-dev --no-emit-project --no-hashes --output-file requirements.txt
 rtk proxy uv export --only-dev --no-emit-project --output-file requirements-dev.txt
 ```
 
-For pip, create a Python 3.12+ virtual environment, install both requirements files with `--require-hashes`, then install this project with `pip install --no-deps -e .`. FFmpeg/FFprobe and the Codex CLI are external prerequisites. Regenerate exports whenever the dependency lock changes.
+For pip, create a Python 3.12+ virtual environment and install the runtime and development files separately:
+
+```powershell
+rtk proxy python -m pip install -r requirements.txt
+rtk proxy python -m pip install --require-hashes -r requirements-dev.txt
+rtk proxy python -m pip install --no-deps -e .
+```
+
+FFmpeg/FFprobe and the Codex CLI are external prerequisites. Regenerate exports whenever the dependency lock changes.
