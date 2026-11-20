@@ -1,16 +1,19 @@
 # Local development
 
+The preferred workflow is to sync dependencies, activate `.venv` once per terminal, then run ClipFarm, Python and development tools directly. See the [onboarding guide](../README.md).
+
 P2 commands, implemented boundaries and open gates are in [the offline pipeline guide](p2-offline-pipeline.md). The P1 details below describe the initial import increment.
 
 P1 foundation increment: source import, media inspection and content-addressed filesystem artifacts. Python 3.12+, FFmpeg and FFprobe must be available. No database, model runtime or upstream checkout is required to import your own recording.
 
 ```powershell
 uv sync --locked
-uv run clipfarm recording.mp4 --creator creator --source-url https://example.com/broadcast
-uv run ruff check src tests
-uv run ruff format --check src tests
-uv run mypy
-uv run python -m unittest discover -s tests -v
+.\.venv\Scripts\Activate.ps1
+clipfarm recording.mp4 --creator creator --source-url https://example.com/broadcast
+ruff check src tests
+ruff format --check src tests
+mypy
+python -m unittest discover -s tests -v
 ```
 
 Use `--store <absolute-directory>` or `CLIPFARM_STORE` to select storage. The default is `.clipfarm/artifacts` in the user's home, independent of the working directory. Use an ignored `var/` directory for project-local experiments. `--broadcast-offset-ms` is optional: omitted means unknown, not zero.

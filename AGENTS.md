@@ -39,6 +39,7 @@ When implementation is requested:
 
 ## Documentation
 
+- User setup guides should sync dependencies, activate `.venv`, then show direct application/Python/tool commands. Keep README focused on onboarding and daily development; put plans, repository maps and Git/local-file conventions under `docs/`.
 - Keep project documentation in `docs/` and maintain its index.
 - Record decisions as proposed, selected, validated or deferred. Do not label a documented capability as implemented.
 - Keep architectural/service planning separate from implementation sequencing. Keep historical sample behavior distinct from proposed automation.

@@ -4,11 +4,14 @@
 
 ## Run locally
 
+Activate the project environment in each new terminal, then invoke ClipFarm directly.
+
 Python 3.12+, FFmpeg/FFprobe and a normally authenticated Codex CLI are required. The tested CLI version is 0.154.0. No API key or paid API fallback is configured by the application.
 
 ```powershell
 uv sync --locked
-uv run clipfarm recording.mp4 --creator creator --source-url https://example.com/broadcast --store var/artifacts --make-clip --model gpt-5.6-sol --work var/runs
+.\.venv\Scripts\Activate.ps1
+clipfarm recording.mp4 --creator creator --source-url https://example.com/broadcast --store var/artifacts --make-clip --model gpt-5.6-sol --work var/runs
 ```
 
 Choose an explicit model from the current account's CLI catalog. `gpt-5.6-sol` worked locally during development; model availability is not guaranteed across accounts or time. Unsupported models fail visibly rather than silently switching providers. Without `--make-clip`, the original import-only CLI behavior remains available.
