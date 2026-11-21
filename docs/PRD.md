@@ -1,6 +1,6 @@
 # ClipFarm product requirements
 
-Version 1.0, 21 November 2026. Owner: project owner. Scope: local clip-production backend plus requirements for the next, separately delegated frontend. Backend through P5 is implemented; frontend requirements are proposed, not implemented. P6 Discord and P7 operational pilots are deferred.
+Version 1.1, 21 November 2026. Owner: project owner. Scope: local clip-production backend plus requirements for the next, separately delegated frontend. Backend through P5 and manual recording scans are implemented; frontend requirements are proposed, not implemented. P6 Discord and P7 operational pilots are deferred.
 
 ## Problem and outcome
 
@@ -21,6 +21,7 @@ The initial user is one owner operating the service locally, configuring channel
 | Must | The owner can distinguish unavailable, paused, waiting, failed and reviewable work |
 | Must | Source provenance and approval remain tied to exact media/revision identity |
 | Must | Start with one stream and expand by configuration/modules, without a fixed three-stream design |
+| Must | A pasted long recording yields as many reviewable candidate moments as the configured cap allows, and only owner-picked moments are produced |
 | Next | A frontend makes configuration, status, playback and review usable without shell orchestration |
 | Later | Discord operations, unattended pilots, cloud migration and downstream publishing |
 
@@ -32,6 +33,7 @@ The initial user is one owner operating the service locally, configuring channel
 4. Review a clip with its source, technical/editorial result and exact revision. Approve, reject or request changes. A later revision requires its own approval.
 5. Pause new candidate admission independently from capture, cancel/retry a processing run within its budgets, and inspect account/quota waits.
 6. Import a bounded local recording for reproducible development and evaluation through the same processing/review path.
+7. Paste a public YouTube recording or Twitch VOD link and either clip a known time range (up to 120 seconds) or choose "Find moments". The scan covers the whole recording, presents distinct candidates with original timestamps, a reason and a preview link, and waits for picks across reloads and restarts. The owner picks one or more, each queues one production run, and the rest stay available for later. Finished clips use the same exact-revision review.
 
 ## Functional requirements
 
@@ -51,6 +53,8 @@ The initial user is one owner operating the service locally, configuring channel
 | FR-12 | Provide local operational controls | Implemented watch/candidate pause, run cancel/retry, account status and explicit recovery commands |
 | FR-13 | Evaluate outcomes without inventing quality labels | Implemented analysis-first manifests, explicit bounded execution and independent-label gating |
 | FR-14 | Provide an owner frontend over existing commands/state | Next workstream, delegated separately; see requirements below and [API](api.md) |
+| FR-15 | Scan a pasted recording for candidate moments | Implemented; resumable audio-only chunk scans of public YouTube recordings and Twitch VODs, recall-oriented audio-change detection with merged, non-overlapping windows, coverage intervals and gap reasons, and distinct ready, no-candidate, partial, failed and cancelled outcomes. Bounded by recording length, scan time, consecutive failures, concurrent scans and `CLIPFARM_MANUAL_MAX_CLIPS`. Real-network smoke scan of a 52-minute recording completed in 29 seconds |
+| FR-16 | Produce only owner-picked moments | Implemented; no production run or model call before a pick, one run per picked candidate with retry-safe identity, waiting picks admitted when queue capacity frees, and failed or rejected production kept attached to its candidate. Editorial refines the cut within the picked window and may reject or request review |
 
 Source windows are bounded to 120 seconds; final clip policy defaults to a 60-second maximum. Shorter useful edits are preferred when the setup/payoff remains intact. These technical bounds do not establish editorial quality, virality or earning potential.
 
@@ -62,6 +66,7 @@ Source windows are bounded to 120 seconds; final clip policy defaults to a 60-se
 - Provide authenticated clip playback, source attribution, technical/editorial outcomes and exact-revision approve/reject/change-request controls.
 - Refresh stale state before mutations. Handle idempotent imports, non-idempotent review records, pagination limits and recoverable API failures.
 - Show unavailable chat as unavailable; do not imply a complete quiet-moment detector or continuous webcam tracking.
+- Offer "Find moments" beside the time-range import. Show scan progress and coverage, distinguish no candidates, partial coverage and failure, list candidates with timestamps, reasons and preview links, and support multi-select "Create clips" with per-candidate results. Group production runs and finished clips under the original recording.
 
 Detailed screens, visual design and frontend implementation choices belong to that agent. No frontend files are created by this PRD task. See [the handoff](frontend-backend-handoff.md).
 
@@ -80,13 +85,13 @@ Detailed screens, visual design and frontend implementation choices belong to th
 
 ## Acceptance and measurement
 
-Implemented engineering has bounded native evidence: provider transitions, separate audio/video capture, pin/cleanup/gap behavior, stale-owner rejection, automatic source-to-queue intake, API authentication and exact-revision review. The last implementation regression passed 181 tests; dated proof is preserved in [the archived P5 review](archive/reviews/p5-review.md). This is historical evidence, not a new test run for this document.
+Implemented engineering has bounded native evidence: provider transitions, separate audio/video capture, pin/cleanup/gap behavior, stale-owner rejection, automatic source-to-queue intake, API authentication and exact-revision review. The P5 regression passed 181 tests, with dated proof in [the archived P5 review](archive/reviews/p5-review.md). The manual recording scan increment passed 220 tests with disposable PostgreSQL (3 opt-in skips) and a real-network smoke scan. These are dated implementation results, not a new test run for this document.
 
-Evaluate useful-clip yield, missed independently labeled moments (including quieter events), setup/payoff completeness, grounded titles, framing/caption acceptance, review effort, end-to-end latency, invocation use and storage/backlog behavior. Establish numeric quality thresholds from reviewed representative footage; current evidence does not justify a target precision, recall or clips-per-hour promise. Separate technical success, model acceptance, owner approval and later publishing outcomes.
+Evaluate useful-clip yield, scan candidate usefulness and owner pick rate, missed independently labeled moments (including quieter events), setup/payoff completeness, grounded titles, framing/caption acceptance, review effort, end-to-end latency, invocation use and storage/backlog behavior. Establish numeric quality thresholds from reviewed representative footage; current evidence does not justify a target precision, recall or clips-per-hour promise. Separate technical success, model acceptance, owner approval and later publishing outcomes.
 
 ## Release sequence and open decisions
 
-1. Backend through P5: implemented locally, with the provider/chat/quality limits above.
+1. Backend through P5 and manual recording scans: implemented locally, with the provider/chat/quality limits above.
 2. Frontend: next, separately delegated, using the current API and handoff.
 3. P6 Discord and P7 supervision/backup/24-hour and 72-hour pilots: deferred by owner.
 4. Publishing, monetization integrations, multi-tenant support and cloud deployment: future proposals.
