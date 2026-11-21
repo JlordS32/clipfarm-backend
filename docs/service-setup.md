@@ -108,7 +108,7 @@ mypy
 python -m unittest discover -s tests -v
 ```
 
-PostgreSQL tests require a dedicated disposable database. Queue/live tests read CLIPFARM_TEST_DATABASE_URL; API tests read CLIPFARM_DATABASE_URL. Tests create isolated schemas and remove them. Native recovery/Whisper and installed-CLI checks have explicit opt-ins and prerequisites; baseline discovery can skip them. Do not point tests at a production database.
+PostgreSQL tests require a dedicated disposable database. All database tests, including the API tests, read only CLIPFARM_TEST_DATABASE_URL and never the service's CLIPFARM_DATABASE_URL. Each test class creates an isolated, migrated schema through tests/postgres_fixture.py and drops it afterwards; connections use a five-second lock timeout so a locking regression fails instead of hanging. Native recovery/Whisper and installed-CLI checks have explicit opt-ins and prerequisites; baseline discovery can skip them. Do not point tests at a production database.
 
 Shared media limits are positive integers through 64, enforced using live leases. Use matching policy configuration for all workers sharing a database. Lower limits block new claims until slots free; they do not terminate active work. Recorder limits are separate from processing and account admission. These are shared capacity policies, not hard RAM quotas or a multi-host node allocator.
 

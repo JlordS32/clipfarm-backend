@@ -1,0 +1,294 @@
+# Database schema
+
+Current PostgreSQL schema, 21 November 2026, after migrations 001-006. This document is a source of truth for table meaning, ownership and allowed values. The executable source is [the migrations](../src/clip_factory/infrastructure/migrations/); a schema change must update both in the same commit.
+
+## Migrations
+
+`Database.migrate()` in [database.py](../src/clip_factory/infrastructure/database.py) applies every `*.sql` file in `infrastructure/migrations/` in filename order, under an advisory lock, recording each as `schema_migrations.version` (1-based position). Version numbers come from position, so:
+
+- Never edit, rename, reorder or delete an applied migration. Add a new, higher-numbered file instead.
+- `/health/ready` reports ready only when the applied count and latest version both equal the number of migration files.
+
+| Version | File | Adds |
+|---|---|---|
+| 1 | `001_initial.sql` | Queue, runs, artifacts, clip revisions, reviews, account state, invocations, events |
+| 2 | `002_submission_commands.sql` | Submission idempotency and run deduplication index |
+| 3 | `003_retention.sql` | Artifact tombstones (`artifacts.deleted_at`) |
+| 4 | `004_streamers.sql` | Watched channels, observer leadership, capture sessions |
+| 5 | `005_capture.sql` | Retired-session cleanup marker, capture segments and windows |
+| 6 | `006_live_signals.sql` | Persisted live detector state |
+
+## Ownership
+
+Each table has one owning feature that writes it. Other features go through the owner's public API, except where noted.
+
+| Feature | Tables |
+|---|---|
+| `jobs` | `streams`, `runs`, `jobs`, `submission_commands`, `invocations`, `account_state`, `events`, `artifacts`, `artifact_references`, `clip_revisions` |
+| `clips` | `reviews`; also updates `runs.approved_revision_id`/`disposition` for the reviewed revision and records events through `jobs.record_event` |
+| `storage` | Tombstones and deletes `artifacts` rows during retention |
+| `streamers` | `watched_channels`, `observer_leadership`, `capture_sessions` |
+| `capture` | `capture_segments`, `capture_windows`; reads/marks `capture_sessions` only through the injected `SessionLedger` that streamers provides |
+| `detection` | `live_signal_state` |
+| `infrastructure` | `schema_migrations` |
+
+## Relationships
+
+```mermaid
+erDiagram
+    streams ||--o{ runs : "stream_key"
+    runs ||--o{ jobs : "run_id"
+    runs ||--o{ submission_commands : "run_id"
+    runs ||--o{ artifact_references : "run_id"
+    artifacts ||--o{ artifact_references : "artifact_id"
+    runs ||--o{ clip_revisions : "run_id"
+    artifacts ||--o{ clip_revisions : "artifact_id"
+    runs }o--o| clip_revisions : "current/approved_revision_id"
+    runs ||--o{ reviews : "run_id"
+    clip_revisions ||--o{ reviews : "revision_id"
+    jobs ||--o{ invocations : "job_id"
+    runs ||--o{ events : "run_id (nullable)"
+    watched_channels ||--o{ capture_sessions : "watch_id"
+    capture_sessions ||--o{ capture_segments : "session_id"
+    capture_sessions ||--o{ capture_windows : "session_id"
+    capture_sessions ||--o| live_signal_state : "session_id"
+```
+
+`capture_windows.source_id`/`run_id` and `invocations.source_id` are soft references without foreign keys.
+
+## Processing queue (`jobs` feature)
+
+### `streams`
+Fair-scheduling key per source stream (creator for saved sources, canonical URL for video links).
+
+| Column | Type | Notes |
+|---|---|---|
+| `stream_key` | text PK | |
+| `last_claim` | timestamptz, default `-infinity` | Claim orders by this so streams take turns |
+
+### `runs`
+One processing request for one source and pipeline snapshot.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | text PK | UUID |
+| `idempotency_key` | text, unique | First submission key; later keys live in `submission_commands` |
+| `source_id` | text | Source manifest artifact digest, or a video-link window hash |
+| `source_metadata` | jsonb | Source manifest (credit, media artifact, optional `capture_context`, `artifacts`) or `video_link`; `prepare` merges `fetched_source` |
+| `snapshot` | jsonb | Pipeline configuration snapshot (`pipeline_version`, model, component IDs, limits, package versions); validated against the installed pipeline before each stage |
+| `context` | jsonb, default `{}` | Accumulated stage results |
+| `stream_key` | text FK `streams` | |
+| `state` | text, default `queued` | See [run and job states](#run-and-job-states) |
+| `disposition` | text, null | Latest editorial or review outcome, see [dispositions](#dispositions) |
+| `rerenders` | integer, default 0 | Reserved rerender budget, capped by `QueuePolicy.max_rerenders` |
+| `revision` | integer, default 0 | Current render revision number |
+| `current_revision_id` | bigint FK `clip_revisions`, null | Latest rendered revision |
+| `approved_revision_id` | bigint FK `clip_revisions`, null | Set only by an `approve` review; cleared by a new render |
+| `created_at`, `updated_at` | timestamptz | |
+
+Indexes: `(created_at, id)`, `(source_id)`, unique `(source_id, md5(snapshot::text), stream_key)` so the same source and snapshot on one stream is one run.
+
+### `jobs`
+One stage attempt slot of a run. Stages run `prepare -> select -> render -> assess`, with an optional `assess -> render` revision.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint identity PK | |
+| `run_id` | text FK `runs` | |
+| `stage` | text, check `prepare`/`select`/`render`/`assess` | |
+| `revision` | integer | Unique with `(run_id, stage)` |
+| `status` | text, default `queued` | See [run and job states](#run-and-job-states) |
+| `attempts` | integer, default 0 | Incremented on claim; capped by `QueuePolicy.max_attempts`; quota/auth waits refund one |
+| `available_at` | timestamptz | Retry delay gate |
+| `lease_token`, `lease_until`, `worker_id` | text, timestamptz, text; null | Active lease; every write is fenced on token, `running` status and an unexpired lease |
+| `error`, `result` | jsonb, null | Failure detail (`ambiguous` flag) or stage result |
+| `created_at` | timestamptz | |
+
+Indexes: queued `(available_at, id)`, running `(lease_until)`, `(run_id)`.
+
+### `submission_commands`
+Maps every accepted idempotency key to its run, so a retried command returns the same run.
+
+| Column | Type | Notes |
+|---|---|---|
+| `idempotency_key` | text PK | Reusing a key for a different source/snapshot/stream is rejected |
+| `run_id` | text FK `runs` | Indexed |
+
+### `invocations`
+Durable reservation of one model call, made before the call starts.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint identity PK | |
+| `source_id` | text | Counts toward `QueuePolicy.max_invocations_per_source` |
+| `job_id` | bigint FK `jobs` | |
+| `lease_token` | text | Job lease that reserved it |
+| `workspace` | text | Attempt directory, private in API output |
+| `state` | text, default `reserved` | `reserved`, `completed`, `failed`, `ambiguous`, `not_started` |
+| `created_at`, `finished_at` | timestamptz | `finished_at` stays null while ambiguous |
+
+Unique partial index `invocation_account_slot` on `((1)) WHERE state IN ('reserved','ambiguous')` enforces one active or unresolved call per account. An `ambiguous` invocation (outcome unknown after timeout, crash or cancel) blocks the account until the owner reconciles it to `completed`, `failed` or `not_started`.
+
+### `account_state`
+Singleton row (`id = 1`) gating model stages.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | integer PK, check `= 1` | |
+| `state` | text, default `ready` | `ready`, `waiting_quota`, `auth_required`, `blocked` |
+| `reason` | text, null | e.g. `ambiguous_invocation`, `cancelled_invocation` |
+| `reset_at` | timestamptz, null | Provider-reported reset time when known |
+| `updated_at` | timestamptz | |
+
+### `events`
+Append-only audit log.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint identity PK | API pages by descending ID |
+| `run_id` | text FK `runs`, null | Null for account-level events |
+| `kind` | text | `submitted`, `claimed`, `completed`, `failed`, `cancelled`, `retried`, `expired`, `lease_expired`, `invocation_reserved`, `invocation_reconciled`, `account_state`, `account_resumed`, `reviewed` |
+| `data` | jsonb, default `{}` | Kind-specific detail such as stage, next stage or state |
+| `created_at` | timestamptz | |
+
+### `artifacts` and `artifact_references`
+Database registration of content-addressed files in the artifact store. A file on disk is not a result until it is registered under an active lease.
+
+`artifacts`:
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | text PK, check `^[0-9a-f]{64}$` | SHA-256 of the bytes |
+| `size_bytes` | bigint, check `>= 0` | Re-registration with a different size is rejected |
+| `kind` | text | `source`, `json`, `frame`, `video` |
+| `created_at` | timestamptz | |
+| `deleted_at` | timestamptz, null | Retention tombstone; re-registration clears it |
+
+`artifact_references` (PK `run_id, artifact_id, purpose`, indexed by `artifact_id`): which run uses which artifact; `purpose` is `source` or the producing stage name. Retention keeps artifacts referenced by active runs, approved revisions or unresolved invocations.
+
+### `clip_revisions`
+One rendered clip per `(run_id, revision)`.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint identity PK | Review commands must name this exact ID |
+| `run_id` | text FK `runs` | |
+| `revision` | integer | Unique with `run_id` |
+| `artifact_id` | text FK `artifacts` | Rendered video |
+| `decision` | jsonb | Validated editorial edit (bounds, layout, title, caption, evidence IDs) |
+| `technical` | jsonb | Render validation result |
+| `assessment` | jsonb, null | Preview assessment written by `assess` |
+| `created_at` | timestamptz | |
+
+## Review (`clips` feature)
+
+### `reviews`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint identity PK | |
+| `run_id` | text FK `runs` | Indexed with `id` |
+| `revision_id` | bigint FK `clip_revisions` | Must equal the run's `current_revision_id`, and the run must be `succeeded` |
+| `action` | text, check `approve`/`reject`/`changes_requested` | `approve` sets `runs.approved_revision_id` |
+| `created_at` | timestamptz | |
+
+## Live observation (`streamers` feature)
+
+### `watched_channels`
+Configured channel plus its latest observation and capture intent.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | text PK | |
+| `provider`, `channel_id` | text | Unique together |
+| `config` | jsonb | Validated `WatchConfig` (creator, model, category policy, `stale_after_seconds`, intervals) |
+| `enabled` | boolean, default true | Observation and capture switch |
+| `candidate_enabled` | boolean, default true | Candidate admission switch; recording can continue while paused |
+| `observed_state` | text, check `live`/`offline`/`unknown` | |
+| `observation` | jsonb | Latest bounded provider fact |
+| `observed_at`, `last_success_at` | timestamptz, null | A watch is stale when `last_success_at` is older than `config.stale_after_seconds` |
+| `next_check_at` | timestamptz | Due-watch scheduling, indexed where enabled |
+| `failures`, `offline_count` | integer | Backoff and confirmed-offline counting |
+| `transition_since` | timestamptz, null | Start of the current live/offline transition grace |
+| `capture_intent` | boolean | Whether a recorder session should exist |
+| `intent_reason` | text | Public reason code, e.g. `not_observed`, `capture_disabled` |
+| `broadcast_id`, `original_url` | text, null | Current broadcast identity |
+| `created_at`, `updated_at` | timestamptz | |
+
+### `observer_leadership`
+Singleton row (`id = 1`) electing one observer. `owner_id`, `token` and `lease_until` form a fenced lease; observations are recorded only with the current token.
+
+### `capture_sessions`
+One recorder session per broadcast.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | text PK | UUID |
+| `watch_id` | text FK `watched_channels` | Unique with `broadcast_id` |
+| `provider`, `broadcast_id` | text | Unique together, so aliases cannot duplicate a broadcast |
+| `original_url`, `creator`, `model` | text | Attribution and editorial model copied from the watch |
+| `state` | text, check `pending`/`recording`/`draining`/`ended` | |
+| `reason` | text | Public status code, e.g. `awaiting_recorder`, `recording_chat_unavailable`, `transport_reconnect`, `storage_pressure`, `awaiting_materialization`, `capture_policy_stop` |
+| `node_id`, `lease_token`, `lease_until` | null | Recorder ownership; capture and queue writes are fenced on this lease |
+| `epoch` | integer, default -1 | Incremented on every recorder (re)start; media never concatenates across epochs |
+| `created_at`, `updated_at`, `ended_at` | timestamptz | |
+| `raw_cleanup_at` | timestamptz, null | Set once a retired session has no pending windows and no raw media left |
+
+Indexes: `(state, lease_until, created_at)` for claims; `(node_id, ended_at) WHERE state='ended' AND raw_cleanup_at IS NULL` for retired cleanup.
+
+## Capture buffer (`capture` feature)
+
+### `capture_segments`
+Closed media segments of the rolling buffer.
+
+| Column | Type | Notes |
+|---|---|---|
+| `session_id` | text FK `capture_sessions` | PK with `epoch`, `sequence` |
+| `epoch`, `sequence` | integer, check `>= 0` | |
+| `start_ms`, `end_ms` | bigint, check `0 <= start_ms < end_ms` | Capture-relative timeline; segments of one session may not overlap |
+| `relative_path` | text, unique | Path under the capture root, confined to the session directory |
+| `anchor_utc` | timestamptz | UTC wall time of `start_ms`; capture-relative, not an original-broadcast offset |
+| `size_bytes` | bigint, check `> 0` | Must match the file on append |
+| `created_at` | timestamptz | |
+| `deleted_at` | timestamptz, null | Set in the transaction; the file is unlinked only after commit |
+
+Index: `(session_id, start_ms)`. Unpinned segments age out by `CapturePolicy.rolling_seconds` and `max_bytes`; segments overlapping a pending window are kept.
+
+### `capture_windows`
+Pinned source windows that protect segments until materialized or released.
+
+| Column | Type | Notes |
+|---|---|---|
+| `session_id` | text FK `capture_sessions` | PK with `candidate_key` |
+| `candidate_key` | text | `CandidateKind` key: `signal-<epoch>-<at_ms>` for moment candidates, `analysis-<epoch>-<sequence>` for the single in-flight audio-analysis pin |
+| `start_ms`, `end_ms` | bigint | At most `SOURCE_WINDOW_MAX_MS` (120 seconds) |
+| `state` | text, check `pending`/`materialized`/`missed`/`expired`/`discarded` | Only `pending` pins segments |
+| `reason` | text, null | e.g. `source_gap_or_expired`, `incomplete_postroll_at_end`, `admission_timeout`, `postroll_or_materializer_timeout` |
+| `source_id`, `run_id` | text, null | Set when materialized into the queue |
+| `evidence` | jsonb, default `{}` | Bounded signal evidence, at most `SIGNAL_EVIDENCE_MAX_BYTES` (16 KiB); `admission_state` marks a window waiting for queue capacity |
+| `created_at`, `updated_at` | timestamptz | Pending windows expire after `CapturePolicy.window_max_age_seconds` without renewal |
+
+Index: `(session_id, state)`.
+
+## Live detection (`detection` feature)
+
+### `live_signal_state`
+One row per capture session holding the serialized `LiveSignalState` (rolling audio baseline, processed position, active candidate). Updated under a per-session advisory lock so detection and materialization do not interleave.
+
+## Shared value sets
+
+### Run and job states
+- `queued`, `running`: active.
+- `waiting_quota`, `auth_required`, `blocked`: waiting on the model account or an unresolved invocation; `resume-account` requeues quota/auth waits once no invocation is unresolved.
+- `succeeded`, `failed`, `cancelled`, `expired`: terminal. Queued or waiting runs expire after `QueuePolicy.max_age_seconds` unless an invocation is unresolved.
+
+Jobs share these values. Admission capacity counts runs outside the terminal states.
+
+### Dispositions
+`runs.disposition` holds the latest of: editorial `keep`, `reject`, `needs_review`; assessment `ready_for_review` (accepted), `reject`, `revise`, `needs_review`; or a review action `approve`, `reject`, `changes_requested`.
+
+## Concurrency rules
+
+- Admission decisions (claim, submit, fail, invocation reservation, account changes, cancel, retry, reconcile) serialize on one transaction-scoped advisory lock. Heartbeat, complete and rerender reservation rely on row locks.
+- Row lock order is always job, then run, which prevents deadlocks between complete and cancel.
+- Migrations take their own advisory lock, so concurrent processes cannot apply the same migration twice.

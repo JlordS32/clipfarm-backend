@@ -44,7 +44,7 @@ When implementation is requested:
 ## Documentation
 
 - User setup guides should sync dependencies, activate `.venv`, then show direct application/Python/tool commands. Keep README focused on onboarding and daily development; put plans, repository maps and Git/local-file conventions under `docs/`.
-- Keep necessary current project documentation in `docs/` and maintain its index. Move superseded plans, research and dated implementation reports under `docs/archive/`; update links when moving files. Treat docs/api.md as the current HTTP reference and docs/PRD.md as product requirements.
+- Keep necessary current project documentation in `docs/` and maintain its index. Move superseded plans, research and dated implementation reports under `docs/archive/`; update links when moving files. Treat docs/api.md as the current HTTP reference, docs/schema.md as the database schema reference (update it with every migration) and docs/PRD.md as product requirements.
 - Record decisions as proposed, selected, validated or deferred. Do not label a documented capability as implemented.
 - Keep architectural/service planning separate from implementation sequencing. Keep historical sample behavior distinct from proposed automation.
 - Use repository-relative links in documentation. Avoid dependencies on a contributor's local filesystem paths.

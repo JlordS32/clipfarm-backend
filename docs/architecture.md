@@ -23,18 +23,19 @@ flowchart LR
 
 ## Ownership and boundaries
 
-| Module | Owns |
-|---|---|
-| `streamers` | Watch policies, observations/freshness, capture intent, observer leadership and recorder sessions |
-| `providers` | YouTube/Twitch metadata/media adapters and explicit chat capability contracts |
-| `capture` | Native recording, segment manifests, pins, continuity, raw retention and source extraction |
-| `detection` | Saved-source proposals/ranking and bounded persisted live audio-change state |
-| `imports`, `storage` | Attribution/source registration, immutable artifact digests and reference-aware retention |
-| `jobs` | PostgreSQL stage scheduling, leases/fencing, retries, account/source admission and invocation reservations |
-| `processing`, `editorial` | Transcription/evidence/framing/rendering and validated tool-free model proposals |
-| `clips`, `api` | Exact-revision reviews, owner boundary and private artifacts/status/commands |
-| `evaluation` | Reproducible report analysis, independent labels and explicitly bounded new executions |
-| `app` | Configuration and thin CLI/API/worker composition |
+| Module                        | Owns                                                                                                                                                |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `streamers`                 | Watch policies, observations/freshness, capture intent, observer leadership and recorder sessions                                                   |
+| `providers`                 | YouTube/Twitch metadata/media adapters and explicit chat capability contracts                                                                       |
+| `capture`                   | Native recording, segment manifests, pins, continuity, raw retention and source extraction                                                          |
+| `detection`                 | Saved-source proposals/ranking and bounded persisted live audio-change state                                                                        |
+| `imports`, `storage`      | Attribution/source registration, immutable artifact digests and reference-aware retention                                                           |
+| `jobs`                      | PostgreSQL stage scheduling, leases/fencing, retries, account/source admission and invocation reservations                                          |
+| `processing`, `editorial` | Transcription/evidence/framing/rendering and validated tool-free model proposals                                                                    |
+| `clips`, `api`            | Exact-revision reviews, owner boundary and private artifacts/status/commands                                                                        |
+| `evaluation`                | Reproducible report analysis, independent labels and explicitly bounded new executions                                                              |
+| `app`                       | Configuration, component registry (detector, ranker, transcriber, renderer, framing estimator, editorial agent) and thin CLI/API/worker composition |
+| `infrastructure`            | PostgreSQL connection pool and the shared schema migrations                                                                                         |
 
 Observer, coordinator, recorder, moment intake, processing worker and API have separate entry points. Recording is independent of slow transcription/model/render work. Shared PostgreSQL admission protects configured slots; recorder-local materialization uses the recorder node's storage. The architecture allows later remote adapters, but multi-host deployment/object storage is not implemented.
 
@@ -52,4 +53,4 @@ One recorder initially, configurable capacity beyond three. Live proposals curre
 
 Editorial execution remains disabled by default. Real model quality, representative quiet-moment recall and sustained unattended throughput remain unproven. P7 operational pilots are deferred, not completed by bounded tests.
 
-Use [service setup](service-setup.md), [live setup](live-service.md), [API](api.md), [evaluation](evaluation-guide.md) and [framing](framing.md) for operational details. Historical alternatives and test records belong to [archive](archive/README.md).
+Use [service setup](service-setup.md), [live setup](live-service.md), [API](api.md), [schema](schema.md), [evaluation](evaluation-guide.md) and [framing](framing.md) for operational details. Historical alternatives and test records belong to [archive](archive/README.md).
