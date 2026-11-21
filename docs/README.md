@@ -16,7 +16,6 @@ Active documentation describes the current local backend and the next separately
 | [Evaluation guide](evaluation-guide.md) | Existing-report analysis and explicit bounded evaluations |
 | [Editorial rubric](evaluation/editorial-rubric.md) | Independent labels and quality-review requirements |
 | [Framing](framing.md) | Conservative webcam-region estimation and supported layouts |
-| [Repository reference](repository-guide.md) | Source organization, Git and ignored local data |
 | [Follow-up](todo.md) | Outstanding decisions and deferred work |
 | [Attribution](references/upstream.md) | Upstream source and required license notice |
 
