@@ -29,7 +29,7 @@ Source: https://www.youtube.com/watch?v=iatsOnNoLiI, uploaded by SpeedUniverse, 
 
 An independent assistant inspected transcript plus sampled frames before pipeline execution and labeled the source needs_review, with possible quieter comedy around 24.5-58.5 seconds and another carried/released sequence. That limited label is not human whole-video ground truth. The actual pipeline independently chose 29.480-67.040 seconds, wrote its title/caption, rendered and obtained preview acceptance without a replacement edit. The chosen interval overlaps first- and third-ranked proposals; scores did not directly dictate the edit.
 
-Local report: var/evaluation/speed-gta-rp/runs/3b2c4865-7cea-4b81-b580-f22f4d809fca/report.json. Exact clip: revision-0/clip.mp4 beneath that run. Immutable clip digest: 1920c1ab95cffc4af2000447414000c84682950d93666dfa8765059e8f17d892. Outputs remain ignored local artifacts. No upload occurred. Subsequent owner review on 21 November was positive initial feedback; no publication authorization or formal API review mutation was requested.
+Local report: output/evaluation/speed-gta-rp/runs/3b2c4865-7cea-4b81-b580-f22f4d809fca/report.json. Exact clip: revision-0/clip.mp4 beneath that run. Immutable clip digest: 1920c1ab95cffc4af2000447414000c84682950d93666dfa8765059e8f17d892. Outputs remain ignored local artifacts. No upload occurred. Subsequent owner review on 21 November was positive initial feedback; no publication authorization or formal API review mutation was requested.
 
 ## Follow-up review
 
@@ -39,7 +39,7 @@ Full regression, lint and type results are recorded in [the follow-up review](ac
 
 ## Twitch credential and API follow-up
 
-On21 November 2026, owner-provided local credentials obtained an app token and passed client/token validation. Existing TwitchDev was offline; xqc and a separate bounded live-stream metadata probe were online with category metadata. A random missing login returned an empty users array and an invalid-token probe returned 401. The token was saved only to ignored .env; the sanitized report is var/evaluation/twitch-preflight/summary.json. No capture, chat connection, observer, watchlist assignment or deployment was started. YouTube remains the development source.
+On21 November 2026, owner-provided local credentials obtained an app token and passed client/token validation. Existing TwitchDev was offline; xqc and a separate bounded live-stream metadata probe were online with category metadata. A random missing login returned an empty users array and an invalid-token probe returned 401. The token was saved only to ignored .env; the sanitized report is output/evaluation/twitch-preflight/summary.json. No capture, chat connection, observer, watchlist assignment or deployment was started. YouTube remains the development source.
 
 ## Engineering completion follow-up
 

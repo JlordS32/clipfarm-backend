@@ -18,7 +18,7 @@ Python 3.12+, FFmpeg/FFprobe and a normally authenticated Codex CLI are required
 ```powershell
 uv sync --locked
 .\.venv\Scripts\Activate.ps1
-clipfarm recording.mp4 --creator creator --source-url https://example.com/broadcast --store var/artifacts --make-clip --model gpt-5.6-sol --work var/runs
+clipfarm recording.mp4 --creator creator --source-url https://example.com/broadcast --store output/artifacts --make-clip --model gpt-5.6-sol --work output/runs
 ```
 
 Choose an explicit model from the current account's CLI catalog. `gpt-5.6-sol` worked locally during development; model availability is not guaranteed across accounts or time. Unsupported models fail visibly rather than silently switching providers. Without `--make-clip`, the original import-only CLI behavior remains available.
@@ -54,7 +54,7 @@ The detector adapts the upstream transcript/loudness heuristic, with short-sourc
 - The Windows npm launcher runs through Node directly rather than passing model/path arguments through cmd.exe. Prompt transport explicitly uses UTF-8.
 - The adapter checks ChatGPT login status, removes common API-key variables, ignores user config/rules, disables discretionary tool features and uses a read-only sandbox. This is not proof of complete unrelated-file/network isolation. That P0 gate remains open before unattended use. Event inspection detects unexpected activity after execution; it does not replace external permission enforcement.
 
-Work directories hold packet, transcript cache, frames, schemas, execution events, final responses and a review report. `var/` and the virtual environment are ignored by Git. P3 still needs durable invocation accounting, restart/retry ownership, retention and artifact reconciliation; manually starting another development run is a new evaluation, not a production retry mechanism.
+Work directories hold packet, transcript cache, frames, schemas, execution events, final responses and a review report. `output/` and the virtual environment are ignored by Git. P3 still needs durable invocation accounting, restart/retry ownership, retention and artifact reconciliation; manually starting another development run is a new evaluation, not a production retry mechanism.
 
 ## Verification evidence
 

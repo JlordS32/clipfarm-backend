@@ -21,7 +21,7 @@ Strict mypy passed for 93 source files. Ruff lint/format passed. The locked envi
 
 The local end-to-end fixture uses 60 seconds of synthetic separate video/audio with an amplitude change around 20 seconds. Automatic analysis generated a source window of roughly 47 seconds, materialized playable audio/video, registered immutable provenance and queued one P2-P4 job. Repeated processing did not duplicate it, pins released after registration and the invocation table remained empty. Other cases prove lease loss immediately before admission cannot register a stale result, missing footage is marked missed, candidate pause preserves capture and application status exposes the same persisted state.
 
-A separate bounded external transport check observed IShowSpeed offline and used the public LofiGirl Music stream strictly as a transport fixture. Fresh separate video/audio produced a 15,000 ms, 1920x1080 segment with audio, 2,489,469 bytes. The recorder stopped after 12.844 seconds, and all temporary media was removed. Only sanitized metadata/script remain in ignored `var/engineering/p5-live-probe`. This was not a GTA highlight test, stream selection policy or model call.
+A separate bounded external transport check observed IShowSpeed offline and used the public LofiGirl Music stream strictly as a transport fixture. Fresh separate video/audio produced a 15,000 ms, 1920x1080 segment with audio, 2,489,469 bytes. The recorder stopped after 12.844 seconds, and all temporary media was removed. Only sanitized metadata/script remain in ignored `output/engineering/p5-live-probe`. This was not a GTA highlight test, stream selection policy or model call.
 
 ## Review findings resolved
 

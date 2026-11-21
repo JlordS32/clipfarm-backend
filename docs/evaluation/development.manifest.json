@@ -8,7 +8,7 @@
     {
       "case_id": "ordinary-dialogue-development",
       "category": "ordinary",
-      "source_path": "../../var/evaluation/ordinary-dialogue/source.mp4",
+      "source_path": "../../output/evaluation/ordinary-dialogue/source.mp4",
       "source_digest": "97e4523cbddece4a2229629904805f80160806836e022f55de41ae671fc1bc6f",
       "credit": {
         "broadcast_offset_ms": null,
@@ -22,13 +22,13 @@
         "reviewer": "development assistant",
         "independent": false
       },
-      "run_report": "../../var/p2/e13236aa-dca5-4dc5-9f8c-127aeb78c7dd/report.json",
-      "packet_path": "../../var/p2/e13236aa-dca5-4dc5-9f8c-127aeb78c7dd/packet.json"
+      "run_report": "../../output/p2/e13236aa-dca5-4dc5-9f8c-127aeb78c7dd/report.json",
+      "packet_path": "../../output/p2/e13236aa-dca5-4dc5-9f8c-127aeb78c7dd/packet.json"
     },
     {
       "case_id": "quieter-rp-development",
       "category": "quiet_worthwhile",
-      "source_path": "../../var/evaluation/speed-gta-rp/source.mp4",
+      "source_path": "../../output/evaluation/speed-gta-rp/source.mp4",
       "source_digest": "c64ad4ac5f26b829bab9a623c78b21b26cd33905237008fe53ce7838ed5f4411",
       "credit": {
         "creator": "IShowSpeed",
@@ -42,9 +42,9 @@
         "reviewer": "pre-run assistant",
         "independent": false
       },
-      "run_report": "../../var/evaluation/speed-gta-rp/runs/3b2c4865-7cea-4b81-b580-f22f4d809fca/report.json",
-      "packet_path": "../../var/evaluation/speed-gta-rp/runs/3b2c4865-7cea-4b81-b580-f22f4d809fca/packet.json",
-      "artifact_path": "../../var/evaluation/speed-gta-rp/runs/3b2c4865-7cea-4b81-b580-f22f4d809fca/revision-0/clip.mp4"
+      "run_report": "../../output/evaluation/speed-gta-rp/runs/3b2c4865-7cea-4b81-b580-f22f4d809fca/report.json",
+      "packet_path": "../../output/evaluation/speed-gta-rp/runs/3b2c4865-7cea-4b81-b580-f22f4d809fca/packet.json",
+      "artifact_path": "../../output/evaluation/speed-gta-rp/runs/3b2c4865-7cea-4b81-b580-f22f4d809fca/revision-0/clip.mp4"
     }
   ]
 }

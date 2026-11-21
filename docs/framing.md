@@ -23,7 +23,7 @@ The react profile stacks a webcam panel above a full-scene gameplay panel with a
 
 Fifteen estimator/contract tests cover stable and missing faces, multiple faces, scene changes, source/aspect mistakes, duplicate timestamps and invalid nested values. Native layout tests verify camera/gameplay panel colors, full decoding/audio/dimensions, wrong-source rejection and refusal of fabricated framing evidence.
 
-A native stationary camera-panel fixture derived from a public development frame produced supported Haar consensus with approximately 0.966 heuristic agreement and a valid reaction render. It is explicitly synthetic engineering footage, not a highlight. Both real development recordings returned conservative fallback because of ambiguous or unsupported faces; the original owner-reviewed clip is unchanged. The fixture and plans remain under ignored var/engineering/framing.
+A native stationary camera-panel fixture derived from a public development frame produced supported Haar consensus with approximately 0.966 heuristic agreement and a valid reaction render. It is explicitly synthetic engineering footage, not a highlight. Both real development recordings returned conservative fallback because of ambiguous or unsupported faces; the original owner-reviewed clip is unchanged. The fixture and plans remain under ignored output/engineering/framing.
 
 One bounded real subscription-backed preview checked compatibility with the new framing packet and react schema. It rejected the synthetic fixture as a highlight, as expected. This call is a diagnostic, not owner approval or evidence of general highlight quality. Automated tests make no model-service calls.
 

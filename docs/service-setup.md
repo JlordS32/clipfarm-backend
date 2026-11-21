@@ -4,7 +4,7 @@ Current local backend, 21 November 2026. PostgreSQL, separate workers and the pr
 
 ## Setup and configuration
 
-Complete the root [setup guide](../README.md), then activate `.venv` in every terminal. A native PostgreSQL server or an owner-provided PostgreSQL connection must exist separately. Docker and SQLite are not prerequisites or substitutes. The project-local PostgreSQL 18.7 archive used for integration verification is test tooling under ignored `var/`; it is not an installed production service.
+Complete the root [setup guide](../README.md), then activate `.venv` in every terminal. A native PostgreSQL server or an owner-provided PostgreSQL connection must exist separately. Docker and SQLite are not prerequisites or substitutes. The project-local PostgreSQL 18.7 archive used for integration verification is test tooling under ignored `output/`; it is not an installed production service.
 
 Set process environment variables in PowerShell before starting the service:
 
@@ -12,8 +12,8 @@ Set process environment variables in PowerShell before starting the service:
 .\.venv\Scripts\Activate.ps1
 $env:CLIPFARM_DATABASE_URL = 'postgresql://USER:PASSWORD@127.0.0.1:5432/clipfarm'
 $env:CLIPFARM_API_TOKEN = python -c "import secrets; print(secrets.token_urlsafe(32))"
-$env:CLIPFARM_ARTIFACT_ROOT = Join-Path $PWD 'var/artifacts'
-$env:CLIPFARM_WORK_ROOT = Join-Path $PWD 'var/service-work'
+$env:CLIPFARM_ARTIFACT_ROOT = Join-Path $PWD 'output/artifacts'
+$env:CLIPFARM_WORK_ROOT = Join-Path $PWD 'output/service-work'
 clipfarm-service migrate
 ```
 

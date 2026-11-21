@@ -85,7 +85,7 @@ class RecorderHarness:
             for index in range(10)
         ]
         self.settings = LiveSettings(
-            capture_root=Path("var/test-recorder"),
+            capture_root=Path("output/test-recorder"),
             node_id="test-node",
             tick_seconds=1,
             capture_policy=CapturePolicy(segment_seconds=1, max_window_seconds=max_window_seconds),

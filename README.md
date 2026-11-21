@@ -64,7 +64,7 @@ The tests include real FFmpeg rendering and decoding, alongside stubbed editoria
 For import and media inspection only:
 
 ```powershell
-clipfarm recording.mp4 --creator creator --source-url https://example.com/broadcast --store var/artifacts
+clipfarm recording.mp4 --creator creator --source-url https://example.com/broadcast --store output/artifacts
 ```
 
 Replace the input file, creator and original broadcast URL with your source details. The media is copied into content-addressed storage and its provenance is retained. An omitted broadcast offset remains unknown.
@@ -74,7 +74,7 @@ To exercise the model-backed pipeline, first complete normal Codex sign-in and c
 ```powershell
 codex login
 codex login status
-clipfarm recording.mp4 --creator creator --source-url https://example.com/broadcast --store var/artifacts --make-clip --model gpt-5.6-sol --work var/runs
+clipfarm recording.mp4 --creator creator --source-url https://example.com/broadcast --store output/artifacts --make-clip --model gpt-5.6-sol --work output/runs
 ```
 
 The model name is an explicit example tested with the development account, not a promise of availability on another account. Use an account-available model. The prototype accepts source recordings up to 120 seconds and may return reject or needs_review instead of rendering a clip. It does not upload results.
@@ -95,7 +95,7 @@ Run the worker in a separate configured terminal. Submission queues work; it doe
 
 ## Dependency updates and reproducibility
 
-Record the Git commit, Python/native-tool/CLI versions, source media digest, selected model and run report when comparing results. The report, packet, decisions and execution metadata are written under the selected work directory. `var/`, `.venv`, credentials and generated media stay out of Git; the historical sample from the separate upstream checkout is not included in a fresh clone.
+Record the Git commit, Python/native-tool/CLI versions, source media digest, selected model and run report when comparing results. The report, packet, decisions and execution metadata are written under the selected work directory. `output/`, `.venv`, credentials and generated media stay out of Git; the historical sample from the separate upstream checkout is not included in a fresh clone.
 
 The lock reproduces Python dependency resolution. It does not pin operating-system libraries, FFmpeg builds, fonts, downloaded speech-model weights or the remote editorial model. The current speech adapter uses the `small` model on CPU/int8. Model decisions can vary between runs, so reproducing an environment does not guarantee identical editorial decisions or video bytes.
 

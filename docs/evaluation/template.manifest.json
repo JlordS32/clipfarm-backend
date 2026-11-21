@@ -8,7 +8,7 @@
     {
       "case_id": "my-source-001",
       "category": "ambiguous",
-      "source_path": "../../var/sources/recording.mp4",
+      "source_path": "../../output/sources/recording.mp4",
       "credit": {
         "creator": "replace-with-source-creator",
         "original_url": "https://example.com/original-broadcast",

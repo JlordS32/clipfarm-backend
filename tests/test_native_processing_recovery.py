@@ -272,7 +272,7 @@ class NativeProcessingRecoveryTests(unittest.TestCase):
         ]
         if not snapshots:
             self.skipTest("Local small Whisper weights are missing; downloads are forbidden")
-        source = Path(__file__).resolve().parents[1] / "var/evaluation/speed-gta-rp/source.mp4"
+        source = Path(__file__).resolve().parents[1] / "output/evaluation/speed-gta-rp/source.mp4"
         if not source.is_file():
             self.skipTest("Existing permitted speech fixture is missing; downloads are forbidden")
         root = self.enterContext(tempfile.TemporaryDirectory())

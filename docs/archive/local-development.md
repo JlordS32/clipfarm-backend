@@ -19,7 +19,7 @@ mypy
 python -m unittest discover -s tests -v
 ```
 
-Use `--store <absolute-directory>` or `CLIPFARM_STORE` to select storage. The default is `.clipfarm/artifacts` in the user's home, independent of the working directory. Use an ignored `var/` directory for project-local experiments. `--broadcast-offset-ms` is optional: omitted means unknown, not zero.
+Use `--store <absolute-directory>` or `CLIPFARM_STORE` to select storage. The default is `.clipfarm/artifacts` in the user's home, independent of the working directory. Use an ignored `output/` directory for project-local experiments. `--broadcast-offset-ms` is optional: omitted means unknown, not zero.
 
 The CLI returns a source ID and manifest path. Artifacts use SHA-256 IDs. The source manifest records the immutable media digest, duration/dimensions/audio and original creator/URL. Different attribution produces distinct source manifests while reusing identical media. No absolute input path is stored in the manifest. Inspection runs against the stored copy to avoid input changes causing digest/metadata drift.
 

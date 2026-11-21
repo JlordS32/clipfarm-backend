@@ -6,7 +6,7 @@ After syncing the lock and activating the environment:
 
 ```powershell
 clipfarm-evaluate --help
-clipfarm-evaluate docs/evaluation/development.manifest.json --output var/evaluations/development --store var/evaluation/artifacts
+clipfarm-evaluate docs/evaluation/development.manifest.json --output output/evaluations/development --store output/evaluation/artifacts
 ```
 
 The development manifest references ignored artifacts on this machine. A fresh clone needs its own recordings/reports; missing sources are reported as unevaluated without downloading anything. Its total invocation budget is zero, so it cannot launch new work. The selected historical reports charge their recorded calls when imported; this is not a reconstruction of all past manual diagnostics or an account usage allowance.
@@ -16,7 +16,7 @@ The development manifest references ignored artifacts on this machine. A fresh c
 Copy [the template](evaluation/template.manifest.json), supply a permitted bounded local recording, actual duration, creator and original URL, and choose a stable output workspace. Paths inside a manifest resolve relative to that manifest. Sources must be at most 120 seconds and match the declared duration before model execution.
 
 ```powershell
-clipfarm-evaluate docs/evaluation/template.manifest.json --output var/evaluations/my-cases --store var/evaluation/artifacts --execute --model gpt-5.6-sol
+clipfarm-evaluate docs/evaluation/template.manifest.json --output output/evaluations/my-cases --store output/evaluation/artifacts --execute --model gpt-5.6-sol
 ```
 
 Use an account-available model and normal Codex sign-in. The model name is a tested example, not a guaranteed entitlement. --execute is required for new work; --rerun additionally requests reprocessing existing work within remaining budgets. --detector and --ranker select registered application implementations. There are no arbitrary dynamic imports or paid API fallbacks.

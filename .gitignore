@@ -31,7 +31,7 @@ dist/
 *.egg-info/
 
 # Runtime state, media, models and diagnostics
-/var/
+/output/
 /data/
 /jobs/
 /recordings/

@@ -40,10 +40,10 @@ clipfarm-live --help
 
 ## Register a channel
 
-Copy [the watch example](live-watch.example.json) into ignored local storage such as `var/watch.json`. Replace the channel, creator and model. YouTube accepts `@handle` or a canonical `UC...` channel ID; Twitch accepts a lowercase login. An empty category list permits any category on that configured channel. Fill it with exact provider category names when a category restriction is required. A title mentioning GTA is not a category verification.
+Copy [the watch example](live-watch.example.json) into ignored local storage such as `output/watch.json`. Replace the channel, creator and model. YouTube accepts `@handle` or a canonical `UC...` channel ID; Twitch accepts a lowercase login. An empty category list permits any category on that configured channel. Fill it with exact provider category names when a category restriction is required. A title mentioning GTA is not a category verification.
 
 ```powershell
-clipfarm-live watch var/watch.json
+clipfarm-live watch output/watch.json
 clipfarm-live status
 ```
 
