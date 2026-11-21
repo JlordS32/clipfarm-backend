@@ -14,8 +14,7 @@ from clip_factory.features.imports import SourceCredit, import_source
 from clip_factory.features.storage import FilesystemArtifactStore
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description="ClipFarm offline source import")
+def configure_parser(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("source", type=Path)
     parser.add_argument("--creator", required=True)
     parser.add_argument("--source-url", required=True)
@@ -34,7 +33,9 @@ def main() -> None:
         "--detector", default=os.getenv("CLIPFARM_DETECTOR_ID", defaults.detector_id)
     )
     parser.add_argument("--ranker", default=os.getenv("CLIPFARM_RANKER_ID", defaults.ranker_id))
-    args = parser.parse_args()
+
+
+def run(args: argparse.Namespace, parser: argparse.ArgumentParser) -> None:
     if args.make_clip and not args.model:
         parser.error("--make-clip requires explicit --model")
     try:
@@ -70,6 +71,12 @@ def main() -> None:
         print(report)
         return
     print(json.dumps({"source_id": source_id, "manifest": str(store.path_for(source_id))}))
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="ClipFarm offline source import")
+    configure_parser(parser)
+    run(parser.parse_args(), parser)
 
 
 if __name__ == "__main__":

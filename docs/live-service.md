@@ -34,7 +34,7 @@ foreach ($line in Get-Content .env) {
 The existing Twitch entries alone do not configure PostgreSQL or API access. Supply the variables from the service guide. Keep credentials out of tracked files and watch configuration.
 
 ```powershell
-clipfarm-service migrate
+clipfarm migrate
 clipfarm-live --help
 ```
 
@@ -59,8 +59,8 @@ Run these in separate activated terminals with matching configuration:
 | `clipfarm-live coordinator` | Reconcile intent, staleness, sessions and drain requests |
 | `clipfarm-live recorder` | Claim recorder leases and capture independently in native FFmpeg |
 | `clipfarm-live moments` | Bounded audio analysis, proposal merging, pinned extraction and queue submission |
-| `clipfarm-service worker` | Existing preparation, editorial and render stages |
-| `clipfarm-service api` | Private status, controls, artifacts and reviews |
+| `clipfarm worker` | Existing preparation, editorial and render stages |
+| `clipfarm start` | Private status, controls, artifacts and reviews |
 
 For bounded checks, observer/coordinator/moments accept `--once`. Recorder accepts `--duration 30` for a development run. Ctrl+C stops the selected process and closes native recorder children. Stopping a recorder does not disable its watch; the persisted lease expires and a future recorder can resume with a fresh epoch. Disable capture explicitly when that is intended.
 

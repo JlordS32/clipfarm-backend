@@ -14,7 +14,7 @@ $env:CLIPFARM_DATABASE_URL = 'postgresql://USER:PASSWORD@127.0.0.1:5432/clipfarm
 $env:CLIPFARM_API_TOKEN = python -c "import secrets; print(secrets.token_urlsafe(32))"
 $env:CLIPFARM_ARTIFACT_ROOT = Join-Path $PWD 'output/artifacts'
 $env:CLIPFARM_WORK_ROOT = Join-Path $PWD 'output/service-work'
-clipfarm-service migrate
+clipfarm migrate
 ```
 
 Replace the sample DSN with the separately provisioned database credentials. Keep credentials out of versioned files and shared command output. Settings read the process environment; no `.env` file is loaded automatically. Use the same database and storage roots in every API/worker terminal. Each terminal needs the same owner token for authenticated requests.
@@ -42,7 +42,7 @@ The local API binds to `127.0.0.1:8000`. Upload defaults are 128 MiB per file an
 
 ```powershell
 .\.venv\Scripts\Activate.ps1
-clipfarm-service scanner
+clipfarm scanner
 ```
 
 The scanner claims one queued scan at a time, up to `CLIPFARM_MAX_RUNNING_SCANS` across processes. It retrieves the recording's audio in 5-minute excerpts under `CLIPFARM_WORK_ROOT/scans`, deleting each excerpt after analysis, so it never stores a full copy. It makes no model calls and uses no worker slot. A scan commits after every chunk, so a restarted scanner resumes after the last committed chunk. Limits: 12 hours of recording, 3 hours of accumulated scanning time and three consecutive unavailable chunks; reaching one ends the scan as `partial` (or `failed` with no coverage). Each tick also queues picks that were waiting for queue capacity. `--once` processes at most one scan.
@@ -52,8 +52,8 @@ The scanner claims one queued scan at a time, up to `CLIPFARM_MAX_RUNNING_SCANS`
 Submission copies immutable input and provenance into storage, snapshots pipeline configuration and enqueues work. It does not run transcription, editorial judgment or rendering in the submitting command or API request.
 
 ```powershell
-clipfarm-service submit recording.mp4 --creator creator --source-url https://example.com/broadcast --model gpt-5.6-sol --key recording-001
-clipfarm-service status
+clipfarm submit recording.mp4 --creator creator --source-url https://example.com/broadcast --model gpt-5.6-sol --key recording-001
+clipfarm status
 ```
 
 Use a model available through the intended subscription account. A matching command reuses its existing work; reusing a key for different content/configuration conflicts. Durable source identity and invocation accounting survive new command keys and process restarts. A changed configuration requires explicit new work rather than silently altering an active run.
@@ -62,7 +62,7 @@ In a separate configured terminal:
 
 ```powershell
 .\.venv\Scripts\Activate.ps1
-clipfarm-service worker --once
+clipfarm worker --once
 ```
 
 `--once` processes at most one claimed stage, not an entire clip. Run the worker continuously without this option to process eligible stages. The stages are `prepare`, `select`, `render` and `assess`. With editorial disabled, prepare can run while model stages remain visibly blocked. Enabling real model work is a separate decision after remaining quality and operational acceptance checks; the integration tests use substitute editorial behavior and make no paid model calls.
@@ -70,9 +70,9 @@ clipfarm-service worker --once
 Worker attempts run in separate child processes. On Windows, stage startup uses a PID handshake and readiness gate before loading adapters, with direct base-interpreter launch preserving the virtual environment. This avoids venv redirector processes escaping per-stage containment. On Windows, a Job Object terminates the stage and its descendants when the supervising handle closes, including on worker exit. A native test verifies descendant cleanup on handle closure; this does not provide filesystem or network isolation. The parent renews the lease, checks cancellation and enforces a stage deadline. Models are not retained in a shared resident process across jobs. Completion requires the current lease token; a stale attempt cannot publish a database-visible winning result. Publishing the result and scheduling its successor happen transactionally. Files left by interrupted attempts need reconciliation/retention rather than being treated as successful output.
 
 ```powershell
-clipfarm-service cancel RUN_ID
-clipfarm-service retry RUN_ID
-clipfarm-service resume-account
+clipfarm cancel RUN_ID
+clipfarm retry RUN_ID
+clipfarm resume-account
 ```
 
 Retry is an explicit command subject to persistent budgets and state checks. `waiting_quota`, `auth_required` and `blocked` are visible account/job states. Restarting a worker does not reset invocation counts or silently switch billing routes. An ambiguous model invocation retains its reservation until reconciled; resuming the account cannot bypass an active or ambiguous reservation. No paid API fallback, account rotation or publishing is enabled.
@@ -82,8 +82,8 @@ Retry is an explicit command subject to persistent budgets and state checks. `wa
 After checking an ambiguous invocation against its attempt records, use the explicit owner command:
 
 ```powershell
-clipfarm-service reconcile-invocation INVOCATION_ID completed
-clipfarm-service resume-account
+clipfarm reconcile-invocation INVOCATION_ID completed
+clipfarm resume-account
 ```
 
 The reconciliation outcome is one of completed, failed or not_started. Do not guess when an invocation may still be running. Reconciliation preserves source invocation accounting and must precede resuming an account with an ambiguous reservation.
@@ -91,8 +91,8 @@ The reconciliation outcome is one of completed, failed or not_started. Do not gu
 Cleanup is explicit and defaults to a dry run:
 
 ```powershell
-clipfarm-service cleanup
-clipfarm-service cleanup --apply
+clipfarm cleanup
+clipfarm cleanup --apply
 ```
 
 The policy expires terminal unapproved run artifacts after seven days. Active runs, approved revisions and unresolved invocation records protect their references. Database tombstones precede physical deletion. Unknown files are preserved by default and reported as orphan candidates; the additional --include-orphans option opts into deleting eligible unknown files older than one day. Inspect the dry run first, especially when the same store contains offline P2 artifacts. Attempt scratch directories and logs are not automatically pruned; monitor the work root separately. The 5 GiB quota covers artifact storage, not scratch/model caches or PostgreSQL.
@@ -102,7 +102,7 @@ The policy expires terminal unapproved run artifacts after seven days. Active ru
 Run the API in a separate activated terminal with the same environment:
 
 ```powershell
-clipfarm-service api
+clipfarm start
 $headers = @{ Authorization = "Bearer $env:CLIPFARM_API_TOKEN" }
 Invoke-RestMethod http://127.0.0.1:8000/health/ready
 Invoke-RestMethod http://127.0.0.1:8000/v1/jobs -Headers $headers

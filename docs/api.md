@@ -1,6 +1,6 @@
 # API reference
 
-Current backend, 21 November 2026. Base URL: `http://127.0.0.1:8000`. Start it with `clipfarm-service api` after [service setup](service-setup.md). API requests submit commands or read state; separate backend processes perform capture and processing.
+Current backend, 21 November 2026. Base URL: `http://127.0.0.1:8000`. Start it with `clipfarm start` after [service setup](service-setup.md). API requests submit commands or read state; separate backend processes perform capture and processing.
 
 ## Authentication and conventions
 
@@ -74,7 +74,7 @@ Equivalent link forms with the same bounds and model reuse a run. Reusing an ide
 
 "Find moments" scans a whole public YouTube recording or Twitch VOD for candidate moments, then waits for the owner to pick which ones to produce. Use the time-range import above for known timestamps.
 
-`POST /v1/scans` requires an `Idempotency-Key` of 1-200 characters and accepts `{"url": "...", "model": "..."}` with the same link and model rules as manual clipping. HTTP 202 returns the scan. Repeating the key returns the same scan; reusing it for a different link or model returns 409. Scanning happens in the separate `clipfarm-service scanner` process, uses audio only and makes no model calls.
+`POST /v1/scans` requires an `Idempotency-Key` of 1-200 characters and accepts `{"url": "...", "model": "..."}` with the same link and model rules as manual clipping. HTTP 202 returns the scan. Repeating the key returns the same scan; reusing it for a different link or model returns 409. Scanning happens in the separate `clipfarm scanner` process, uses audio only and makes no model calls.
 
 A scan contains `id`, `url`, `model`, `state`, `reason`, `creator`, `duration_ms`, `scan_end_ms`, `scanned_through_ms`, `coverage`, `gaps`, `detector`, `max_candidates`, `suppressed_candidates` and timestamps. `GET /v1/scans/{scan_id}` adds `candidates`.
 

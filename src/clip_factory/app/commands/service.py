@@ -9,6 +9,7 @@ from uuid import uuid4
 import uvicorn
 
 from clip_factory.app.api import create_app
+from clip_factory.app.commands import offline
 from clip_factory.app.scanning import scan_once
 from clip_factory.app.settings import ServiceSettings
 from clip_factory.app.worker.supervisor import worker_once
@@ -23,9 +24,12 @@ from clip_factory.infrastructure.database import Database
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="ClipFarm durable local service")
+    parser = argparse.ArgumentParser(description="ClipFarm local service and offline tools")
     commands = parser.add_subparsers(dest="action", required=True)
-    for name in ["migrate", "api", "status", "resume-account"]:
+    commands.add_parser("start", help="Start the local HTTP API")
+    offline_parser = commands.add_parser("offline", help="Process a local file without PostgreSQL")
+    offline.configure_parser(offline_parser)
+    for name in ["migrate", "status", "resume-account"]:
         commands.add_parser(name)
     for name in ["worker", "scanner"]:
         commands.add_parser(name).add_argument("--once", action="store_true")
@@ -42,8 +46,11 @@ def main() -> None:
     cleanup.add_argument("--apply", action="store_true")
     cleanup.add_argument("--include-orphans", action="store_true")
     args = parser.parse_args()
+    if args.action == "offline":
+        offline.run(args, offline_parser)
+        return
     settings = ServiceSettings.from_env()
-    if args.action == "api":
+    if args.action == "start":
         uvicorn.run(create_app(settings), host=settings.host, port=settings.port)
         return
     database = Database(settings.database_url)

@@ -64,7 +64,7 @@ The tests include real FFmpeg rendering and decoding, alongside stubbed editoria
 For import and media inspection only:
 
 ```powershell
-clipfarm recording.mp4 --creator creator --source-url https://example.com/broadcast --store output/artifacts
+clipfarm offline recording.mp4 --creator creator --source-url https://example.com/broadcast --store output/artifacts
 ```
 
 Replace the input file, creator and original broadcast URL with your source details. The media is copied into content-addressed storage and its provenance is retained. An omitted broadcast offset remains unknown.
@@ -74,7 +74,7 @@ To exercise the model-backed pipeline, first complete normal Codex sign-in and c
 ```powershell
 codex login
 codex login status
-clipfarm recording.mp4 --creator creator --source-url https://example.com/broadcast --store output/artifacts --make-clip --model gpt-5.6-sol --work output/runs
+clipfarm offline recording.mp4 --creator creator --source-url https://example.com/broadcast --store output/artifacts --make-clip --model gpt-5.6-sol --work output/runs
 ```
 
 The model name is an explicit example tested with the development account, not a promise of availability on another account. Use an account-available model. The prototype accepts source recordings up to 120 seconds and may return reject or needs_review instead of rendering a clip. It does not upload results.
@@ -86,9 +86,9 @@ The saved-recording service adds a PostgreSQL queue, separate workers and a priv
 After activation and database configuration:
 
 ```powershell
-clipfarm-service migrate
-clipfarm-service submit recording.mp4 --creator creator --source-url https://example.com/broadcast --model gpt-5.6-sol --key recording-001
-clipfarm-service status
+clipfarm migrate
+clipfarm submit recording.mp4 --creator creator --source-url https://example.com/broadcast --model gpt-5.6-sol --key recording-001
+clipfarm status
 ```
 
 Run the worker in a separate configured terminal. Submission queues work; it does not produce a clip by itself. Real editorial work is disabled by default while remaining quality and operational acceptance checks remain open. This increment does not start live capture or deploy an unattended service.

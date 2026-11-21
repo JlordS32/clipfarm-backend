@@ -21,8 +21,7 @@ dependencies = [
 ]
 
 [project.scripts]
-clipfarm = "clip_factory.app.commands.offline:main"
-clipfarm-service = "clip_factory.app.commands.service:main"
+clipfarm = "clip_factory.app.commands.service:main"
 clipfarm-evaluate = "clip_factory.app.commands.evaluation:main"
 clipfarm-live = "clip_factory.app.commands.live:main"
 
