@@ -21,6 +21,10 @@ flowchart LR
     Review --> Assets[(Immutable artifacts)]
 ```
 
+## Architecture style
+
+**Selected (22 November 2026): modular monolith with background workers.** One Python codebase organized by feature, one PostgreSQL database and one artifact store. The API, scanner, worker and live processes are separate entry points of the same package, deployed and versioned together, and they coordinate through leased rows in PostgreSQL rather than service-to-service APIs. `clipfarm start` runs the API with a supervised scanner and worker; more workers, or a worker on another machine, scale processing without splitting the codebase. Splitting into independently deployed microservices is not planned; revisit only with a measured need.
+
 ## Ownership and boundaries
 
 | Module                        | Owns                                                                                                                                                |
