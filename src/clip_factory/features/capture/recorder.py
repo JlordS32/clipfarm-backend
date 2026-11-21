@@ -150,7 +150,16 @@ class FFmpegRecorder:
             raise CaptureError("Recorder manifest exceeds its bounded size")
         try:
             contents = self.list_path.read_text(encoding="utf-8")
-            rows = list(csv.reader(contents.splitlines()))
+        except PermissionError:
+            # Windows denies reads while FFmpeg holds the manifest open for a write; poll again later.
+            return []
+        except OSError:
+            raise CaptureError("Closed segment manifest is invalid or unavailable") from None
+
+        # FFmpeg may be mid-write; only newline-terminated rows describe closed segments.
+        complete = contents[: contents.rfind("\n") + 1]
+        try:
+            rows = list(csv.reader(complete.splitlines()))
             result = []
             for row in rows:
                 if len(row) != 3:
