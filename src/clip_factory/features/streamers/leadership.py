@@ -67,7 +67,7 @@ def validate_capture_lease(
     return (
         connection.execute(
             "SELECT id FROM capture_sessions WHERE id=%s AND lease_token=%s "
-            "AND lease_until>clock_timestamp() AND state IN ('recording','draining') FOR UPDATE",
+            "AND lease_until>clock_timestamp() AND state IN ('recording','draining') FOR NO KEY UPDATE",
             (session_id, lease_token),
         ).fetchone()
         is not None
