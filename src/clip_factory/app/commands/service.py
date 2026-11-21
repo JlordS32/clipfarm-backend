@@ -10,6 +10,7 @@ import uvicorn
 
 from clip_factory.app.api import create_app
 from clip_factory.app.commands import offline
+from clip_factory.app.local_env import load_local_environment
 from clip_factory.app.scanning import scan_once
 from clip_factory.app.settings import ServiceSettings
 from clip_factory.app.worker.supervisor import worker_once
@@ -49,6 +50,7 @@ def main() -> None:
     if args.action == "offline":
         offline.run(args, offline_parser)
         return
+    load_local_environment(Path.cwd())
     settings = ServiceSettings.from_env()
     if args.action == "start":
         uvicorn.run(create_app(settings), host=settings.host, port=settings.port)

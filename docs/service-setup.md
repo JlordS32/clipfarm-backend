@@ -6,18 +6,14 @@ Current local backend, 21 November 2026. PostgreSQL, separate workers and the pr
 
 Complete the root [setup guide](../README.md), then activate `.venv` in every terminal. A native PostgreSQL server or an owner-provided PostgreSQL connection must exist separately. Docker and SQLite are not prerequisites or substitutes. The project-local PostgreSQL 18.7 archive used for integration verification is test tooling under ignored `output/`; it is not an installed production service.
 
-Set process environment variables in PowerShell before starting the service:
+From the ClipFarm repo root, put the PostgreSQL connection and owner API token in the ignored `.env` file. Use one plain `CLIPFARM_NAME=value` entry per line. Generate an owner token with `python -c "import secrets; print(secrets.token_urlsafe(32))"` and save the result in that file.
 
-```powershell
-.\.venv\Scripts\Activate.ps1
-$env:CLIPFARM_DATABASE_URL = 'postgresql://USER:PASSWORD@127.0.0.1:5432/clipfarm'
-$env:CLIPFARM_API_TOKEN = python -c "import secrets; print(secrets.token_urlsafe(32))"
-$env:CLIPFARM_ARTIFACT_ROOT = Join-Path $PWD 'output/artifacts'
-$env:CLIPFARM_WORK_ROOT = Join-Path $PWD 'output/service-work'
-clipfarm migrate
+```dotenv
+CLIPFARM_DATABASE_URL=postgresql://USER:PASSWORD@127.0.0.1:5432/clipfarm
+CLIPFARM_API_TOKEN=REPLACE_WITH_YOUR_GENERATED_TOKEN
 ```
 
-Replace the sample DSN with the separately provisioned database credentials. Keep credentials out of versioned files and shared command output. Settings read the process environment; no `.env` file is loaded automatically. Use the same database and storage roots in every API/worker terminal. Each terminal needs the same owner token for authenticated requests.
+Use the actual database credentials in place of the example. The `clipfarm` service commands read `.env` from the current directory on startup. Variables already set in the terminal take precedence. Start each service process from the repo root with the environment activated. Run `clipfarm migrate` to apply schema changes explicitly.
 
 | Variable | Default or requirement |
 |---|---|
@@ -99,10 +95,15 @@ The policy expires terminal unapproved run artifacts after seven days. Active ru
 
 ## API startup
 
-Run the API in a separate activated terminal with the same environment:
+From the repo root, start the API in an activated terminal:
 
 ```powershell
 clipfarm start
+```
+
+From another terminal, check readiness. For authenticated requests, set `CLIPFARM_API_TOKEN` in the client terminal to the same token saved in `.env`.
+
+```powershell
 $headers = @{ Authorization = "Bearer $env:CLIPFARM_API_TOKEN" }
 Invoke-RestMethod http://127.0.0.1:8000/health/ready
 Invoke-RestMethod http://127.0.0.1:8000/v1/jobs -Headers $headers
