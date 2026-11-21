@@ -1,3 +1,5 @@
+from collections.abc import Callable
+
 from psycopg import Connection
 
 from clip_factory.infrastructure.database import Database
@@ -19,9 +21,17 @@ class JobQueue:
         snapshot: Row,
         stream_key: str,
         idempotency_key: str,
+        *,
+        admission_guard: Callable[[Connection[Row]], None] | None = None,
     ) -> Row:
         return submission.submit(
-            self, source_id, source_metadata, snapshot, stream_key, idempotency_key
+            self,
+            source_id,
+            source_metadata,
+            snapshot,
+            stream_key,
+            idempotency_key,
+            admission_guard=admission_guard,
         )
 
     def _recover(self, connection: Connection[Row]) -> None:

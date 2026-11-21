@@ -73,6 +73,54 @@ class ApiTests(unittest.TestCase):
         for route in ("/docs", "/redoc", "/openapi.json"):
             self.assertEqual(self.client.get(route).status_code, 404)
 
+    def test_live_controls_share_owner_boundary_and_expose_observation_state(self) -> None:
+        for route in ("/v1/live/status", "/v1/watches"):
+            self.assertEqual(self.client.get(route).status_code, 401)
+        config = {
+            "provider": "youtube",
+            "channel_id": "@fixture",
+            "creator": "Fixture",
+            "model": "test-model",
+            "allowed_categories": ["Grand Theft Auto VI"],
+        }
+        response = self.client.post("/v1/watches", headers=self.headers, json=config)
+        self.assertEqual(response.status_code, 201, response.text)
+        watch_id = response.json()["id"]
+        self.assertEqual(
+            self.client.post("/v1/watches", headers=self.headers, json=config).json()["id"],
+            watch_id,
+        )
+        response = self.client.post(
+            f"/v1/watches/{watch_id}/state",
+            headers=self.headers,
+            json={"enabled": False, "scope": "candidates"},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.json()["candidate_enabled"])
+        self.assertTrue(response.json()["enabled"])
+        status = self.client.get("/v1/live/status", headers=self.headers)
+        self.assertEqual(status.status_code, 200, status.text)
+        self.assertTrue(status.json()["watches"][0]["stale"])
+        self.assertEqual(status.json()["chat_capability"], "unavailable")
+        self.assertEqual(status.json()["sessions"], [])
+        self.assertNotIn("lease_token", status.text)
+        self.assertNotIn(str(self.settings.work_root), status.text)
+
+    def test_live_controls_reject_unsafe_configuration_without_echoing_it(self) -> None:
+        config = {
+            "provider": "youtube",
+            "channel_id": "https://secret.example/",
+            "creator": "Fixture",
+            "model": "test-model",
+        }
+        response = self.client.post("/v1/watches", headers=self.headers, json=config)
+        self.assertEqual(response.status_code, 422)
+        self.assertNotIn("secret.example", response.text)
+        response = self.client.post(
+            "/v1/watches/missing/state", headers=self.headers, json={"enabled": False}
+        )
+        self.assertEqual(response.status_code, 404)
+
     def test_source_urls_with_path_and_query_punctuation_preserve_provenance(self) -> None:
         for index, url in enumerate(
             [

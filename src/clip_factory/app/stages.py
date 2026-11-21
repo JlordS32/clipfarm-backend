@@ -51,7 +51,19 @@ class StageActions:
         metadata = self.claim["source_metadata"]
         store = self.artifacts.store
         credit = SourceCredit(**metadata["credit"])
-        source_id = import_source(store.path_for(metadata["media_artifact_id"]), credit, store)
+        from clip_factory.features.imports import CaptureSourceContext
+
+        capture_context = (
+            CaptureSourceContext.model_validate(metadata["capture_context"])
+            if "capture_context" in metadata
+            else None
+        )
+        source_id = import_source(
+            store.path_for(metadata["media_artifact_id"]),
+            credit,
+            store,
+            capture_context=capture_context,
+        )
         self.artifacts.registered.append(
             {
                 "id": source_id,

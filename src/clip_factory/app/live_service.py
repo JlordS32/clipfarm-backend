@@ -1,0 +1,140 @@
+import time
+from concurrent.futures import Future, ThreadPoolExecutor
+from threading import Event
+from typing import Any
+
+from clip_factory.features.capture import CaptureError, CaptureStore
+from clip_factory.features.detection import LiveSignalRepository
+from clip_factory.features.imports import SourceRegistrar
+from clip_factory.features.jobs import JobQueue
+from clip_factory.features.storage import FilesystemArtifactStore
+from clip_factory.features.streamers import Streamers, validate_capture_lease
+from clip_factory.infrastructure.database import Database
+
+from .live_materializer import materialize_session, prune_materialized_sources
+from .live_moments import detect_session
+from .live_recorder import RecorderRunner
+from .live_settings import LiveSettings
+from .process_tree import ensure_worker_containment
+from .settings import ServiceSettings
+
+MAXIMUM_RETIREMENTS_PER_TICK = 100
+
+
+def build_capture(database: Database, settings: LiveSettings) -> CaptureStore:
+    return CaptureStore(
+        database, settings.capture_root, settings.capture_policy, validate_capture_lease
+    )
+
+
+def build_registrar(database: Database, service: ServiceSettings) -> SourceRegistrar:
+    return SourceRegistrar(
+        JobQueue(database, service.queue_policy()),
+        FilesystemArtifactStore(service.artifact_root, service.storage_limit_bytes),
+        service.work_root,
+        service.upload_limit_bytes,
+        service.storage_limit_bytes,
+        detector_id=service.detector_id,
+        ranker_id=service.ranker_id,
+    )
+
+
+def process_live_once(
+    database: Database, service: ServiceSettings, settings: LiveSettings
+) -> dict[str, int]:
+    streamers = Streamers(database, settings.observer_policy)
+    capture = build_capture(database, settings)
+    registrar = build_registrar(database, service)
+    repository = LiveSignalRepository(database)
+    detected = submitted = 0
+    for session in streamers.local_sessions(settings.node_id):
+        try:
+            detected += detect_session(
+                repository, capture, session, service.work_root / "live-analysis"
+            )
+            # Serialize proposal extension and extraction while the recorder keeps appending.
+            with repository.locked(session["id"]) as state:
+                if state is not None:
+                    submitted += materialize_session(capture, registrar, session, service.work_root)
+                    prune_materialized_sources(
+                        service.work_root,
+                        session["id"],
+                        {row["candidate_key"] for row in capture.pending_windows(session["id"])},
+                    )
+        except CaptureError:
+            streamers.record_session_status(
+                session["id"], session["lease_token"], "candidate_processing_blocked"
+            )
+    retired = capture.retired_sessions(settings.node_id, MAXIMUM_RETIREMENTS_PER_TICK)
+    for session_id in retired:
+        capture.cleanup_retired(session_id)
+        prune_materialized_sources(
+            service.work_root,
+            session_id,
+            {row["candidate_key"] for row in capture.pending_windows(session_id)},
+        )
+    return {
+        "processed_segments": detected,
+        "submitted_candidates": submitted,
+        "retired_sessions": len(retired),
+    }
+
+
+def run_recorders(
+    database: Database, settings: LiveSettings, *, duration_seconds: float | None = None
+) -> None:
+    ensure_worker_containment()
+    streamers = Streamers(database, settings.observer_policy)
+    capture = build_capture(database, settings)
+    runner = RecorderRunner(streamers, capture, settings)
+    stop = Event()
+    started = time.monotonic()
+    active: dict[str, Future[None]] = {}
+    with ThreadPoolExecutor(max_workers=settings.observer_policy.node_capacity) as workers:
+        try:
+            while duration_seconds is None or time.monotonic() - started < duration_seconds:
+                for session_id, future in list(active.items()):
+                    if future.done():
+                        # Exceptions remain local, with no raw provider/process response in logs.
+                        if future.exception() is not None:
+                            print("Recorder stopped; inspect persisted session/lease status")
+                        del active[session_id]
+                if len(active) < settings.observer_policy.node_capacity:
+                    session = streamers.claim_session(settings.node_id)
+                    if session is not None:
+                        active[session["id"]] = workers.submit(runner.run, session, stop)
+                stop.wait(settings.tick_seconds)
+        except KeyboardInterrupt:
+            pass
+        finally:
+            stop.set()
+
+
+def live_status(database: Database, settings: LiveSettings) -> dict[str, Any]:
+    streamers = Streamers(database, settings.observer_policy)
+    capture = build_capture(database, settings)
+    repository = LiveSignalRepository(database)
+    sessions = streamers.list_sessions()
+    return {
+        "capacity": {
+            "recorder_slots": settings.observer_policy.recorder_capacity,
+            "node_slots": settings.observer_policy.node_capacity,
+        },
+        "capture_policy": settings.capture_policy.model_dump(mode="json"),
+        "observer": streamers.leadership_status(),
+        "watches": streamers.list_watches(),
+        "sessions": [
+            {
+                **session,
+                "capture": capture.status(session["id"]),
+                "detector": (
+                    state.model_dump(mode="json")
+                    if (state := repository.get(session["id"]))
+                    else None
+                ),
+            }
+            for session in sessions
+        ],
+        "chat_capability": "unavailable",
+        "chat_reason": "anonymous_live_chat_not_configured",
+    }

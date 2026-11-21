@@ -6,12 +6,21 @@ from fastapi.exceptions import RequestValidationError
 from starlette.responses import JSONResponse
 
 from clip_factory.app.settings import ServiceSettings
-from clip_factory.features.api import MINIMUM_TOKEN_LENGTH, OwnerBoundary, register_routes
+from clip_factory.features.api import (
+    MINIMUM_TOKEN_LENGTH,
+    OwnerBoundary,
+    public_data,
+    register_routes,
+)
 from clip_factory.features.clips import ClipReviews
 from clip_factory.features.imports import SourceRegistrar
 from clip_factory.features.jobs import JobQueue
 from clip_factory.features.storage import FilesystemArtifactStore
+from clip_factory.features.streamers import Streamers, register_stream_routes
 from clip_factory.infrastructure.database import Database
+
+from .live_service import live_status
+from .live_settings import LiveSettings
 
 
 def create_app(settings: ServiceSettings, database: Database | None = None) -> FastAPI:
@@ -86,5 +95,12 @@ def create_app(settings: ServiceSettings, database: Database | None = None) -> F
         store,
         settings.upload_limit_bytes,
         settings.editorial_enabled,
+    )
+    live_settings = LiveSettings.from_env(settings)
+    register_stream_routes(
+        app,
+        Streamers(db, live_settings.observer_policy),
+        lambda: live_status(db, live_settings),
+        public_data,
     )
     return app

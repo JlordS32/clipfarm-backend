@@ -61,7 +61,14 @@ def prepare_packet(
     packet = EvidencePacket(
         packet_id=source_id,
         duration_ms=duration,
-        source_credit=manifest["credit"],
+        source_credit={
+            **manifest["credit"],
+            **(
+                {"capture_context": manifest["capture_context"]}
+                if "capture_context" in manifest
+                else {}
+            ),
+        },
         transcript=[{"id": f"word-{i}", **w.model_dump()} for i, w in enumerate(transcript.words)],
         frames=frames,
         source_digest=transcript.source_digest,

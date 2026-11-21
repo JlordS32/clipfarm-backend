@@ -24,6 +24,7 @@ dependencies = [
 clipfarm = "clip_factory.app.cli:main"
 clipfarm-service = "clip_factory.app.service_cli:main"
 clipfarm-evaluate = "clip_factory.app.evaluation_cli:main"
+clipfarm-live = "clip_factory.app.live_cli:main"
 
 [dependency-groups]
 dev = [

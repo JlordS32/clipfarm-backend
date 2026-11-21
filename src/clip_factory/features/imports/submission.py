@@ -1,10 +1,13 @@
 import json
 import re
 import tempfile
+from collections.abc import Callable
 from dataclasses import asdict
 from importlib.metadata import version
 from pathlib import Path
-from typing import TYPE_CHECKING, BinaryIO
+from typing import TYPE_CHECKING, Any, BinaryIO
+
+from psycopg import Connection
 
 from clip_factory.features.detection import DEFAULT_DETECTOR_ID, DEFAULT_RANKER_ID
 from clip_factory.features.editorial import RUNTIME_POLICY_VERSION
@@ -15,6 +18,7 @@ from clip_factory.features.processing import (
 )
 from clip_factory.features.storage import FilesystemArtifactStore
 
+from .provenance import CaptureSourceContext
 from .sources import SourceCredit
 
 if TYPE_CHECKING:
@@ -82,13 +86,34 @@ class SourceRegistrar:
             raise ValueError("Source registration requires a byte-bounded artifact store")
 
     def submit_file(
-        self, path: Path, credit: SourceCredit, model: str, idempotency_key: str
+        self,
+        path: Path,
+        credit: SourceCredit,
+        model: str,
+        idempotency_key: str,
+        *,
+        capture_context: CaptureSourceContext | None = None,
+        admission_guard: Callable[[Connection[dict[str, Any]]], None] | None = None,
     ) -> dict[str, object]:
         with path.open("rb") as stream:
-            return self.submit_stream(stream, credit, model, idempotency_key)
+            return self.submit_stream(
+                stream,
+                credit,
+                model,
+                idempotency_key,
+                capture_context=capture_context,
+                admission_guard=admission_guard,
+            )
 
     def submit_stream(
-        self, stream: BinaryIO, credit: SourceCredit, model: str, idempotency_key: str
+        self,
+        stream: BinaryIO,
+        credit: SourceCredit,
+        model: str,
+        idempotency_key: str,
+        *,
+        capture_context: CaptureSourceContext | None = None,
+        admission_guard: Callable[[Connection[dict[str, Any]]], None] | None = None,
     ) -> dict[str, object]:
         snapshot = pipeline_snapshot(model, detector_id=self.detector_id, ranker_id=self.ranker_id)
         if not idempotency_key.strip() or len(idempotency_key) > 200:
@@ -112,6 +137,8 @@ class SourceRegistrar:
                 "media_artifact_id": media_id,
                 "credit": asdict(credit),
             }
+            if capture_context is not None:
+                manifest["capture_context"] = capture_context.model_dump(mode="json")
             path = Path(temporary) / "source.json"
             path.write_text(json.dumps(manifest, sort_keys=True) + "\n", encoding="utf-8")
             source_id = self.store.put_file(path)
@@ -124,5 +151,10 @@ class SourceRegistrar:
             },
         ]
         return self.queue.submit(
-            source_id, manifest, snapshot, credit.creator.casefold(), idempotency_key
+            source_id,
+            manifest,
+            snapshot,
+            credit.creator.casefold(),
+            idempotency_key,
+            admission_guard=admission_guard,
         )

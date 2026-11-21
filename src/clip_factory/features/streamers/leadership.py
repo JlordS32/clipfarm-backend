@@ -64,6 +64,7 @@ def release_leadership(database: Database, owner: str, token: str) -> bool:
 def validate_capture_lease(
     connection: Connection[dict[str, Any]], session_id: str, lease_token: str
 ) -> bool:
+    # Preserve FK readers in a caller's outer transaction while serializing lease updates.
     return (
         connection.execute(
             "SELECT id FROM capture_sessions WHERE id=%s AND lease_token=%s "

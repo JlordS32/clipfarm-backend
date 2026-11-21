@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import TYPE_CHECKING
 from uuid import uuid4
 
@@ -19,11 +20,15 @@ def submit(
     snapshot: Row,
     stream_key: str,
     idempotency_key: str,
+    *,
+    admission_guard: Callable[[Connection[Row]], None] | None = None,
 ) -> Row:
     if not all((source_id, stream_key, idempotency_key)):
         raise ValueError("Source, stream and idempotency key are required")
     with queue.db.connection() as connection:
         connection.execute("SELECT pg_advisory_xact_lock(%s)", (ADMISSION_LOCK,))
+        if admission_guard is not None:
+            admission_guard(connection)
         previous = connection.execute(
             "SELECT r.* FROM runs r JOIN submission_commands c ON c.run_id=r.id WHERE c.idempotency_key=%s",
             (idempotency_key,),

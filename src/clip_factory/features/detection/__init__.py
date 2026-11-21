@@ -16,6 +16,7 @@ from .live import (
     SignalProposal,
 )
 from .moments import HeuristicDetector, ScoreRanker
+from .state import LiveSignalRepository
 
 __all__ = [
     "DEFAULT_DETECTOR_ID",
@@ -26,6 +27,7 @@ __all__ = [
     "HeuristicDetector",
     "LiveMomentDetector",
     "LiveSignalPolicy",
+    "LiveSignalRepository",
     "LiveSignalState",
     "MomentDetector",
     "RollingMomentDetector",

@@ -46,11 +46,13 @@ class LiveSignalState(BaseModel):
     producer: Literal["rolling-audio-chat-v1"] = LIVE_SIGNAL_PRODUCER
     epoch: int = Field(default=-1, ge=-1)
     through_ms: int = Field(default=0, ge=0)
+    processed_end_ms: int = Field(default=0, ge=0)
     audio_baseline: list[float] = Field(default_factory=list, max_length=300)
     last_proposal_ms: int | None = Field(default=None, ge=0)
     active_key: str | None = Field(default=None, max_length=200)
     active_start_ms: int = Field(default=0, ge=0)
     active_end_ms: int = Field(default=0, ge=0)
+    last_issue: str | None = Field(default=None, max_length=200)
 
 
 @dataclass(frozen=True)

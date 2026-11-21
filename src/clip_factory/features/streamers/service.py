@@ -93,6 +93,16 @@ class Streamers:
                 (session_id,),
             ).fetchone()
 
+    def local_sessions(self, node_id: str) -> list[Row]:
+        with self.db.connection() as connection:
+            return connection.execute(
+                "SELECT s.*,w.config,w.candidate_enabled FROM capture_sessions s "
+                "JOIN watched_channels w ON w.id=s.watch_id WHERE s.node_id=%s "
+                "AND s.state IN ('recording','draining') AND s.lease_until>clock_timestamp() "
+                "ORDER BY s.created_at,s.id",
+                (node_id,),
+            ).fetchall()
+
     def get_watch(self, watch_id: str) -> Row | None:
         with self.db.connection() as connection:
             return connection.execute(

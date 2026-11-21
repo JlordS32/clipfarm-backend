@@ -227,7 +227,10 @@ class ComponentSubstitutionTests(unittest.TestCase):
 
     def test_submission_and_worker_preserve_recorded_component_configuration(self) -> None:
         queue = Mock()
-        queue.submit.side_effect = lambda *args: {"snapshot": args[2], "metadata": args[1]}
+        queue.submit.side_effect = lambda *args, **kwargs: {
+            "snapshot": args[2],
+            "metadata": args[1],
+        }
         submitted = SourceRegistrar(
             queue,
             self.store,
