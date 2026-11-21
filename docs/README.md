@@ -47,3 +47,10 @@ Development is authorized through P4. Earlier planning-stage descriptions refer 
 - [Automatic webcam-region framing](framing.md)
 - [Evaluation workflow](evaluation-guide.md)
 - [Real native processing recovery](reviews/native-processing-recovery.md)
+
+## Live backend and frontend handoff
+
+- [P5 local setup and commands](p5-live-service.md)
+- [Sanitized watch example](live-watch.example.json)
+- [P5 verification and remaining limits](reviews/p5-review.md)
+- [Backend contracts for the frontend agent](frontend-backend-handoff.md)

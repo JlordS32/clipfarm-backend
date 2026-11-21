@@ -2,7 +2,7 @@
 
 ## Current phase
 
-Saved-source engineering through P4 is implemented. P5 live observation/capture is authorized and in progress; P6 Discord and P7 operational pilots are deferred. Frontend implementation belongs to a separate agent after P5. Read [docs/project-status.md](docs/project-status.md), [docs/service-plan.md](docs/service-plan.md) and [docs/implementation-plan.md](docs/implementation-plan.md) before changing the project.
+Saved-source engineering through P4 is implemented. P5 local live observation/capture is implemented with bounded native evidence; P6 Discord and P7 operational pilots are deferred. Frontend implementation belongs to a separate agent after P5. Read [docs/project-status.md](docs/project-status.md), [docs/service-plan.md](docs/service-plan.md) and [docs/implementation-plan.md](docs/implementation-plan.md) before changing the project.
 
 The service architecture and implementation plan are drafts under review. The implementation plan defines a local-first sequence; application development is authorized through P5 and deployment remains deferred. Finish P5 only in this workstream. The owner will delegate the frontend separately; do not implement it here. P6 Discord and P7 operational pilots are deferred by the owner.
 
@@ -10,7 +10,7 @@ Limit work to the user's requested scope. Do not create application code, depend
 
 ## Project direction
 
-- ClipFarm targets GTA VI streamer clips. Public YouTube is the selected development source; Twitch credentials and bounded API preflight are verified; its provider/observer implementation remains later work. Keep provider observation, media resolution and capture behind replaceable boundaries. Do not require Twitch credentials for YouTube development.
+- ClipFarm targets GTA VI streamer clips. Public YouTube is the selected development source; Twitch metadata observation and media-resolution adapters are implemented; authenticated chat and token refresh remain unsupported. Keep provider observation, media resolution and capture behind replaceable boundaries. Do not require Twitch credentials for YouTube development.
 - Initial production runs on the owner's current Windows machine after local validation. Cloud hosting is optional later work; preserve boundaries for moving backend components gradually without rebuilding the pipeline.
 - Start with one stream, with configurable capacity and a path to additional recorder/worker nodes. There is no fixed three-stream maximum.
 - The selected model-access approach is a subscription-authenticated worker. Codex signed in through the owner's ChatGPT account is the initial working provider choice.
@@ -18,7 +18,9 @@ Limit work to the user's requested scope. Do not create application code, depend
 - The current heuristic detector is the accepted starting point. Keep detection/ranking replaceable for later ML; training and additional continuous semantic scanning remain deferred.
 - Live operation includes a persistent source observer for configured channels. Keep observation, capture assignment and moment detection separate.
 - Discord and a later local frontend use the same backend state and application commands.
-- Frontend implementation, publishing, monetization integrations and deployment are later work.
+- Frontend implementation belongs to the separate agent after P5. Publishing, monetization integrations and deployment remain later work.
+- Run observer, coordinator, recorder and moment intake independently. Fence live source submission inside the queue transaction, preserve segment pins and reject gap/epoch-crossing windows.
+- Chat unavailable is not quiet chat. Initial YouTube live detection is audio-based; do not claim continuous chat ingestion or original-broadcast time alignment.
 
 ## Architecture and code conventions
 

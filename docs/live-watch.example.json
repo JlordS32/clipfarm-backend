@@ -1,0 +1,13 @@
+{
+  "provider": "youtube",
+  "channel_id": "@YOUR_CHANNEL",
+  "creator": "Your creator name",
+  "model": "gpt-5.6-sol",
+  "enabled": true,
+  "candidate_enabled": true,
+  "allowed_categories": [],
+  "online_poll_seconds": 60,
+  "offline_confirmations": 2,
+  "transition_grace_seconds": 120,
+  "stale_after_seconds": 180
+}

@@ -8,7 +8,7 @@ Updated 21 November 2026 (Australia/Sydney). Originally saved for revisiting on 
 - [x] Registered the Twitch application and configured client ID/secret in ignored .env.
 - [x] Completed bounded authenticated Twitch preflight: matching client/token, live/offline/category metadata, unknown user and invalid-token 401 behavior. An app token was saved locally without displaying it.
 - [ ] Refine [the editorial rubric](evaluation/editorial-rubric.md) as more examples are reviewed. No additional owner action is required immediately.
-- [ ] Choose the initial approved channel/watchlist when P5 live monitoring begins; public YouTube remains the selected development path.
+- [ ] Configure the initial approved channel/watchlist for actual ongoing use; public YouTube remains the selected development path.
 
 ## Completed assistant follow-up
 
@@ -32,6 +32,6 @@ Updated 21 November 2026 (Australia/Sydney). Originally saved for revisiting on 
 - [x] Added [reproducible evaluation](evaluation-guide.md): analysis by default, explicit bounded execution, persistent source budgets and no quality scores from non-independent labels.
 - [ ] Complete P7 long-duration resource/fault/restore evidence after live capture and supervision exist.
 
-P5 live observation/capture, P6 Discord, P7 unattended soak, frontend, publishing and deployment remain later phases. Development uses public YouTube sources through provider boundaries; Twitch is an additional adapter. Unattended editorial remains disabled by default.
+P5 local observation/capture is implemented; see [its setup guide](p5-live-service.md). The owner deferred P6 Discord and P7 unattended pilots and will delegate the frontend separately. Publishing and deployment remain later work. Development uses public YouTube sources through provider boundaries; Twitch is an additional adapter. Unattended editorial remains disabled by default.
 
 The current saved-source engineering completion record is [here](reviews/engineering-completion.md). Broader labels and future milestones remain separate from completed code.

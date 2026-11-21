@@ -4,11 +4,13 @@ Updated 21 November 2026.
 
 ## Current phase
 
+P5 local live observation, fenced recorder assignment, bounded rolling capture and automatic source-window intake are implemented. See [P5 setup](p5-live-service.md), [verification](reviews/p5-review.md) and the [frontend handoff](frontend-backend-handoff.md). The owner will delegate frontend implementation separately; P6 Discord and P7 operational pilots are deferred.
+
 Remaining saved-source engineering is now implemented: automatic framing/react layout, bounded evaluation, real media/inference fault recovery and configurable resource admission. See [the completion record](reviews/engineering-completion.md).
 
 P3/P4 saved-source service implementation is present: PostgreSQL durable jobs, separate worker processes, a private local API and exact-revision review. See [the service guide](p3-p4-service.md) and [implementation review](reviews/p3-p4-review.md).
 
-P0 local tool-free editorial checks and public YouTube development-source feasibility passed. The owner selected public YouTube for development. Twitch credentials and bounded authenticated API checks are now complete; Twitch adapter integration remains later work. The owner watched the autonomous 37.567-second GTA RP clip and gave positive initial feedback on 21 November. Representative independently labeled quality coverage and long-duration operational checks remain open; static framing and bounded native recovery/resource checks are complete. See [the acceptance ledger](reviews/acceptance-gates.md) and [follow-up checklist](todo.md). See [P0 evidence](p0-feasibility.md). Real editorial work is disabled by default in the service. Live capture, Discord, frontend, publishing and deployment remain deferred. The entries below retain the earlier setup/planning history; their deferred-work lists describe those earlier increments.
+P0 local tool-free editorial checks and public YouTube development-source feasibility passed. The owner selected public YouTube for development. Twitch credentials and bounded authenticated API checks are now complete; Twitch metadata/media adapters are implemented; authenticated chat and token refresh remain unsupported. The owner watched the autonomous 37.567-second GTA RP clip and gave positive initial feedback on 21 November. Representative independently labeled quality coverage and long-duration operational checks remain open; static framing and bounded native recovery/resource checks are complete. See [the acceptance ledger](reviews/acceptance-gates.md) and [follow-up checklist](todo.md). See [P0 evidence](p0-feasibility.md). Real editorial work is disabled by default in the service. Live capture is now implemented locally. Frontend belongs to a separate agent; Discord, operational pilots, publishing and deployment remain deferred. The entries below retain the earlier setup/planning history; their deferred-work lists describe those earlier increments.
 
 ## Repository setup
 

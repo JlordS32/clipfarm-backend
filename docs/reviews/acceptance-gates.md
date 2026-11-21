@@ -17,7 +17,8 @@ Updated 21 November 2026 (Australia/Sydney). Functional implementation and evide
 | P3 resource admission | Shared live-lease media caps, independent account slot, cancellation/expiry release and configurable capacity 8 tested | Bounded local-service admission passed; multi-host node admission remains future work |
 | P3 retention | Approved source/revision references survive cleanup; aged unapproved control expires | Passed native PG/storage check |
 | P4 private review API | Wrong/duplicate bearer rejection, authenticated status during account waits, Range/registration and exact-revision controls, preserved source URLs | Local API checks passed; frontend/Discord not implemented |
-| P5-P7 | Planned only | Live observer/capture, operations and unattended pilots remain later work |
+| P5 live intake | Persisted observation/intent, fenced sessions, native separate-media rolling capture, gap/pin recovery and automatic queue intake implemented | [Bounded P5 evidence](p5-review.md); current YouTube proposals use audio, with chat explicitly unavailable |
+| P6-P7 | Deferred by owner | Discord and unattended operational pilots remain later work; frontend belongs to a separate agent next |
 
 ## Evaluation artifact
 

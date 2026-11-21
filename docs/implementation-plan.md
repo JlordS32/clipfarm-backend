@@ -160,6 +160,8 @@ Planned work:
 
 ### P5. Observe sources and capture one live stream (YouTube development first)
 
+**Current status:** local P5 backend is implemented; [the verification record](reviews/p5-review.md) distinguishes bounded evidence, provider/chat limits and future operational work.
+
 **Current authorization:** start and finish P5. The owner deferred P6 and P7 on 21 November 2026 and will delegate frontend implementation to a separate agent after P5. This workstream supplies backend interfaces and documentation only.
 
 **Purpose:** replace manually supplied live URLs with continuous source monitoring, independent ingestion and durable candidate windows.
