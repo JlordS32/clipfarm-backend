@@ -2,9 +2,9 @@
 
 ## Current phase
 
-Saved-source engineering through P4 is implemented, with broader quality acceptance and later live/pilot milestones still tracked. Read [docs/project-status.md](docs/project-status.md), [docs/service-plan.md](docs/service-plan.md) and [docs/implementation-plan.md](docs/implementation-plan.md) before changing the project.
+Saved-source engineering through P4 is implemented. P5 live observation/capture is authorized and in progress; P6 Discord and P7 operational pilots are deferred. Frontend implementation belongs to a separate agent after P5. Read [docs/project-status.md](docs/project-status.md), [docs/service-plan.md](docs/service-plan.md) and [docs/implementation-plan.md](docs/implementation-plan.md) before changing the project.
 
-The service architecture and implementation plan are drafts under review. The implementation plan defines a local-first sequence; application development is authorized through P4 and deployment remains deferred. The user has authorized P3 and P4 implementation and prerequisite work. P5 live capture and later milestones/deployment remain deferred.
+The service architecture and implementation plan are drafts under review. The implementation plan defines a local-first sequence; application development is authorized through P5 and deployment remains deferred. Finish P5 only in this workstream. The owner will delegate the frontend separately; do not implement it here. P6 Discord and P7 operational pilots are deferred by the owner.
 
 Limit work to the user's requested scope. Do not create application code, dependency manifests, CI pipelines, containers, deployment files or authenticated agent sessions merely because they appear in the service plan. Begin those activities when the user requests that work.
 

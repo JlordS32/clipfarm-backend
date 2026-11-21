@@ -160,6 +160,8 @@ Planned work:
 
 ### P5. Observe sources and capture one live stream (YouTube development first)
 
+**Current authorization:** start and finish P5. The owner deferred P6 and P7 on 21 November 2026 and will delegate frontend implementation to a separate agent after P5. This workstream supplies backend interfaces and documentation only.
+
 **Purpose:** replace manually supplied live URLs with continuous source monitoring, independent ingestion and durable candidate windows.
 
 Planned work:
