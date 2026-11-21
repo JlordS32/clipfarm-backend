@@ -17,6 +17,7 @@ dependencies = [
     "pydantic>=2.14.4",
     "python-multipart>=0.0.34",
     "uvicorn>=0.54.0",
+    "yt-dlp>=2026.10.26,<2027",
 ]
 
 [project.scripts]
