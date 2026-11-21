@@ -1,8 +1,8 @@
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 
-from postgres_fixture import IsolatedSchema, requires_postgres
 from psycopg import sql
+from support.postgres import IsolatedSchema, requires_postgres
 
 from clip_factory.features.streamers import (
     Observation,

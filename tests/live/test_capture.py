@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
 
-from postgres_fixture import IsolatedSchema, requires_postgres
+from support.postgres import IsolatedSchema, requires_postgres
 
 from clip_factory.app.worker.process_tree import ProcessTree
 from clip_factory.features.capture import (

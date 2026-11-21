@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from postgres_fixture import IsolatedSchema, requires_postgres
+from support.postgres import IsolatedSchema, requires_postgres
 
 from clip_factory.app.settings import ServiceSettings
 from clip_factory.app.worker.supervisor import worker_once

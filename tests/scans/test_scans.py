@@ -10,7 +10,7 @@ from typing import Any
 
 import numpy as np
 from fastapi.testclient import TestClient
-from postgres_fixture import IsolatedSchema, requires_postgres
+from support.postgres import IsolatedSchema, requires_postgres
 
 from clip_factory.app.api import create_app
 from clip_factory.app.settings import ServiceSettings

@@ -10,11 +10,12 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
-from native_stage_fixture import LEASE_SECONDS, ProcessProbe
-from postgres_fixture import TEST_DSN_ENV, IsolatedSchema
+from support.postgres import TEST_DSN_ENV, IsolatedSchema
 
 from clip_factory.features.jobs import JobQueue, QueuePolicy
 from clip_factory.features.storage import FilesystemArtifactStore
+
+from .native_stage_fixture import LEASE_SECONDS, ProcessProbe
 
 WHISPER_OPT_IN = "CLIPFARM_TEST_WHISPER"
 CHECKPOINT_SECONDS = 90
@@ -272,7 +273,7 @@ class NativeProcessingRecoveryTests(unittest.TestCase):
         ]
         if not snapshots:
             self.skipTest("Local small Whisper weights are missing; downloads are forbidden")
-        source = Path(__file__).resolve().parents[1] / "output/evaluation/speed-gta-rp/source.mp4"
+        source = Path(__file__).resolve().parents[2] / "output/evaluation/speed-gta-rp/source.mp4"
         if not source.is_file():
             self.skipTest("Existing permitted speech fixture is missing; downloads are forbidden")
         root = self.enterContext(tempfile.TemporaryDirectory())

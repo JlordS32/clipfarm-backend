@@ -10,7 +10,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import numpy as np
-from postgres_fixture import IsolatedSchema
+from support.postgres import IsolatedSchema
 
 from clip_factory.app.live.materializer import materialize_session
 from clip_factory.app.live.moments import detect_session

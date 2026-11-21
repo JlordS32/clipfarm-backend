@@ -12,7 +12,7 @@ from types import TracebackType
 from typing import Any, Self
 from uuid import uuid4
 
-from postgres_fixture import TEST_DSN_ENV, IsolatedSchema
+from support.postgres import TEST_DSN_ENV, IsolatedSchema
 
 from clip_factory.app.worker.bootstrap import PID_FILENAME, READY_FILENAME
 from clip_factory.app.worker.process_tree import ProcessTree
