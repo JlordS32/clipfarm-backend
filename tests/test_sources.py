@@ -76,7 +76,7 @@ class SourceImportTests(unittest.TestCase):
             command = [
                 sys.executable,
                 "-m",
-                "clip_factory.app.cli",
+                "clip_factory.app.commands.offline",
                 str(video),
                 "--creator",
                 "fixture",

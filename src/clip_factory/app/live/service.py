@@ -3,6 +3,12 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from threading import Event
 from typing import Any
 
+from clip_factory.app.live.materializer import materialize_session, prune_materialized_sources
+from clip_factory.app.live.moments import detect_session
+from clip_factory.app.live.recorder import RecorderRunner
+from clip_factory.app.live.settings import LiveSettings
+from clip_factory.app.settings import ServiceSettings
+from clip_factory.app.worker.process_tree import ensure_worker_containment
 from clip_factory.features.capture import CaptureError, CaptureStore
 from clip_factory.features.detection import LiveSignalRepository
 from clip_factory.features.imports import SourceRegistrar
@@ -14,13 +20,6 @@ from clip_factory.features.streamers import (
     validate_capture_lease,
 )
 from clip_factory.infrastructure.database import Database
-
-from .live_materializer import materialize_session, prune_materialized_sources
-from .live_moments import detect_session
-from .live_recorder import RecorderRunner
-from .live_settings import LiveSettings
-from .process_tree import ensure_worker_containment
-from .settings import ServiceSettings
 
 MAXIMUM_RETIREMENTS_PER_TICK = 100
 

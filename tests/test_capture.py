@@ -9,7 +9,7 @@ from uuid import uuid4
 
 from postgres_fixture import IsolatedSchema, requires_postgres
 
-from clip_factory.app.process_tree import ProcessTree
+from clip_factory.app.worker.process_tree import ProcessTree
 from clip_factory.features.capture import (
     CaptureLeaseLost,
     CapturePolicy,

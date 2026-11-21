@@ -7,16 +7,15 @@ import time
 from collections.abc import Callable
 from typing import Any
 
-from clip_factory.features.jobs import JobQueue
-
-from .process_tree import ProcessTree, ensure_worker_containment
-from .settings import ServiceSettings
-from .stage_bootstrap import (
+from clip_factory.app.settings import ServiceSettings
+from clip_factory.app.worker.bootstrap import (
     BOOTSTRAP_POLL_SECONDS,
     BOOTSTRAP_TIMEOUT_SECONDS,
     PID_FILENAME,
     READY_FILENAME,
 )
+from clip_factory.app.worker.process_tree import ProcessTree, ensure_worker_containment
+from clip_factory.features.jobs import JobQueue
 
 
 def stage_python(environment: dict[str, str]) -> str:
@@ -48,7 +47,7 @@ class StageProcess:
             [
                 stage_python(environment),
                 "-m",
-                "clip_factory.app.stage_bootstrap",
+                "clip_factory.app.worker.bootstrap",
                 str(path.resolve()),
             ],
             env=environment,

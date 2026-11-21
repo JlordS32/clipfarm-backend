@@ -6,6 +6,9 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from starlette.responses import JSONResponse
 
+from clip_factory.app.live.service import live_status
+from clip_factory.app.live.settings import LiveSettings
+from clip_factory.app.scanning import build_scan_service
 from clip_factory.app.settings import ServiceSettings
 from clip_factory.features.api import (
     MINIMUM_TOKEN_LENGTH,
@@ -19,10 +22,6 @@ from clip_factory.features.scans import register_scan_routes
 from clip_factory.features.storage import FilesystemArtifactStore
 from clip_factory.features.streamers import Streamers, register_stream_routes
 from clip_factory.infrastructure.database import Database
-
-from .live_service import live_status
-from .live_settings import LiveSettings
-from .scan_service import build_scan_service
 
 logger = logging.getLogger(__name__)
 

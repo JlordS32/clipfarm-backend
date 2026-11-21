@@ -12,12 +12,12 @@ from unittest.mock import patch
 import numpy as np
 from postgres_fixture import IsolatedSchema
 
-from clip_factory.app.live_materializer import materialize_session
-from clip_factory.app.live_moments import detect_session
-from clip_factory.app.live_service import live_status, process_live_once
-from clip_factory.app.live_settings import LiveSettings
-from clip_factory.app.process_tree import ProcessTree
+from clip_factory.app.live.materializer import materialize_session
+from clip_factory.app.live.moments import detect_session
+from clip_factory.app.live.service import live_status, process_live_once
+from clip_factory.app.live.settings import LiveSettings
 from clip_factory.app.settings import ServiceSettings
+from clip_factory.app.worker.process_tree import ProcessTree
 from clip_factory.features.capture import (
     CaptureLeaseLost,
     CapturePolicy,

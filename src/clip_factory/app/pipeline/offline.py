@@ -4,6 +4,8 @@ import time
 from pathlib import Path
 from uuid import uuid4
 
+from clip_factory.app.pipeline.editing import edit_until_review
+from clip_factory.app.pipeline.preparation import prepare_packet
 from clip_factory.features.detection import CandidateRanker, MomentDetector
 from clip_factory.features.editorial import EditorialAgent, validate_decision
 from clip_factory.features.imports import PIPELINE_VERSION
@@ -15,9 +17,6 @@ from clip_factory.features.processing import (
     Transcriber,
 )
 from clip_factory.features.storage import ArtifactStore
-
-from .editing import edit_until_review
-from .preparation import prepare_packet
 
 
 def run_pipeline(

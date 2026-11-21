@@ -3,10 +3,9 @@ import socket
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from clip_factory.app.settings import ServiceSettings
 from clip_factory.features.capture import CapturePolicy
 from clip_factory.features.streamers import ObserverPolicy
-
-from .settings import ServiceSettings
 
 
 @dataclass(frozen=True)

@@ -6,8 +6,8 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
-from clip_factory.app.live_recorder import RecorderRunner
-from clip_factory.app.live_settings import LiveSettings
+from clip_factory.app.live.recorder import RecorderRunner
+from clip_factory.app.live.settings import LiveSettings
 from clip_factory.features.capture import CaptureLeaseLost, CapturePolicy, CapturePressure
 
 
@@ -121,9 +121,9 @@ class RecorderHarness:
     def run(self) -> None:
         with (
             patch(
-                "clip_factory.app.live_recorder.time.monotonic", side_effect=lambda: self.stop.now
+                "clip_factory.app.live.recorder.time.monotonic", side_effect=lambda: self.stop.now
             ),
-            patch("clip_factory.app.live_recorder.FFmpegRecorder", side_effect=self.factory),
+            patch("clip_factory.app.live.recorder.FFmpegRecorder", side_effect=self.factory),
         ):
             self.runner.run(self.session, self.stop)  # type: ignore[arg-type]
 

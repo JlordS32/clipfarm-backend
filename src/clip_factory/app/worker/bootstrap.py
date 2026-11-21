@@ -22,7 +22,7 @@ def main() -> None:
         time.sleep(BOOTSTRAP_POLL_SECONDS)
 
     # Application adapters may spawn descendants only after containment is assigned.
-    from .stage_entry import main as execute
+    from clip_factory.app.worker.entry import main as execute
 
     execute()
 

@@ -10,7 +10,7 @@ class LiveCliTests(unittest.TestCase):
             key: value for key, value in os.environ.items() if key != "CLIPFARM_DATABASE_URL"
         }
         result = subprocess.run(
-            [sys.executable, "-m", "clip_factory.app.live_cli", "--help"],
+            [sys.executable, "-m", "clip_factory.app.commands.live", "--help"],
             capture_output=True,
             check=False,
             text=True,
@@ -21,7 +21,14 @@ class LiveCliTests(unittest.TestCase):
         self.assertIn("observer", result.stdout)
         self.assertIn("moments", result.stdout)
         result = subprocess.run(
-            [sys.executable, "-m", "clip_factory.app.live_cli", "recorder", "--duration", "-1"],
+            [
+                sys.executable,
+                "-m",
+                "clip_factory.app.commands.live",
+                "recorder",
+                "--duration",
+                "-1",
+            ],
             capture_output=True,
             check=False,
             text=True,

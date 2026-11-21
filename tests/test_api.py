@@ -9,9 +9,9 @@ from postgres_fixture import IsolatedSchema, requires_postgres
 from psycopg.types.json import Jsonb
 
 from clip_factory.app.api import create_app
-from clip_factory.app.preparation import PreparedSource
+from clip_factory.app.pipeline.preparation import PreparedSource
+from clip_factory.app.pipeline.stages import StageActions
 from clip_factory.app.settings import ServiceSettings
-from clip_factory.app.stages import StageActions
 from clip_factory.features.api.routes import public_data
 from clip_factory.features.editorial import EvidencePacket
 from clip_factory.features.imports import SourceCredit, SourceRegistrar
@@ -191,9 +191,9 @@ class ApiTests(unittest.TestCase):
             return SourceCredit("Fixture", request.url, request.start_ms)
 
         with (
-            patch("clip_factory.app.stages.fetch_video_window", side_effect=fetch),
-            patch("clip_factory.app.stages.import_source", return_value="a" * 64),
-            patch("clip_factory.app.stages.prepare_packet") as prepare,
+            patch("clip_factory.app.pipeline.stages.fetch_video_window", side_effect=fetch),
+            patch("clip_factory.app.pipeline.stages.import_source", return_value="a" * 64),
+            patch("clip_factory.app.pipeline.stages.prepare_packet") as prepare,
         ):
             actions = StageActions(queue, self.settings, claim, workspace)
             actions.artifacts.store.path_for("a" * 64).write_bytes(b"source manifest")

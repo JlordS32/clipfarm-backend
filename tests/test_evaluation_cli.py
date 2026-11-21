@@ -10,8 +10,8 @@ from pathlib import Path
 from typing import Any
 from unittest.mock import Mock, patch
 
+from clip_factory.app.commands.evaluation import PipelineCaseRunner, main
 from clip_factory.app.components import ComponentConfig
-from clip_factory.app.evaluation_cli import PipelineCaseRunner, main
 from clip_factory.features.evaluation import EvaluationCase, EvaluationCredit, EvaluationManifest
 from clip_factory.features.imports import SourceCredit
 from clip_factory.features.storage import FilesystemArtifactStore
@@ -87,10 +87,10 @@ class EvaluationCliTests(unittest.TestCase):
         )
         self.write_manifest(self.case.model_copy(update={"run_report": existing}))
         with (
-            patch("clip_factory.app.evaluation_cli.PipelineCaseRunner") as runner,
-            patch("clip_factory.app.evaluation_cli.resolve_components") as resolve,
-            patch("clip_factory.app.evaluation_cli.create_agent") as agent,
-            patch("clip_factory.app.evaluation_cli.import_source") as importer,
+            patch("clip_factory.app.commands.evaluation.PipelineCaseRunner") as runner,
+            patch("clip_factory.app.commands.evaluation.resolve_components") as resolve,
+            patch("clip_factory.app.commands.evaluation.create_agent") as agent,
+            patch("clip_factory.app.commands.evaluation.import_source") as importer,
         ):
             self.invoke()
             self.invoke("--analyze")
@@ -107,7 +107,7 @@ class EvaluationCliTests(unittest.TestCase):
         for options in (("--execute",), ("--rerun",), ("--execute", "--model", " ")):
             with (
                 self.subTest(options=options),
-                patch("clip_factory.app.evaluation_cli.evaluate_manifest") as evaluate,
+                patch("clip_factory.app.commands.evaluation.evaluate_manifest") as evaluate,
                 contextlib.redirect_stderr(io.StringIO()),
                 self.assertRaises(SystemExit) as raised,
             ):
@@ -143,10 +143,13 @@ class EvaluationCliTests(unittest.TestCase):
 
         with (
             patch(
-                "clip_factory.app.evaluation_cli.import_source", side_effect=self.imported_source
+                "clip_factory.app.commands.evaluation.import_source",
+                side_effect=self.imported_source,
             ),
-            patch("clip_factory.app.evaluation_cli.create_agent") as agent,
-            patch("clip_factory.app.evaluation_cli.run_pipeline", side_effect=pipeline) as execute,
+            patch("clip_factory.app.commands.evaluation.create_agent") as agent,
+            patch(
+                "clip_factory.app.commands.evaluation.run_pipeline", side_effect=pipeline
+            ) as execute,
         ):
             self.invoke("--execute", "--model", "explicit-model")
             self.invoke("--execute", "--model", "explicit-model")
@@ -165,10 +168,11 @@ class EvaluationCliTests(unittest.TestCase):
         runner = PipelineCaseRunner("explicit-model", ComponentConfig(), self.store)
         with (
             patch(
-                "clip_factory.app.evaluation_cli.import_source", side_effect=self.imported_source
+                "clip_factory.app.commands.evaluation.import_source",
+                side_effect=self.imported_source,
             ),
-            patch("clip_factory.app.evaluation_cli.create_agent") as agent,
-            patch("clip_factory.app.evaluation_cli.run_pipeline") as pipeline,
+            patch("clip_factory.app.commands.evaluation.create_agent") as agent,
+            patch("clip_factory.app.commands.evaluation.run_pipeline") as pipeline,
         ):
             path = runner(case, max_invocations=2, work_root=self.root / "duration-failure")
         report = json.loads(path.read_text())
@@ -182,18 +186,19 @@ class EvaluationCliTests(unittest.TestCase):
     def test_import_failure_is_zero_call_but_pipeline_exception_is_not_reclassified(self) -> None:
         runner = PipelineCaseRunner("explicit-model", ComponentConfig(), self.store)
         with patch(
-            "clip_factory.app.evaluation_cli.import_source",
+            "clip_factory.app.commands.evaluation.import_source",
             side_effect=ValueError("invalid source"),
         ):
             path = runner(self.case, max_invocations=3, work_root=self.root / "import-failure")
         self.assertEqual(json.loads(path.read_text())["editorial_calls"], 0)
         with (
             patch(
-                "clip_factory.app.evaluation_cli.import_source", side_effect=self.imported_source
+                "clip_factory.app.commands.evaluation.import_source",
+                side_effect=self.imported_source,
             ),
-            patch("clip_factory.app.evaluation_cli.create_agent", return_value=Mock()),
+            patch("clip_factory.app.commands.evaluation.create_agent", return_value=Mock()),
             patch(
-                "clip_factory.app.evaluation_cli.run_pipeline",
+                "clip_factory.app.commands.evaluation.run_pipeline",
                 side_effect=OSError("post-launch loss"),
             ),
             self.assertRaises(OSError),

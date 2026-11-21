@@ -5,18 +5,17 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-from clip_factory.features.evaluation import EvaluationCase, evaluate_manifest, load_manifest
-from clip_factory.features.imports import SourceCredit, import_source
-from clip_factory.features.storage import FilesystemArtifactStore
-from clip_factory.limits import SOURCE_WINDOW_MAX_MS
-
-from .components import (
+from clip_factory.app.components import (
     ComponentConfig,
     create_agent,
     resolve_components,
     validate_component_config,
 )
-from .pipeline import run_pipeline
+from clip_factory.app.pipeline.offline import run_pipeline
+from clip_factory.features.evaluation import EvaluationCase, evaluate_manifest, load_manifest
+from clip_factory.features.imports import SourceCredit, import_source
+from clip_factory.features.storage import FilesystemArtifactStore
+from clip_factory.limits import SOURCE_WINDOW_MAX_MS
 
 SOURCE_DURATION_TOLERANCE_MS = 150
 ARTIFACT_STORAGE_LIMIT_BYTES = 5 * 1024 * 1024 * 1024

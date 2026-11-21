@@ -35,7 +35,7 @@ flowchart LR
 | `clips`, `api`            | Exact-revision reviews, owner boundary and private artifacts/status/commands                                                                        |
 | `scans`                     | Manual recording scans: bounded audio-only chunk scanning, candidate windows, coverage and owner picks queued as manual video-link runs |
 | `evaluation`                | Reproducible report analysis, independent labels and explicitly bounded new executions                                                              |
-| `app`                       | Configuration, component registry (detector, ranker, transcriber, renderer, framing estimator, editorial agent) and thin CLI/API/worker composition |
+| `app`                       | Composition only: `settings`/`components` (configuration and component registry), `api`, `commands/` (CLI entry points), `pipeline/` (stage actions and offline pipeline), `worker/` (contained stage processes), `live/` (observer, recorder and moment processes) and `scanning` (recording scan loop) |
 | `infrastructure`            | PostgreSQL connection pool and the shared schema migrations                                                                                         |
 
 Observer, coordinator, recorder, moment intake, recording scanner, processing worker and API have separate entry points. Recording is independent of slow transcription/model/render work. Shared PostgreSQL admission protects configured slots; recorder-local materialization uses the recorder node's storage. The architecture allows later remote adapters, but multi-host deployment/object storage is not implemented.

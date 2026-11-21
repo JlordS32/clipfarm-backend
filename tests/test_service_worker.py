@@ -7,7 +7,7 @@ from pathlib import Path
 from postgres_fixture import IsolatedSchema, requires_postgres
 
 from clip_factory.app.settings import ServiceSettings
-from clip_factory.app.worker import worker_once
+from clip_factory.app.worker.supervisor import worker_once
 from clip_factory.features.editorial import Decision, EvidencePacket
 from clip_factory.features.imports import SourceCredit, SourceRegistrar
 from clip_factory.features.jobs import JobQueue

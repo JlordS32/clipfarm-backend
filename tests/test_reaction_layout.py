@@ -7,7 +7,7 @@ from unittest.mock import Mock
 
 import cv2
 
-from clip_factory.app.preparation import prepare_packet
+from clip_factory.app.pipeline.preparation import prepare_packet
 from clip_factory.features.editorial import Decision, EvidencePacket, validate_decision
 from clip_factory.features.imports import SourceCredit, import_source
 from clip_factory.features.processing import (

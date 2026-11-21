@@ -13,9 +13,9 @@ from clip_factory.app.components import (
     ComponentRegistry,
     resolve_components,
 )
-from clip_factory.app.pipeline import run_pipeline
+from clip_factory.app.pipeline.offline import run_pipeline
+from clip_factory.app.pipeline.stages import StageActions
 from clip_factory.app.settings import ServiceSettings
-from clip_factory.app.stages import StageActions
 from clip_factory.features.detection import Candidate
 from clip_factory.features.editorial import Decision, EvidencePacket, PreviewAssessment
 from clip_factory.features.imports import (

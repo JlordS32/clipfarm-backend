@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from clip_factory.app.settings import ServiceSettings
-from clip_factory.app.worker import worker_once
+from clip_factory.app.worker.supervisor import worker_once
 from clip_factory.features.jobs import JobQueue, QueuePolicy
 from clip_factory.features.processing import FFmpegRenderer, Transcript, WhisperTranscriber
 from clip_factory.features.storage import FilesystemArtifactStore
@@ -260,7 +260,7 @@ def stage_main() -> None:
 
 
 def install() -> None:
-    module = types.ModuleType("clip_factory.app.stage_entry")
+    module = types.ModuleType("clip_factory.app.worker.entry")
     module.main = stage_main  # type: ignore[attr-defined]
     sys.modules[module.__name__] = module
 

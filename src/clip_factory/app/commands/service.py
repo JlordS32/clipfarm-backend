@@ -8,6 +8,10 @@ from uuid import uuid4
 
 import uvicorn
 
+from clip_factory.app.api import create_app
+from clip_factory.app.scanning import scan_once
+from clip_factory.app.settings import ServiceSettings
+from clip_factory.app.worker.supervisor import worker_once
 from clip_factory.features.imports import SourceCredit, SourceRegistrar
 from clip_factory.features.jobs import JobQueue
 from clip_factory.features.storage import (
@@ -16,11 +20,6 @@ from clip_factory.features.storage import (
     cleanup_artifacts,
 )
 from clip_factory.infrastructure.database import Database
-
-from .api import create_app
-from .scan_service import scan_once
-from .settings import ServiceSettings
-from .worker import worker_once
 
 
 def main() -> None:

@@ -14,9 +14,9 @@ from uuid import uuid4
 
 from postgres_fixture import TEST_DSN_ENV, IsolatedSchema
 
-from clip_factory.app.process_tree import ProcessTree
-from clip_factory.app.stage_bootstrap import PID_FILENAME, READY_FILENAME
-from clip_factory.app.worker import stage_python
+from clip_factory.app.worker.bootstrap import PID_FILENAME, READY_FILENAME
+from clip_factory.app.worker.process_tree import ProcessTree
+from clip_factory.app.worker.supervisor import stage_python
 from clip_factory.features.jobs import JobQueue, QueuePolicy
 from clip_factory.features.storage import FilesystemArtifactStore
 
@@ -73,14 +73,14 @@ SUPERVISOR_FIXTURE = dedent(
         wait_forever()
     elif role == 'bootstrap':
         import types
-        from clip_factory.app import stage_bootstrap
+        from clip_factory.app.worker import bootstrap as stage_bootstrap
 
         def execute_controlled_stage():
             publish('executed.json', {'pid': os.getpid()})
             start_child()
             wait_forever()
 
-        injected = types.ModuleType('clip_factory.app.stage_entry')
+        injected = types.ModuleType('clip_factory.app.worker.entry')
         injected.main = execute_controlled_stage
         sys.modules[injected.__name__] = injected
         original_sleep = stage_bootstrap.time.sleep
@@ -99,14 +99,14 @@ SUPERVISOR_FIXTURE = dedent(
         sys.argv = [fixture, str(directory / 'claim.json')]
         stage_bootstrap.main()
     else:
-        from clip_factory.app.process_tree import ensure_worker_containment
+        from clip_factory.app.worker.process_tree import ensure_worker_containment
         ensure_worker_containment()
         if role == 'supervisor':
             start_child()
             wait_forever()
         elif role == 'queue-supervisor':
             from clip_factory.app.settings import ServiceSettings
-            from clip_factory.app.worker import worker_once
+            from clip_factory.app.worker.supervisor import worker_once
             from clip_factory.features.jobs import JobQueue, QueuePolicy
             from clip_factory.infrastructure.database import Database
 

@@ -5,9 +5,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from clip_factory.app.editing import edit_until_review, render_preview
-from clip_factory.app.pipeline import run_pipeline
-from clip_factory.app.preparation import PreparedSource
+from clip_factory.app.pipeline.editing import edit_until_review, render_preview
+from clip_factory.app.pipeline.offline import run_pipeline
+from clip_factory.app.pipeline.preparation import PreparedSource
 from clip_factory.features.detection import HeuristicDetector, ScoreRanker
 from clip_factory.features.editorial import Decision, EvidencePacket, PreviewAssessment
 from clip_factory.features.processing import FFmpegRenderer, Transcript, Word, validate_render
@@ -96,14 +96,14 @@ class PipelineTests(unittest.TestCase):
                 renderer.render.return_value = video
                 with (
                     patch(
-                        "clip_factory.app.pipeline.prepare_packet",
+                        "clip_factory.app.pipeline.offline.prepare_packet",
                         return_value=PreparedSource(
                             packet, video, transcriber.transcribe.return_value
                         ),
                     ),
-                    patch("clip_factory.app.editing.validate_render"),
+                    patch("clip_factory.app.pipeline.editing.validate_render"),
                     patch(
-                        "clip_factory.app.editing.sample_frames",
+                        "clip_factory.app.pipeline.editing.sample_frames",
                         return_value=[],
                         side_effect=ValueError("sampling failed")
                         if failure == "sampling"
@@ -164,9 +164,9 @@ class PipelineTests(unittest.TestCase):
             renderer.render.return_value = clip
             with (
                 patch.object(agent, "assess", side_effect=assess),
-                patch("clip_factory.app.editing.validate_render"),
+                patch("clip_factory.app.pipeline.editing.validate_render"),
                 patch(
-                    "clip_factory.app.editing.sample_frames",
+                    "clip_factory.app.pipeline.editing.sample_frames",
                     side_effect=lambda *a, **k: [
                         {"id": "frame-0", "timestamp_ms": 500, "file": str(a[1] / "frame.jpg")}
                     ],
@@ -217,8 +217,8 @@ class PipelineTests(unittest.TestCase):
         renderer.render.return_value = Path("fixture.mp4")
         with (
             tempfile.TemporaryDirectory() as root,
-            patch("clip_factory.app.editing.validate_render"),
-            patch("clip_factory.app.editing.sample_frames", return_value=[]),
+            patch("clip_factory.app.pipeline.editing.validate_render"),
+            patch("clip_factory.app.pipeline.editing.sample_frames", return_value=[]),
         ):
             _, preview = render_preview(
                 Path("source.mp4"),
@@ -260,13 +260,13 @@ class PipelineTests(unittest.TestCase):
                 agent = StubAgent(disposition, preview)
                 with (
                     patch(
-                        "clip_factory.app.pipeline.prepare_packet",
+                        "clip_factory.app.pipeline.offline.prepare_packet",
                         return_value=PreparedSource(
                             packet, video, transcriber.transcribe.return_value
                         ),
                     ),
-                    patch("clip_factory.app.editing.sample_frames", return_value=[]),
-                    patch("clip_factory.app.editing.validate_render"),
+                    patch("clip_factory.app.pipeline.editing.sample_frames", return_value=[]),
+                    patch("clip_factory.app.pipeline.editing.validate_render"),
                 ):
                     path = run_pipeline(
                         "fixture",

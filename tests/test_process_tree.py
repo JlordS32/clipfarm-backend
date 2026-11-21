@@ -3,8 +3,8 @@ import subprocess
 import sys
 import unittest
 
-from clip_factory.app.process_tree import ProcessTree
 from clip_factory.app.settings import ServiceSettings
+from clip_factory.app.worker.process_tree import ProcessTree
 
 
 class SettingsTests(unittest.TestCase):

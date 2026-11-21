@@ -5,6 +5,9 @@ from datetime import UTC, datetime, timedelta
 from threading import Event
 from typing import Any
 
+from clip_factory.app.live.observer import provider_for
+from clip_factory.app.live.settings import LiveSettings
+from clip_factory.app.worker.process_tree import ProcessTree
 from clip_factory.features.capture import (
     CandidateKind,
     CaptureError,
@@ -17,10 +20,6 @@ from clip_factory.features.capture import (
 from clip_factory.features.detection import LiveSignalRepository
 from clip_factory.features.providers import StreamProvider
 from clip_factory.features.streamers import Streamers, WatchConfig
-
-from .live_observer import provider_for
-from .live_settings import LiveSettings
-from .process_tree import ProcessTree
 
 RECONNECT_INITIAL_SECONDS = 5
 RECONNECT_MAXIMUM_SECONDS = 60

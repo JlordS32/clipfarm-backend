@@ -2,9 +2,8 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from clip_factory.app.components import ComponentConfig, validate_component_config
 from clip_factory.features.jobs import QueuePolicy
-
-from .components import ComponentConfig, validate_component_config
 
 DEFAULT_QUEUE_POLICY = QueuePolicy()
 MAXIMUM_MANUAL_CLIPS = 200

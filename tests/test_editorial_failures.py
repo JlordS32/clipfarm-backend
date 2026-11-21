@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from clip_factory.app import stage_entry
+from clip_factory.app.worker import entry as stage_entry
 from clip_factory.features.editorial import (
     CodexAgent,
     EditorialBudgetExhausted,

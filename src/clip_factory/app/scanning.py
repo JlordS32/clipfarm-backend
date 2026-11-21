@@ -1,8 +1,7 @@
+from clip_factory.app.settings import ServiceSettings
 from clip_factory.features.jobs import JobQueue
 from clip_factory.features.scans import RecordingScanner, ScanService, ScanStore
 from clip_factory.infrastructure.database import Database
-
-from .settings import ServiceSettings
 
 
 def build_scan_service(database: Database, settings: ServiceSettings) -> ScanService:

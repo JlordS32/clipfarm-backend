@@ -4,15 +4,14 @@ import os
 import subprocess
 from pathlib import Path
 
-from clip_factory.features.imports import SourceCredit, import_source
-from clip_factory.features.storage import FilesystemArtifactStore
-
-from .components import (
+from clip_factory.app.components import (
     ComponentConfig,
     create_agent,
     resolve_components,
     validate_component_config,
 )
+from clip_factory.features.imports import SourceCredit, import_source
+from clip_factory.features.storage import FilesystemArtifactStore
 
 
 def main() -> None:
@@ -51,7 +50,7 @@ def main() -> None:
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         parser.exit(status=1, message=f"Import failed: {error}\n")
     if args.make_clip:
-        from clip_factory.app.pipeline import run_pipeline
+        from clip_factory.app.pipeline.offline import run_pipeline
         from clip_factory.features.jobs import QueuePolicy
 
         max_calls = QueuePolicy().max_invocations_per_source
