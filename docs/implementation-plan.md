@@ -88,6 +88,8 @@ Planned work:
 
 ### P2. Produce one clip without this chat orchestrating it
 
+**Current engineering status:** static webcam-region estimation/react rendering, reusable bounded evaluation and source/evidence validation are implemented. Native encoding/inference interruption and configured resource admission checks also passed. Broader independent quality acceptance remains iterative. See [the completion record](reviews/engineering-completion.md).
+
 **Purpose:** replace the actual manual interventions in the iShowSpeed sample with explicit code and bounded model decisions.
 
 Planned work:

@@ -1,0 +1,32 @@
+# Automatic webcam framing
+
+Implemented 21 November 2026 for bounded saved-source processing. The estimator is replaceable through the FramingEstimator and FaceDetector protocols; its output is a typed, source-bound FramingPlan.
+
+```mermaid
+flowchart LR
+    S[Immutable source] --> F[Timestamped sampled frames]
+    F --> C[Conservative face consensus]
+    C --> P[Framing proposal or explicit fallback]
+    P --> E[Editorial layout proposal]
+    E --> V[Source and evidence validation]
+    V --> R[Fixed native FFmpeg renderer]
+    R --> A[Sampled preview and owner review]
+```
+
+Preparation samples at most 12 frames. The CPU OpenCV Haar adapter looks for a stable single edge-face region across distinct actual timestamps, with named support, overlap, size and temporal policies. It does not identify a person or establish that every detected face is a webcam. Confidence means heuristic agreement, not probability. Multiple faces, uncertain/moving regions, unreadable samples or insufficient coverage produce an explicit blur fallback.
+
+A supported plan carries source digest/dimensions, normalized rectangle, producer, policy evidence and reasons. Preparation validates it before publishing packets. Its IDs/timestamps must match an immutable source-frame reference catalog, which is preserved when preview attachments are filtered. The editorial agent may choose react only with supported, matching evidence; it cannot invent coordinates or filter expressions.
+
+The react profile stacks a webcam panel above a full-scene gameplay panel with a blurred background. The renderer revalidates the plan, hashes the actual source, checks dimensions and converts bounded normalized coordinates into aligned integers. Blur and fill remain supported. This is static sampled-region estimation, not continuous webcam tracking; unsampled changes can be missed.
+
+## Verification
+
+Fifteen estimator/contract tests cover stable and missing faces, multiple faces, scene changes, source/aspect mistakes, duplicate timestamps and invalid nested values. Native layout tests verify camera/gameplay panel colors, full decoding/audio/dimensions, wrong-source rejection and refusal of fabricated framing evidence.
+
+A native stationary camera-panel fixture derived from a public development frame produced supported Haar consensus with approximately 0.966 heuristic agreement and a valid reaction render. It is explicitly synthetic engineering footage, not a highlight. Both real development recordings returned conservative fallback because of ambiguous or unsupported faces; the original owner-reviewed clip is unchanged. The fixture and plans remain under ignored var/engineering/framing.
+
+One bounded real subscription-backed preview checked compatibility with the new framing packet and react schema. It rejected the synthetic fixture as a highlight, as expected. This call is a diagnostic, not owner approval or evidence of general highlight quality. Automated tests make no model-service calls.
+
+The lock uses opencv-python-headless 4.14.0.94 with bundled classifier data. The dependency declaration stays below 5 because the locally checked 5.1 distribution lacked the required bundled classifier. No classifier is downloaded at runtime and no GUI library is needed. Pipeline snapshots record the framing producer, thresholds and package version; old snapshots fail explicitly instead of silently changing behavior.
+
+To substitute a later model, implement FaceDetector or FramingEstimator, wire it in application composition, choose a versioned producer ID and repeat the same contract/evaluation checks. Do not relax source/evidence validation or silently promote an algorithm based on activity scores.

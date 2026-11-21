@@ -4,9 +4,11 @@ Updated 21 November 2026.
 
 ## Current phase
 
+Remaining saved-source engineering is now implemented: automatic framing/react layout, bounded evaluation, real media/inference fault recovery and configurable resource admission. See [the completion record](reviews/engineering-completion.md).
+
 P3/P4 saved-source service implementation is present: PostgreSQL durable jobs, separate worker processes, a private local API and exact-revision review. See [the service guide](p3-p4-service.md) and [implementation review](reviews/p3-p4-review.md).
 
-P0 local tool-free editorial checks and public YouTube development-source feasibility passed. The owner selected public YouTube for development. Twitch credentials and bounded authenticated API checks are now complete; Twitch adapter integration remains later work. The owner watched the autonomous 37.567-second GTA RP clip and gave positive initial feedback on 21 November. P2 representative quality/framing acceptance and longer recovery/resource checks remain open. See [the acceptance ledger](reviews/acceptance-gates.md) and [follow-up checklist](todo.md). See [P0 evidence](p0-feasibility.md). Real editorial work is disabled by default in the service. Live capture, Discord, frontend, publishing and deployment remain deferred. The entries below retain the earlier setup/planning history; their deferred-work lists describe those earlier increments.
+P0 local tool-free editorial checks and public YouTube development-source feasibility passed. The owner selected public YouTube for development. Twitch credentials and bounded authenticated API checks are now complete; Twitch adapter integration remains later work. The owner watched the autonomous 37.567-second GTA RP clip and gave positive initial feedback on 21 November. Representative independently labeled quality coverage and long-duration operational checks remain open; static framing and bounded native recovery/resource checks are complete. See [the acceptance ledger](reviews/acceptance-gates.md) and [follow-up checklist](todo.md). See [P0 evidence](p0-feasibility.md). Real editorial work is disabled by default in the service. Live capture, Discord, frontend, publishing and deployment remain deferred. The entries below retain the earlier setup/planning history; their deferred-work lists describe those earlier increments.
 
 ## Repository setup
 

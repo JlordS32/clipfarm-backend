@@ -1,6 +1,6 @@
 # P2 offline pipeline
 
-20 November 2026. Status: offline prototype implemented and exercised. Full milestone acceptance remains open for stronger labeled footage, editorial isolation and reaction-layout coverage. This is not a deployed or unattended service.
+20 November 2026. Status: offline prototype implemented and exercised. The remaining saved-source engineering now includes conservative automatic framing, safe react rendering and bounded evaluation. Representative labeled quality acceptance remains open; see [the engineering record](reviews/engineering-completion.md). This is not a deployed or unattended service.
 
 ## P0 follow-up
 
@@ -69,8 +69,12 @@ Different development runs on the same recording are not a controlled editorial-
 ## Remaining acceptance work
 
 - Independently labeled worthwhile and ordinary/ambiguous source cases, including a full positive selection-to-preview path and owner viewing of the complete result.
-- Automatic reaction-layout/webcam estimation; this prototype intentionally advertises only implemented `blur` and `fill` layouts. It does not silently pretend to support `react`.
+- Automatic webcam-region estimation and validated react rendering are now implemented, alongside blur/fill. Ambiguous evidence falls back to blur; continuous tracking and broad quality coverage are not claimed. See [framing](framing.md).
 - Comprehensive runtime tool/unrelated-file/network restriction tests, process-tree failure testing and a dedicated authenticated runtime policy.
 - Larger recordings, durable retry accounting, quota/account admission state, storage budgets and recovery in later milestones.
 
 The offline backend path now runs without this chat issuing each stage command. P2 acceptance is still tracked separately from implemented code and passing technical tests.
+
+## Current evaluation and recovery tooling
+
+Use [the evaluation guide](evaluation-guide.md) for reproducible manifests, existing-report analysis and explicit bounded new executions. Native encoding/inference recovery and source-preservation checks are documented [here](reviews/native-processing-recovery.md). Old tests/counts and scope statements above describe the original P2 increment.

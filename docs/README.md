@@ -39,3 +39,11 @@ Development is authorized through P4. Earlier planning-stage descriptions refer 
 - [Follow-up checklist and owner actions](todo.md)
 - [Acceptance gate ledger](reviews/acceptance-gates.md)
 - [Acceptance follow-up review and verification](reviews/acceptance-follow-up.md)
+
+## Completed saved-source engineering
+
+- [Scope and acceptance plan](engineering-completion-plan.md)
+- [Completion record and limits](reviews/engineering-completion.md)
+- [Automatic webcam-region framing](framing.md)
+- [Evaluation workflow](evaluation-guide.md)
+- [Real native processing recovery](reviews/native-processing-recovery.md)

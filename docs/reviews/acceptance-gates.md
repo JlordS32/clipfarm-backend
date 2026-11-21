@@ -11,9 +11,10 @@ Updated 21 November 2026 (Australia/Sydney). Functional implementation and evide
 | P2 negative/quiet quality | P0 ordinary-dialogue rejection and independently pre-labeled quieter RP possibility | Limited developmental evidence; no held-out representative benchmark |
 | P2 substitution | Named typed configuration, recorded component IDs and native downstream substitution tests | Passed local contract checks; no arbitrary dynamic imports |
 | P2 evidence timing | Native non-grid, short-tail, single-frame, shifted-origin and VFR sampling checks | Actual decoded PTS stored separately from requested time |
-| P2 framing | Blur/fill preserve or crop scene as explicitly configured | Automatic reaction/webcam estimation remains unfinished |
-| P3 durability/recovery | Real PG leases, stale/cancelled result fencing, hard-killed native supervisor and bootstrap admission tests | Controlled-stage crash recovery passed; native codec/inference checkpoint faults and long-duration checks remain |
-| P3 account safety | Unknown launched transport failures remain ambiguous; quota/auth states explicit; durable source budgets survive retry/reanalysis | Verified with native transport stand-ins and PG integration, no billing fallback |
+| P2 framing | Blur/fill preserve or crop scene as explicitly configured | Static source-bound estimation and react rendering implemented/tested; ambiguous or changing evidence falls back to blur. General tracking/quality still requires broader evaluation |
+| P3 durability/recovery | Real PG leases, stale/cancelled result fencing, hard-killed native supervisor and bootstrap admission tests | Actual encoding/inference checkpoint interruption and restart passed; long-duration checks remain P7 |
+| P3 account safety | Unknown launched transport failures remain ambiguous; quota/auth states explicit; durable source budgets survive retry/reanalysis | Verified with native transport stand-ins and PG integration, no billing fallback; persistent evaluation reservations also preserve ambiguity |
+| P3 resource admission | Shared live-lease media caps, independent account slot, cancellation/expiry release and configurable capacity 8 tested | Bounded local-service admission passed; multi-host node admission remains future work |
 | P3 retention | Approved source/revision references survive cleanup; aged unapproved control expires | Passed native PG/storage check |
 | P4 private review API | Wrong/duplicate bearer rejection, authenticated status during account waits, Range/registration and exact-revision controls, preserved source URLs | Local API checks passed; frontend/Discord not implemented |
 | P5-P7 | Planned only | Live observer/capture, operations and unattended pilots remain later work |
@@ -35,3 +36,7 @@ Full regression, lint and type results are recorded in [the follow-up review](ac
 ## Twitch credential and API follow-up
 
 On21 November 2026, owner-provided local credentials obtained an app token and passed client/token validation. Existing TwitchDev was offline; xqc and a separate bounded live-stream metadata probe were online with category metadata. A random missing login returned an empty users array and an invalid-token probe returned 401. The token was saved only to ignored .env; the sanitized report is var/evaluation/twitch-preflight/summary.json. No capture, chat connection, observer, watchlist assignment or deployment was started. YouTube remains the development source.
+
+## Engineering completion follow-up
+
+[Automatic framing](../framing.md), [evaluation tooling](../evaluation-guide.md), real native processing interruption tests and configurable resource admission are implemented. [The completion record](engineering-completion.md) distinguishes verified code from quality coverage and P5-P7 readiness. Existing owner-reviewed media and approval history were not overwritten.

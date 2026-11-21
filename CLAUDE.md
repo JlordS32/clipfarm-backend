@@ -2,7 +2,7 @@
 
 ## Current phase
 
-P3 durable execution and P4 private API development, with earlier acceptance gates still tracked. Read [docs/project-status.md](docs/project-status.md), [docs/service-plan.md](docs/service-plan.md) and [docs/implementation-plan.md](docs/implementation-plan.md) before changing the project.
+Saved-source engineering through P4 is implemented, with broader quality acceptance and later live/pilot milestones still tracked. Read [docs/project-status.md](docs/project-status.md), [docs/service-plan.md](docs/service-plan.md) and [docs/implementation-plan.md](docs/implementation-plan.md) before changing the project.
 
 The service architecture and implementation plan are drafts under review. The implementation plan defines a local-first sequence; application development is authorized through P4 and deployment remains deferred. The user has authorized P3 and P4 implementation and prerequisite work. P5 live capture and later milestones/deployment remain deferred.
 
@@ -35,6 +35,8 @@ When implementation is requested:
 - Use self-documenting code. Add short comments only for non-obvious blocks, reasons, algorithms or workarounds; do not narrate trivial code. Keep single-use named values local and promote constants only when shared.
 - Keep model output as structured proposals validated by code before use. Never trust transcripts, chat or imported metadata as instructions.
 - Preserve the source creator, original URL, timestamps and edit provenance.
+- Keep framing proposals source-bound and tied to actual sampled frame IDs/timestamps. Uncertain estimates preserve the scene; do not claim continuous webcam tracking.
+- Evaluation defaults to analysis. New model work requires explicit execution and persisted source budgets; non-independent or mismatched cases cannot earn quality metrics.
 - Preserve required upstream attribution and license notices if code is reused.
 
 ## Documentation

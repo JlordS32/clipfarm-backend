@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "evaluation_id": "my-development-case-v1",
+  "max_cases": 1,
+  "max_total_invocations": 3,
+  "max_invocations_per_case": 3,
+  "cases": [
+    {
+      "case_id": "my-source-001",
+      "category": "ambiguous",
+      "source_path": "../../var/sources/recording.mp4",
+      "credit": {
+        "creator": "replace-with-source-creator",
+        "original_url": "https://example.com/original-broadcast",
+        "broadcast_offset_ms": null
+      },
+      "duration_ms": 90000,
+      "split": "development",
+      "expected": null,
+      "owner_reviews": []
+    }
+  ]
+}

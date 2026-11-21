@@ -32,6 +32,7 @@ uv sync --locked --python 3.12.10
 python --version
 uv pip check
 clipfarm --help
+clipfarm-evaluate --help
 ```
 
 The sync command creates or updates the ignored `.venv`, installs runtime and development dependencies, and installs the local `clipfarm` command. `--locked` fails if the dependency declaration and lock disagree rather than silently choosing a new resolution. Synchronization prepares the environment; activation selects it for the current PowerShell session. After activation, run Python, ClipFarm and development tools directly.
@@ -106,3 +107,5 @@ uv remove package-name
 ```
 
 Do not manually edit `uv.lock`, install ad hoc dependencies into the project environment, or maintain a parallel dependency list. See [local development](docs/local-development.md) and [P2 evidence](docs/p2-offline-pipeline.md) for implementation details and open gates.
+
+For analysis of saved reports or explicitly bounded evaluation runs, follow the [evaluation setup guide](docs/evaluation-guide.md). Syncing the lock also installs the headless CPU framing dependency and its bundled classifier.

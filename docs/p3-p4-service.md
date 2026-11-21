@@ -27,6 +27,9 @@ Replace the sample DSN with the separately provisioned database credentials. Kee
 | `CLIPFARM_WORK_ROOT` | `~/.clipfarm/work` |
 | `CLIPFARM_DETECTOR_ID` | `heuristic-v1`; validated named registration |
 | `CLIPFARM_RANKER_ID` | `source-relative-v1`; validated named registration |
+| `CLIPFARM_MAX_RUNNING_PREPARE` | `1`; shared live preparation slots |
+| `CLIPFARM_MAX_RUNNING_RENDER` | `1`; shared live render slots |
+| `CLIPFARM_MAX_RUNNING_MEDIA` | `2`; combined media slots, separate from model admission |
 | `CLIPFARM_EDITORIAL_ENABLED` | `false`; real editorial admission remains explicitly gated pending remaining acceptance |
 
 The local API binds to `127.0.0.1:8000`. Upload defaults are 128 MiB per file and a 5 GiB artifact-storage budget. Queue policy defaults include 100 pending runs globally, 25 per creator stream, a 24-hour pending age, 120-second leases, three attempts, three editorial invocations per source and one automatic rerender. These are implementation defaults, not measured sustainable production capacity or a guaranteed account allowance.
@@ -149,3 +152,9 @@ See [the implementation review](reviews/p3-p4-review.md) for concrete checks and
 - Added separate saved-source submission/worker operations and private API commands with registered artifact downloads.
 - Added PostgreSQL integration verification without real editorial calls.
 - Repaired concurrent transcription scratch-file publication, preservation of rendered previews after assessment failures and immutable revision-specific evidence references in the offline path.
+
+## Saved-source engineering follow-up
+
+[Framing](framing.md), [evaluation](evaluation-guide.md) and real [native recovery checks](reviews/native-processing-recovery.md) are implemented. Capacity limits are positive integers up to 64, enforced under the database admission lock using live leases. Raising them changes processing capacity, not a maximum stream count; capacity 8 is exercised. Use consistent policy configuration for all workers sharing a database. Lowering limits does not abort active work, but blocks new claims until slots are available. These shared caps do not provide a multi-host node allocator or hard RAM limits.
+
+The default one preparation plus one render slot is conservative given observed native working sets around 738 MB and 825 MB. Measure the actual machine before increasing parallelism. Editorial account/quota admission remains independent; unattended calls stay disabled by default. The actual 24/72-hour pilot remains P7.

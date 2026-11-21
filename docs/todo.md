@@ -26,7 +26,12 @@ Updated 21 November 2026 (Australia/Sydney). Originally saved for revisiting on 
 - [x] Owner viewed the initial clip and gave positive prototype feedback.
 - [ ] Final quality thresholds and broader per-case acceptance remain iterative work.
 - [ ] Broader independently labeled and held-out footage, including a clear strong reaction, quieter worthwhile events, and scene/webcam changes. The current sample is promising developmental evidence, not a completed benchmark.
-- [ ] Automatic reaction/webcam estimation and layout coverage. Current supported layouts remain blur/fill; do not claim automatic webcam tracking.
-- [ ] Native Whisper/FFmpeg interruption at internal processing checkpoints and broader long-running fault/resource evidence. Current hard-kill tests use controlled sleeping stage fixtures; native media happy paths are verified separately.
+- [x] Implemented source-bound automatic webcam-region estimation and native react layout, with blur fallback for ambiguous evidence. Static sampling is not continuous webcam tracking. See [framing](framing.md).
+- [x] Proved actual FFmpeg encoding and cached Whisper/CTranslate2 inference interruption, cleanup, source preservation, fencing and successful restart. Recorded bounded resource observations. See [the native recovery report](reviews/native-processing-recovery.md).
+- [x] Added configurable shared preparation/render/media concurrency caps with native PostgreSQL tests, including capacity above three.
+- [x] Added [reproducible evaluation](evaluation-guide.md): analysis by default, explicit bounded execution, persistent source budgets and no quality scores from non-independent labels.
+- [ ] Complete P7 long-duration resource/fault/restore evidence after live capture and supervision exist.
 
 P5 live observation/capture, P6 Discord, P7 unattended soak, frontend, publishing and deployment remain later phases. Development uses public YouTube sources through provider boundaries; Twitch is an additional adapter. Unattended editorial remains disabled by default.
+
+The current saved-source engineering completion record is [here](reviews/engineering-completion.md). Broader labels and future milestones remain separate from completed code.
