@@ -1,10 +1,13 @@
 # P2 offline pipeline
 
+> Archived historical document. It may describe superseded behavior or old acceptance status. Use [active documentation](../README.md) for current instructions.
+
+
 20 November 2026. Status: offline prototype implemented and exercised. The remaining saved-source engineering now includes conservative automatic framing, safe react rendering and bounded evaluation. Representative labeled quality acceptance remains open; see [the engineering record](reviews/engineering-completion.md). This is not a deployed or unattended service.
 
 ## P0 follow-up
 
-The newer [P0 record](p0-feasibility.md) validates the pinned tool-free runtime and records fresh real-call/media measurements. The old permission and future-P3 statements below describe the original P2 increment; durable jobs and the private API now exist as documented in [the service guide](p3-p4-service.md). Positive-case quality, framing and owner acceptance remain open.
+The newer [P0 record](p0-feasibility.md) validates the pinned tool-free runtime and records fresh real-call/media measurements. The old permission and future-P3 statements below describe the original P2 increment; durable jobs and the private API now exist as documented in [the service guide](../service-setup.md). Positive-case quality, framing and owner acceptance remain open.
 
 ## Run locally
 
@@ -38,7 +41,7 @@ The prototype accepts recordings of at most 120 seconds. Longer recordings need 
 
 Concrete dependencies are wired in `app/cli.py`; feature consumers use public package APIs. Preparation, editing, model transport and media rendering are separate modules. A replacement detector/ranker must preserve the data contract; the baseline ranker refuses incompatible producers or mixed-source relative scores.
 
-The detector adapts the upstream transcript/loudness heuristic, with short-source smoothing guards and explicit source identity. Chat and replay heatmaps are not supplied by this local-file CLI. Required upstream attribution is retained in [the MIT notice](../licenses/gtavi-claudecode-MIT.txt). The original Windows checkout is not a runtime dependency.
+The detector adapts the upstream transcript/loudness heuristic, with short-source smoothing guards and explicit source identity. Chat and replay heatmaps are not supplied by this local-file CLI. Required upstream attribution is retained in [the MIT notice](../../licenses/gtavi-claudecode-MIT.txt). The original Windows checkout is not a runtime dependency.
 
 ## Execution and review rules
 
@@ -69,7 +72,7 @@ Different development runs on the same recording are not a controlled editorial-
 ## Remaining acceptance work
 
 - Independently labeled worthwhile and ordinary/ambiguous source cases, including a full positive selection-to-preview path and owner viewing of the complete result.
-- Automatic webcam-region estimation and validated react rendering are now implemented, alongside blur/fill. Ambiguous evidence falls back to blur; continuous tracking and broad quality coverage are not claimed. See [framing](framing.md).
+- Automatic webcam-region estimation and validated react rendering are now implemented, alongside blur/fill. Ambiguous evidence falls back to blur; continuous tracking and broad quality coverage are not claimed. See [framing](../framing.md).
 - Comprehensive runtime tool/unrelated-file/network restriction tests, process-tree failure testing and a dedicated authenticated runtime policy.
 - Larger recordings, durable retry accounting, quota/account admission state, storage budgets and recovery in later milestones.
 
@@ -77,4 +80,4 @@ The offline backend path now runs without this chat issuing each stage command. 
 
 ## Current evaluation and recovery tooling
 
-Use [the evaluation guide](evaluation-guide.md) for reproducible manifests, existing-report analysis and explicit bounded new executions. Native encoding/inference recovery and source-preservation checks are documented [here](reviews/native-processing-recovery.md). Old tests/counts and scope statements above describe the original P2 increment.
+Use [the evaluation guide](../evaluation-guide.md) for reproducible manifests, existing-report analysis and explicit bounded new executions. Native encoding/inference recovery and source-preservation checks are documented [here](reviews/native-processing-recovery.md). Old tests/counts and scope statements above describe the original P2 increment.

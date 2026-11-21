@@ -81,7 +81,7 @@ The model name is an explicit example tested with the development account, not a
 
 ## Optional local service
 
-The saved-recording service adds a PostgreSQL queue, separate workers and a private local API. Provision a native PostgreSQL server or supply an existing development connection, then follow the [P3/P4 service guide](docs/p3-p4-service.md) for environment variables and worker/API setup. The synchronous `clipfarm` commands above remain available without a database.
+The saved-recording service adds a PostgreSQL queue, separate workers and a private local API. Provision a native PostgreSQL server or supply an existing development connection, then follow the [service setup guide](docs/service-setup.md) for environment variables and worker/API setup. The synchronous `clipfarm` commands above remain available without a database.
 
 After activation and database configuration:
 
@@ -107,8 +107,8 @@ uv add --dev development-tool
 uv remove package-name
 ```
 
-Do not manually edit `uv.lock`, install ad hoc dependencies into the project environment, or maintain a parallel dependency list. See [local development](docs/local-development.md) and [P2 evidence](docs/p2-offline-pipeline.md) for implementation details and open gates.
+Do not manually edit `uv.lock`, install ad hoc dependencies into the project environment, or maintain a parallel dependency list. See [architecture](docs/architecture.md) and [current status](docs/project-status.md) for implementation boundaries and open work.
 
 For analysis of saved reports or explicitly bounded evaluation runs, follow the [evaluation setup guide](docs/evaluation-guide.md). Syncing the lock also installs the headless CPU framing dependency and its bundled classifier.
 
-For local live observation and capture, follow the [P5 setup guide](docs/p5-live-service.md).
+For local live observation and capture, follow the [live setup guide](docs/live-service.md).

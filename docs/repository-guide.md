@@ -1,61 +1,30 @@
 # Repository reference
 
-Project direction, repository organization and Git/local-file conventions live here. For installation and daily development, use the [setup guide](../README.md).
-
-## Proposed workflow
-
-```text
-Monitor a selected stream
-  -> capture footage and chat
-  -> detect candidate moments
-  -> transcribe and prepare visual evidence
-  -> subscription-authenticated agent makes editorial decisions
-  -> scripts render and validate the clip
-  -> owner reviews the result
-```
-
-The initial model-access choice is a subscription-authenticated Codex worker using the owner's ChatGPT account. The service will start with one stream and allow capacity to grow through configuration and additional workers. Discord and a local frontend are planned interfaces to the same backend.
-
-The first detector uses the current heuristics behind replaceable detection/ranking contracts. A persistent source observer will watch configured channels and request capture automatically. Later ML implementations can use the same versioned handoffs while capture, durable jobs and review stay independent.
-
-Initial production will run on the owner's current Windows machine after local validation. Cloud hosting is an optional later migration, with backend components moved gradually through the existing boundaries.
-
-## Repository structure
+Use [the root setup guide](../README.md) for onboarding and [architecture](architecture.md) for module ownership. The repository is [JlordS32/ClipFarm](https://github.com/JlordS32/ClipFarm).
 
 ```text
 ClipFarm/
-  AGENTS.md
-  README.md
-  .gitignore
-  .gitattributes
-  .editorconfig
-  pyproject.toml
-  uv.lock
+  AGENTS.md                 Agent rules
+  CLAUDE.md                 Exact copy of AGENTS.md
+  README.md                 Setup and daily development
+  pyproject.toml            Sole editable dependency declaration
+  uv.lock                   Exact generated resolution
   src/clip_factory/
-  tests/
-  licenses/
+    app/                    CLI, API and process composition
+    features/               Business-domain modules with public APIs
+    infrastructure/         PostgreSQL connection/migration adapter
+  tests/                    Unit and native integration checks
+  licenses/                 Attribution notices
   docs/
-    README.md
-    repository-guide.md
-    local-development.md
-    p0-feasibility.md
-    p2-offline-pipeline.md
-    project-status.md
-    service-plan.md
-    implementation-plan.md
-    reviews/
-      implementation-plan-review.md
-    workflows/
-      clip-generation.md
-    research/
-      service-plan-video-review.md
-    references/
-      upstream.md
+    README.md               Active documentation index
+    PRD.md                  Product requirements
+    api.md                  HTTP reference
+    evaluation/             Rubric and reproducible manifests
+    references/             Active attribution
+    archive/                Historical plans/research/verification
 ```
 
-## Git and local files
-
-Remote: [JlordS32/ClipFarm](https://github.com/JlordS32/ClipFarm).
+## Git and local data
 
 ```powershell
 git status
@@ -63,8 +32,8 @@ git diff
 git remote -v
 ```
 
-The ignore rules cover credentials, local environment files, Python environments/caches, recordings, generated artifacts, model downloads, runtime data and local agent state. Commit lockfiles and sanitized configuration examples when those are introduced during implementation.
+Commit coherent verified units with their documentation. Do not change Git identity/history or push unless requested. Commit pyproject.toml and uv.lock together for dependency changes. Manage dependencies with uv; do not maintain a competing requirements export.
 
-Development is authorized through P2; follow the recorded milestone gates before expanding scope. Durable jobs, live capture and Discord follow in later phases. Deployment remains later work. No software installation or agent login is required just to review the documentation.
+Credentials, .env, .venv, generated media, model downloads, PostgreSQL state, artifacts, caches and local agent state remain ignored. Use ignored var/ for project-local experiments. Runtime roots are configurable; do not put recordings or database/model files into source control. Sanitized watch/evaluation examples are tracked.
 
-Development commands and current limitations: [local development](local-development.md).
+Keep current project instructions and operating information in active docs. Move superseded plans and dated reports into archive instead of appending contradictory status sections. Update relative links after moves and keep AGENTS.md/CLAUDE.md byte-identical.

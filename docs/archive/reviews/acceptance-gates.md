@@ -1,5 +1,8 @@
 # Acceptance gate ledger
 
+> Archived historical document. It may describe superseded behavior or old acceptance status. Use [active documentation](../../README.md) for current instructions.
+
+
 Updated 21 November 2026 (Australia/Sydney). Functional implementation and evidence are distinct from owner quality acceptance or unattended readiness.
 
 | Gate | Evidence now | Status / remaining work |
@@ -32,7 +35,7 @@ Local report: var/evaluation/speed-gta-rp/runs/3b2c4865-7cea-4b81-b580-f22f4d809
 
 Scoped agents independently reviewed component/sampling code and worker/editorial/API changes. They found and helped repair requested-versus-actual frame timing, completion-read ambiguity, Windows stage containment and provenance redaction. Native tests exposed the Windows venv redirector's separate interpreter process; stage launch now uses CPython's base interpreter with the venv launcher marker, a PID handshake and a readiness gate before adapters execute. The same native tests verify preserved venv resolution and cleanup after supervisor death and ordinary per-stage closure.
 
-Full regression, lint and type results are recorded in [the follow-up review](acceptance-follow-up.md). Remaining owner actions are in [the checklist](../todo.md). [The implementation plan](../implementation-plan.md) retains later milestone gates; passing these checks does not establish production 24/7 readiness.
+Full regression, lint and type results are recorded in [the follow-up review](acceptance-follow-up.md). Remaining owner actions are in [the checklist](../../todo.md). [The implementation plan](../implementation-plan.md) retains later milestone gates; passing these checks does not establish production 24/7 readiness.
 
 ## Twitch credential and API follow-up
 
@@ -40,4 +43,4 @@ On21 November 2026, owner-provided local credentials obtained an app token and p
 
 ## Engineering completion follow-up
 
-[Automatic framing](../framing.md), [evaluation tooling](../evaluation-guide.md), real native processing interruption tests and configurable resource admission are implemented. [The completion record](engineering-completion.md) distinguishes verified code from quality coverage and P5-P7 readiness. Existing owner-reviewed media and approval history were not overwritten.
+[Automatic framing](../../framing.md), [evaluation tooling](../../evaluation-guide.md), real native processing interruption tests and configurable resource admission are implemented. [The completion record](engineering-completion.md) distinguishes verified code from quality coverage and P5-P7 readiness. Existing owner-reviewed media and approval history were not overwritten.

@@ -1,5 +1,8 @@
 # P0 Twitch provider preflight
 
+> Archived historical document. It may describe superseded behavior or old acceptance status. Use [active documentation](../README.md) for current instructions.
+
+
 Status: owner application registration and bounded authenticated preflight completed on 21 November 2026. Adapter implementation remains later work. Public YouTube is the selected development path and does not require this setup. This is a bounded authentication/status check, not the P5 observer, chat integration or recorder.
 
 ## Register the backend application

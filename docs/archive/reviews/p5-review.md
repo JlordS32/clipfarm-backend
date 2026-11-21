@@ -1,5 +1,8 @@
 # P5 backend verification
 
+> Archived historical document. It may describe superseded behavior or old acceptance status. Use [active documentation](../../README.md) for current instructions.
+
+
 21 November 2026. The owner authorized P5 and deferred P6/P7. Frontend implementation belongs to a separate agent. This increment adds local source observation, coordination, recording and automatic saved-source intake; it does not install supervision, publish clips or claim unattended production readiness.
 
 ## Delivered and checked
@@ -34,4 +37,4 @@ This completes the initial local P5 backend with audio proposals and explicit ch
 
 Raw byte checks are sampled policies and can briefly overshoot; they are not OS filesystem quotas. Increasing recorder capacity multiplies raw storage needs. Node-local materialization requires matching node ID/storage, and shared policy configuration must stay consistent. UTC mapping is recorder-derived; capture-relative offsets are not verified original-broadcast offsets. External provider access is subject to availability and normal authentication.
 
-Discord, installed supervision, backup/restore drills, 24/72-hour unattended pilots, frontend, publishing and deployment were not part of this implementation. The next authorized workstream is the separately delegated frontend. Use [P5 setup](../p5-live-service.md) and the [backend handoff](../frontend-backend-handoff.md).
+Discord, installed supervision, backup/restore drills, 24/72-hour unattended pilots, frontend, publishing and deployment were not part of this implementation. The next authorized workstream is the separately delegated frontend. Use [P5 setup](../../live-service.md) and the [backend handoff](../../frontend-backend-handoff.md).

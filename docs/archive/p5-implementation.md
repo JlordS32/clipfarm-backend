@@ -1,5 +1,8 @@
 # P5 implementation and acceptance
 
+> Archived historical document. It may describe superseded behavior or old acceptance status. Use [active documentation](../README.md) for current instructions.
+
+
 Selected 21 November 2026. P5 is authorized. Frontend work belongs to a separate agent; P6 Discord, P7 pilots, publishing and deployment are deferred.
 
 ## Units

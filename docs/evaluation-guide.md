@@ -31,4 +31,4 @@ Quality agreement/coverage metrics require an independent label and verified sou
 
 Owner reviews identify an exact artifact digest and revision plus whether the whole output was viewed. Approval does not transfer to a replacement. The owner's earlier positive prototype feedback remains documented separately and has not been converted into a formal publishing approval.
 
-Outputs are evaluation-report.json and evaluation-ledger.json beneath the explicit output workspace. Reports and media remain local and ignored. [The rubric](evaluation/editorial-rubric.md), [current gate ledger](reviews/acceptance-gates.md) and [engineering completion record](reviews/engineering-completion.md) explain the remaining quality work.
+Outputs are evaluation-report.json and evaluation-ledger.json beneath the explicit output workspace. Reports and media remain local and ignored. [The rubric](evaluation/editorial-rubric.md) and [current follow-up](todo.md) explain the remaining quality work. Historical execution evidence is preserved in [archive](archive/README.md).

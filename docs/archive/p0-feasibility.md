@@ -1,5 +1,8 @@
 # P0 feasibility record
 
+> Archived historical document. It may describe superseded behavior or old acceptance status. Use [active documentation](../README.md) for current instructions.
+
+
 Updated 21 November 2026. Status: local editorial runtime checks and public YouTube development-source feasibility passed. The owner selected YouTube for development; Twitch application setup and bounded authenticated API preflight also passed on 21 November; the adapter remains later work. No live capture or deployment was started. Representative highlight quality remains a P2 acceptance task.
 
 ## Selected local runtime
@@ -66,7 +69,7 @@ This establishes URL-level development feasibility, not a continuous channel obs
 
 ## P2 evaluation handoff
 
-[The editorial rubric and case index](evaluation/editorial-rubric.md) records available evidence and missing cases. A known worthwhile source still needs a full autonomous selection-to-preview path and owner viewing. Quiet moments, webcam/scene changes and held-out examples remain required quality coverage. Passing runtime checks does not fill those gaps.
+[The editorial rubric and case index](../evaluation/editorial-rubric.md) records available evidence and missing cases. A known worthwhile source still needs a full autonomous selection-to-preview path and owner viewing. Quiet moments, webcam/scene changes and held-out examples remain required quality coverage. Passing runtime checks does not fill those gaps.
 
 ## Primary references
 

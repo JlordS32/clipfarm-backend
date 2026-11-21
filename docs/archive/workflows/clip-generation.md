@@ -1,5 +1,8 @@
 # Clip generation workflow: iShowSpeed sample and proposed service
 
+> Archived historical document. It may describe superseded behavior or old acceptance status. Use [active documentation](../../README.md) for current instructions.
+
+
 Recorded 20 November 2026. The first workflow describes the saved earlier run in the separate upstream checkout. The second is proposed behavior from the [implementation plan](../implementation-plan.md) and [service plan](../service-plan.md), not an implemented service.
 
 ## 1. What actually happened in the sample

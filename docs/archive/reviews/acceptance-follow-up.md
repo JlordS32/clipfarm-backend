@@ -1,5 +1,8 @@
 # Acceptance follow-up review
 
+> Archived historical document. It may describe superseded behavior or old acceptance status. Use [active documentation](../../README.md) for current instructions.
+
+
 Updated 21 November 2026 (Australia/Sydney).
 
 ## Outcome and scope
@@ -48,4 +51,4 @@ The existing local-file pipeline still accepts recordings, not arbitrary online 
 
 The owner subsequently watched the clip and gave positive initial feedback on 21 November. Final quality thresholds and broader representative acceptance remain pending. More independent/held-out sources, strong reactions, quiet events and scene/webcam changes are needed. Blur/fill remain supported; automatic reaction/webcam estimation is unfinished. Controlled sleeping stages prove supervisor/lease recovery, while native rendering/transcription happy paths are tested separately; internal Whisper/FFmpeg interruption and long-duration resource/fault drills remain open. Channel offline transitions, precise game eligibility, capture continuity, Discord, the unattended pilot and deployment remain later milestones.
 
-See [the gate ledger](acceptance-gates.md) and [owner checklist](../todo.md). No production 24/7 readiness or publishing approval is claimed.
+See [the gate ledger](acceptance-gates.md) and [owner checklist](../../todo.md). No production 24/7 readiness or publishing approval is claimed.

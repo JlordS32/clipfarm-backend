@@ -1,5 +1,8 @@
 # Saved-source engineering completion
 
+> Archived historical document. It may describe superseded behavior or old acceptance status. Use [active documentation](../../README.md) for current instructions.
+
+
 21 November 2026. Scope: the remaining engineering items in [the completion plan](../engineering-completion-plan.md), through the current saved-source service. This does not declare P5-P7 or production readiness complete.
 
 ## Delivered
@@ -24,4 +27,4 @@ Scoped agents implemented/reviewed framing, evaluation and native tests; indepen
 
 Broader independently labeled/held-out footage and final quality thresholds remain iterative evaluation, not something code can manufacture. Static estimation does not prove continuous webcam identity/tracking or unsampled scene coverage. Scratch/model/database storage and long-run resource/restore procedures still require the operational pilot; artifact cleanup remains explicit.
 
-P5 provider observation/live rolling capture, P6 Discord, P7 supervision/24-hour and 72-hour pilots, frontend, publishing and cloud deployment remain separate work. Unattended editorial stays disabled by default. [The checklist](../todo.md) distinguishes completed engineering from these later items.
+P5 provider observation/live rolling capture, P6 Discord, P7 supervision/24-hour and 72-hour pilots, frontend, publishing and cloud deployment remain separate work. Unattended editorial stays disabled by default. [The checklist](../../todo.md) distinguishes completed engineering from these later items.

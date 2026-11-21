@@ -1,5 +1,8 @@
 # Implementation plan review
 
+> Archived historical document. It may describe superseded behavior or old acceptance status. Use [active documentation](../../README.md) for current instructions.
+
+
 Reviewed 20 November 2026. Scope: modularity, future ML integration, continuous source observation, storage and multi-stream growth. Findings refer to draft 1; the proposed remedies are incorporated in [draft 2](../implementation-plan.md). They are documentation changes, not implemented or runtime-validated capabilities.
 
 ## Outcome

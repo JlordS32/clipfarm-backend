@@ -19,7 +19,7 @@ flowchart LR
 
 ## Setup
 
-Follow [the root setup guide](../README.md) and [the PostgreSQL service guide](p3-p4-service.md). Sync the lock and activate the environment in each terminal. FFmpeg/ffprobe must be on PATH; yt-dlp is now installed inside the locked project environment. No global yt-dlp installation is required.
+Follow [the root setup guide](../README.md) and [the PostgreSQL service guide](service-setup.md). Sync the lock and activate the environment in each terminal. FFmpeg/ffprobe must be on PATH; yt-dlp is now installed inside the locked project environment. No global yt-dlp installation is required.
 
 Use the same database, artifact root, work root, node identity and policies in all related processes. Keep these in ignored local configuration. `.env` is a storage file and is not loaded automatically. For basic `CLIPFARM_NAME=value` entries, this PowerShell snippet loads values as data into the current process, without executing them:
 
@@ -111,4 +111,4 @@ YouTube observation/resolution uses the locked yt-dlp version with bounded subpr
 
 Keep policy values consistent across processes sharing the same database. Node-local materialization must run with the recorder's node ID and filesystem. This increment preserves future cloud seams but does not implement remote node deployment or shared object storage.
 
-The [review record](reviews/p5-review.md) records bounded evidence and limits. The [frontend handoff](frontend-backend-handoff.md) documents commands and status for the separate frontend agent.
+The [review record](archive/reviews/p5-review.md) records bounded evidence and limits. The [frontend handoff](frontend-backend-handoff.md) documents commands and status for the separate frontend agent.

@@ -1,6 +1,6 @@
 # Backend handoff for the frontend agent
 
-21 November 2026. This workstream implements P5 backend only. The owner will delegate frontend implementation separately; P6 Discord and P7 operational pilots are deferred. Use [local backend setup](p5-live-service.md) and the existing [P3/P4 API guide](p3-p4-service.md).
+21 November 2026. This workstream implements P5 backend only. The owner will delegate frontend implementation separately; P6 Discord and P7 operational pilots are deferred. Use [local backend setup](live-service.md) and [service setup](service-setup.md) and [API reference](api.md).
 
 All `/v1/` routes use the existing owner bearer boundary. API binding stays on loopback. Docs/OpenAPI endpoints are disabled. Authentication precedes parsing; responses omit lease tokens, local paths, database credentials and raw execution context. No browser cookie or playback URL is a frontend input.
 

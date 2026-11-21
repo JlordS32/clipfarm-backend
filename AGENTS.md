@@ -2,9 +2,9 @@
 
 ## Current phase
 
-Saved-source engineering through P4 is implemented. P5 local live observation/capture is implemented with bounded native evidence; P6 Discord and P7 operational pilots are deferred. Frontend implementation belongs to a separate agent after P5. Read [docs/project-status.md](docs/project-status.md), [docs/service-plan.md](docs/service-plan.md) and [docs/implementation-plan.md](docs/implementation-plan.md) before changing the project.
+Saved-source engineering through P4 is implemented. P5 local live observation/capture is implemented with bounded native evidence; P6 Discord and P7 operational pilots are deferred. Frontend implementation belongs to a separate agent after P5. Read [current status](docs/project-status.md), [the PRD](docs/PRD.md), [architecture](docs/architecture.md) and the relevant active setup/API guide before changing the project. Historical plans under docs/archive are context, not current operating instructions.
 
-The service architecture and implementation plan are drafts under review. The implementation plan defines a local-first sequence; application development is authorized through P5 and deployment remains deferred. Finish P5 only in this workstream. The owner will delegate the frontend separately; do not implement it here. P6 Discord and P7 operational pilots are deferred by the owner.
+Backend development through P5 is implemented. Deployment remains deferred; do not expand application scope merely because a future requirement appears in the PRD. The owner will delegate the frontend separately; do not implement it here. P6 Discord and P7 operational pilots are deferred by the owner.
 
 Limit work to the user's requested scope. Do not create application code, dependency manifests, CI pipelines, containers, deployment files or authenticated agent sessions merely because they appear in the service plan. Begin those activities when the user requests that work.
 
@@ -44,7 +44,7 @@ When implementation is requested:
 ## Documentation
 
 - User setup guides should sync dependencies, activate `.venv`, then show direct application/Python/tool commands. Keep README focused on onboarding and daily development; put plans, repository maps and Git/local-file conventions under `docs/`.
-- Keep project documentation in `docs/` and maintain its index.
+- Keep necessary current project documentation in `docs/` and maintain its index. Move superseded plans, research and dated implementation reports under `docs/archive/`; update links when moving files. Treat docs/api.md as the current HTTP reference and docs/PRD.md as product requirements.
 - Record decisions as proposed, selected, validated or deferred. Do not label a documented capability as implemented.
 - Keep architectural/service planning separate from implementation sequencing. Keep historical sample behavior distinct from proposed automation.
 - Use repository-relative links in documentation. Avoid dependencies on a contributor's local filesystem paths.

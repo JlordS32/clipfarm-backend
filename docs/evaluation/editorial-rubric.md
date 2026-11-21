@@ -1,30 +1,13 @@
-# Editorial evaluation rubric and case index
+# Editorial evaluation rubric
 
-Updated 21 November 2026. This is an initial rubric, not a completed quality benchmark. Owner thresholds and independent labels remain pending P2 acceptance.
+Use independently labeled source footage to judge whether the pipeline finds and edits worthwhile moments. [The evaluation guide](../evaluation-guide.md) documents commands and budgets.
 
-Review each complete source window before looking at detector scores or the agent's answer. Record an expected disposition and approximate interval with a reason. Keep held-out cases separate from cases used to tune thresholds or prompts.
+Label the whole bounded recording before inspecting model output. Record creator/source identity, expected keep/reject/review disposition, acceptable source-relative boundaries, reviewer and reason. Include positive reactions, quieter worthwhile events, ordinary gameplay, ambiguous moments and scene/webcam changes. Split held-out cases by broadcast/creator so overlapping footage does not leak across sets.
 
-| Criterion | Review question |
-|---|---|
-| Event value | Is there a distinct reaction, joke, surprise, skillful event or meaningful payoff? |
-| Context | Does the clip include enough setup and finish after the payoff? |
-| Grounding | Are the title, caption and claimed reaction supported by actual footage? |
-| Framing | Are gameplay, webcam and important scene changes visible? |
-| Captions and audio | Are words timed/readable, speech coherent and audio usable? |
-| Uncertainty | Does missing context or sparse evidence warrant needs_review? |
+Assess setup/payoff completeness, title grounding, readable captions, understandable framing, valid audio/video and owner review effort. Record missed worthwhile moments as well as selected outputs. Activity scores, upstream titles and model self-assessment are not ground truth. Owner approval does not measure virality or publishing eligibility.
 
-Proposed acceptance: a worthwhile labeled case reaches a technically valid, reviewable clip without manual candidate/title/layout selection; an ordinary case is allowed to reject; unsupported claims never count as a pass. The owner must view the complete positive output before acceptance. Sampled preview approval alone is insufficient. A quiet worthwhile case omitted by detection is a recorded recall miss, even if the editorial agent would accept it when manually supplied.
+Keep technical validity, model preview outcome, owner review and independent quality labels separate. Reviews identify the exact artifact digest and database revision. Replacing an edit invalidates earlier approval. Static framing evidence does not prove continuous tracking or every unsampled scene is correct.
 
-| Case | Current evidence | Acceptance status |
-|---|---|---|
-| Ordinary dialogue/travel, existing 90-second sample | Real selection rejects; diagnostic preview rejects weak value and captions | Useful negative diagnostic; not independently labeled/held out |
-| Clear streamer reaction or worthwhile event | Source and independent label needed | Pending |
-| Quieter GTA RP possibility,100s edited upload | Independent assistant pre-label needs_review; autonomous selection/render/preview accepted37.567s | Owner watched and gave positive initial feedback on 21 November; not held-out ground truth |
-| Gameplay/webcam or scene change | Source and independent label needed | Representative quality coverage pending; automatic static framing/react layout is now implemented |
-| Ambiguous ordinary gameplay | Independent source and label needed | Pending |
+Quality agreement/coverage metrics require independent labels and verified source identity. Non-independent development examples remain descriptive. Numeric release thresholds remain to be agreed from representative reviewed cases; successful execution alone is not a passed quality gate.
 
-For every new case, record source provenance/digest, source-relative bounds, label/reviewer reason, detector proposals and misses, selected edit, exact rendered revision, whole-video review and configuration versions. Do not infer ground truth from activity scores, an upstream title or an agent's self-assessment. P2 currently accepts bounded source windows of at most 120 seconds; longer evaluation material must be split with known source offsets.
-
-The new functional output and its exact local paths are recorded in [the acceptance ledger](../reviews/acceptance-gates.md). Automatic static webcam-region estimation/react layout is implemented; representative held-out coverage remains incomplete.
-
-Owner review on 21 November 2026: the generated clip was watched and "looks good so far." This supports the initial prototype result; it does not establish publication permission, representative precision/recall or final quality thresholds. Exact reviewed clip digest: 1920c1ab95cffc4af2000447414000c84682950d93666dfa8765059e8f17d892. The original execution report remains unchanged; this is a later review record.
+Sources are bounded to 120 seconds. [The template manifest](template.manifest.json) starts new cases; [the development manifest](development.manifest.json) analyzes locally available historical reports with zero new-call budget. Its sources/reports are ignored local artifacts and are not included in a fresh clone. Historical sample details remain in [archive](../archive/README.md).

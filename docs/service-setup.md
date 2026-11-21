@@ -1,6 +1,6 @@
-# P3/P4 local service
+# Local service setup
 
-Updated 20 November 2026. This increment adds PostgreSQL job state, separate workers and an authenticated local API for saved recordings. It does not establish unattended production readiness. [P0 feasibility](p0-feasibility.md) and [P2 acceptance gates](p2-offline-pipeline.md) remain open.
+Current local backend, 21 November 2026. PostgreSQL, separate workers and the private API support saved recordings and live candidate sources. Use [live setup](live-service.md) for observation/capture and [the API reference](api.md) for HTTP contracts. Operational pilots remain deferred.
 
 ## Setup and configuration
 
@@ -84,9 +84,9 @@ clipfarm-service cleanup --apply
 
 The policy expires terminal unapproved run artifacts after seven days. Active runs, approved revisions and unresolved invocation records protect their references. Database tombstones precede physical deletion. Unknown files are preserved by default and reported as orphan candidates; the additional --include-orphans option opts into deleting eligible unknown files older than one day. Inspect the dry run first, especially when the same store contains offline P2 artifacts. Attempt scratch directories and logs are not automatically pruned; monitor the work root separately. The 5 GiB quota covers artifact storage, not scratch/model caches or PostgreSQL.
 
-## Private API
+## API startup
 
-Start the API in another activated terminal with the same environment:
+Run the API in a separate activated terminal with the same environment:
 
 ```powershell
 clipfarm-service api
@@ -95,43 +95,11 @@ Invoke-RestMethod http://127.0.0.1:8000/health/ready
 Invoke-RestMethod http://127.0.0.1:8000/v1/jobs -Headers $headers
 ```
 
-All `/v1` routes, including unknown routes, require the owner bearer header before body parsing. Tokens do not belong in query strings or URLs. `/health/live` reports process liveness; `/health/ready` reports database readiness. These minimal public responses do not report editorial availability. Interactive docs and OpenAPI endpoints are disabled.
+All routes, request/response fields, pagination, playback and error behavior are documented in [the API reference](api.md). Frontend integration semantics are in [the handoff](frontend-backend-handoff.md).
 
-| Method and route | Request and behavior |
-|---|---|
-| `POST /v1/imports` | Multipart `creator`, `original_url`, `model`, `file`; required `Idempotency-Key` header; returns a queued run with HTTP 202 |
-| `GET /v1/jobs` | `limit` 1-100, default 50; optional ISO datetime `before` |
-| `GET /v1/jobs/{run_id}` | Run and stage status |
-| `POST /v1/jobs/{run_id}/cancel` | Request cancellation |
-| `POST /v1/jobs/{run_id}/retry` | Explicit retry under durable policy |
-| `GET /v1/clips` | `limit` 1-100; optional positive revision ID `before` |
-| `GET /v1/clips/{run_id}` | Current and historical revisions and reviews |
-| `POST /v1/clips/{run_id}/reviews` | JSON `expected_revision_id` and `action`: `approve`, `reject`, `changes_requested` |
-| `GET /v1/artifacts/{artifact_id}` | Registered content digest only; supports HTTP Range |
-| `GET /v1/events` | `limit` 1-100; optional positive event ID `before` |
-| `GET /v1/agent/status` | Account availability and active invocation count |
-| `POST /v1/operations/resume-account` | Explicit account resume after recovery checks |
+## Development checks and capacity
 
-For an HTTP upload, `curl.exe` reads a file on the client machine. The service has no arbitrary server-path import/download route:
-
-```powershell
-curl.exe -H "Authorization: Bearer $env:CLIPFARM_API_TOKEN" -H "Idempotency-Key: recording-002" -F "creator=creator" -F "original_url=https://example.com/broadcast" -F "model=gpt-5.6-sol" -F "file=@recording.mp4" http://127.0.0.1:8000/v1/imports
-```
-
-The API counts actual request bytes, including chunked uploads, before multipart parsing. Its total-body allowance is the file limit plus 1 MiB for multipart metadata; the parsed file has its own actual-byte check. Oversize requests return 413. Pagination/input validation failures return a sanitized 422; unknown resources return 404; conflicting commands and stale reviews return 409. Authentication failures return 401. Unexpected failures return a generic 503. Internal paths, connection strings, lease tokens and worker context are omitted or sanitized from status responses.
-
-Approve only the revision inspected by the owner:
-
-```powershell
-$review = @{ expected_revision_id = 123; action = 'approve' } | ConvertTo-Json
-Invoke-RestMethod "http://127.0.0.1:8000/v1/clips/RUN_ID/reviews" -Method Post -Headers $headers -ContentType 'application/json' -Body $review
-```
-
-Replace `RUN_ID` and `123` with the returned run ID and current revision ID. Successful processing does not imply approval. A later revision cannot inherit an approval from an earlier revision.
-
-## Verification and remaining gates
-
-After activation, the regular suite runs without model credentials:
+After activation:
 
 ```powershell
 ruff check src tests
@@ -140,21 +108,8 @@ mypy
 python -m unittest discover -s tests -v
 ```
 
-PostgreSQL tests require an explicitly supplied test database. Queue tests read `CLIPFARM_TEST_DATABASE_URL`; API tests read `CLIPFARM_DATABASE_URL`. They create temporary isolated schemas and remove those schemas after each test. Use a dedicated local test database. No SQLite fallback is used. API verification covers bearer authentication, body/file limits, idempotency conflicts, cancellation, registered artifact Range access, missing resources and exact-revision review. Passing these checks does not establish real-model quality or enforceable runtime isolation.
+PostgreSQL tests require a dedicated disposable database. Queue/live tests read CLIPFARM_TEST_DATABASE_URL; API tests read CLIPFARM_DATABASE_URL. Tests create isolated schemas and remove them. Native recovery/Whisper and installed-CLI checks have explicit opt-ins and prerequisites; baseline discovery can skip them. Do not point tests at a production database.
 
-Open gates include representative editorial evaluation, gameplay/webcam framing quality, P0 tool/filesystem/network isolation, measured resource/account budgets, whole-worker hard-crash and long-running recovery evidence, and the P7 unattended pilot. The service uses the accepted heuristic detector; ML training, automatic model promotion and continuous semantic scanning remain deferred. Live source observation/capture, Discord, frontend, cloud deployment and publishing remain later phases.
+Shared media limits are positive integers through 64, enforced using live leases. Use matching policy configuration for all workers sharing a database. Lower limits block new claims until slots free; they do not terminate active work. Recorder limits are separate from processing and account admission. These are shared capacity policies, not hard RAM quotas or a multi-host node allocator.
 
-See [the implementation review](reviews/p3-p4-review.md) for concrete checks and audit limits.
-
-## Increment changelog
-
-- Added PostgreSQL migrations, durable source/command identity, transactional stage leases and fencing, bounded retry/account admission, revisions and review records.
-- Added separate saved-source submission/worker operations and private API commands with registered artifact downloads.
-- Added PostgreSQL integration verification without real editorial calls.
-- Repaired concurrent transcription scratch-file publication, preservation of rendered previews after assessment failures and immutable revision-specific evidence references in the offline path.
-
-## Saved-source engineering follow-up
-
-[Framing](framing.md), [evaluation](evaluation-guide.md) and real [native recovery checks](reviews/native-processing-recovery.md) are implemented. Capacity limits are positive integers up to 64, enforced under the database admission lock using live leases. Raising them changes processing capacity, not a maximum stream count; capacity 8 is exercised. Use consistent policy configuration for all workers sharing a database. Lowering limits does not abort active work, but blocks new claims until slots are available. These shared caps do not provide a multi-host node allocator or hard RAM limits.
-
-The default one preparation plus one render slot is conservative given observed native working sets around 738 MB and 825 MB. Measure the actual machine before increasing parallelism. Editorial account/quota admission remains independent; unattended calls stay disabled by default. The actual 24/72-hour pilot remains P7.
+Representative editorial quality and sustained unattended capacity remain open. Native framing, recovery and live intake are implemented, with bounded evidence in [the archived P5 review](archive/reviews/p5-review.md). See [current status](project-status.md) and [follow-up](todo.md).

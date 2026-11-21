@@ -1,11 +1,14 @@
 # Clip Factory service plan
 
-Owner sequence update, 21 November 2026: P5 local backend is implemented; frontend development belongs to a separate agent next. P6 Discord and P7 operational pilots are deferred. See [P5 setup](p5-live-service.md) and the [frontend handoff](frontend-backend-handoff.md). Earlier milestone descriptions remain the full future design.
+> Archived historical document. It may describe superseded behavior or old acceptance status. Use [active documentation](../README.md) for current instructions.
+
+
+Owner sequence update, 21 November 2026: P5 local backend is implemented; frontend development belongs to a separate agent next. P6 Discord and P7 operational pilots are deferred. See [P5 setup](../live-service.md) and the [frontend handoff](../frontend-backend-handoff.md). Earlier milestone descriptions remain the full future design.
 Revision 5 - 21 November 2026. Status: service architecture draft under review.
 
 The [implementation plan](implementation-plan.md) now defines a local-first sequence and acceptance checks. All configuration values and milestone gates remain proposals for review. P0/P1 development is now authorized and has started; deployment remains deferred. See [P0 evidence](p0-feasibility.md) and [local development](local-development.md) for actual progress.
 
-This is the current service-plan draft for ClipFarm. The product targets GTA VI. It brings forward the earlier design and incorporates the [video comparison](research/service-plan-video-review.md). See the [upstream and planning reference](references/upstream.md) for context.
+This is the current service-plan draft for ClipFarm. The product targets GTA VI. It brings forward the earlier design and incorporates the [video comparison](research/service-plan-video-review.md). See the [upstream and planning reference](../references/upstream.md) for context.
 
 The [implementation review](reviews/implementation-plan-review.md) makes the observer lifecycle and replaceable algorithm/media contracts explicit. The current heuristics remain the accepted initial detector; future ML training and additional continuous semantic scanning are deferred.
 

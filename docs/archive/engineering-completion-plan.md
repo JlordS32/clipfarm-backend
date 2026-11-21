@@ -1,5 +1,8 @@
 # Remaining saved-source engineering
 
+> Archived historical document. It may describe superseded behavior or old acceptance status. Use [active documentation](../README.md) for current instructions.
+
+
 Selected scope, 21 November 2026. The owner requested completion of the remaining engineering items after local P0-P4 implementation and initial clip review.
 
 ## Work units and acceptance

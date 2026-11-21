@@ -1,6 +1,9 @@
 # Local development
 
-The preferred workflow is to sync dependencies, activate `.venv` once per terminal, then run ClipFarm, Python and development tools directly. See the [onboarding guide](../README.md).
+> Archived historical document. It may describe superseded behavior or old acceptance status. Use [active documentation](../README.md) for current instructions.
+
+
+The preferred workflow is to sync dependencies, activate `.venv` once per terminal, then run ClipFarm, Python and development tools directly. See the [onboarding guide](../../README.md).
 
 P2 commands, implemented boundaries and open gates are in [the offline pipeline guide](p2-offline-pipeline.md). The P1 details below describe the initial import increment.
 

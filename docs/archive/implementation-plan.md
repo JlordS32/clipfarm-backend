@@ -1,8 +1,11 @@
 # ClipFarm implementation plan
 
+> Archived historical document. It may describe superseded behavior or old acceptance status. Use [active documentation](../README.md) for current instructions.
+
+
 Draft 2, status updated 21 November 2026. The sequence remains a planning reference; phase status below distinguishes implemented behavior from open acceptance gates.
 
-Development is authorized through P4. The offline prototype and saved-source PostgreSQL/private API increment are implemented. [P2 evidence](p2-offline-pipeline.md) and the [P3/P4 service guide](p3-p4-service.md) distinguish tested behavior from full milestone acceptance. P0 local capability and public YouTube development-source checks passed; P2 quality acceptance and broader unattended-operation gates remain open. See [P0 evidence](p0-feasibility.md) and [local development](local-development.md) for the earlier increments.
+Development is authorized through P4. The offline prototype and saved-source PostgreSQL/private API increment are implemented. [P2 evidence](p2-offline-pipeline.md) and the [P3/P4 service guide](../service-setup.md) distinguish tested behavior from full milestone acceptance. P0 local capability and public YouTube development-source checks passed; P2 quality acceptance and broader unattended-operation gates remain open. See [P0 evidence](p0-feasibility.md) and [local development](local-development.md) for the earlier increments.
 
 This document turns the [service architecture](service-plan.md) into small, testable work packages. The original draft authorized planning only. Later user instructions authorize implementation through P4, including native PostgreSQL verification. P5 live capture, Discord, containers and deployment remain deferred.
 
@@ -119,7 +122,7 @@ Before expanding, review the actual clip end to end. Sampled model frames cannot
 
 **Purpose:** survive interrupted work and run bounded workers independently of the command that submitted a clip.
 
-**Current status:** saved-source durable execution is implemented with native PostgreSQL migrations, source/command identity, leased/fenced stages, persistent invocation admission and separate submission/worker commands. The [service guide](p3-p4-service.md) records setup, observed checks and remaining recovery/resource gates. This is not a claim that the full gate below has passed or that P7 production operation is ready.
+**Current status:** saved-source durable execution is implemented with native PostgreSQL migrations, source/command identity, leased/fenced stages, persistent invocation admission and separate submission/worker commands. The [service guide](../service-setup.md) records setup, observed checks and remaining recovery/resource gates. This is not a claim that the full gate below has passed or that P7 production operation is ready.
 
 Planned work:
 
@@ -143,7 +146,7 @@ Planned work:
 
 **Purpose:** provide the interface Discord and the future frontend can share.
 
-**Current status:** owner-authenticated local FastAPI routes, bounded multipart imports, job controls, registered artifact Range access, events/account state and exact-revision reviews are implemented and exercised against PostgreSQL. Docs/OpenAPI are disabled; minimal health routes remain public. See [API routes and verification](p3-p4-service.md). Frontend/Discord integration and broader acceptance work remain later milestones.
+**Current status:** owner-authenticated local FastAPI routes, bounded multipart imports, job controls, registered artifact Range access, events/account state and exact-revision reviews are implemented and exercised against PostgreSQL. Docs/OpenAPI are disabled; minimal health routes remain public. See [API routes and verification](../service-setup.md). Frontend/Discord integration and broader acceptance work remain later milestones.
 
 Planned work:
 

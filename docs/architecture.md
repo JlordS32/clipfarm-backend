@@ -1,0 +1,55 @@
+# Current architecture
+
+21 November 2026. Backend through P5 is implemented locally. Frontend is the next separate workstream; Discord, unattended pilots and deployment are deferred. Product intent and release boundaries are in [the PRD](PRD.md).
+
+```mermaid
+flowchart LR
+    Watch[Configured channels] --> Observer[Provider observer]
+    Observer --> DB[(PostgreSQL)]
+    DB --> Coordinator[Intent and session coordinator]
+    Coordinator --> Capture[Leased native recorder]
+    Capture --> Buffer[Rolling closed segments]
+    Buffer --> Signals[Cheap moment proposals]
+    Signals --> Pins[Pinned source windows]
+    Pins --> Materialize[Recorder-local materializer]
+    Materialize --> Queue[Durable processing queue]
+    Import[Saved recording import] --> Queue
+    Queue --> Prepare[Transcript and sampled frames]
+    Prepare --> Editorial[Bounded editorial decisions]
+    Editorial --> Render[Native render and checks]
+    Render --> Review[Private owner review API]
+    Review --> Assets[(Immutable artifacts)]
+```
+
+## Ownership and boundaries
+
+| Module | Owns |
+|---|---|
+| `streamers` | Watch policies, observations/freshness, capture intent, observer leadership and recorder sessions |
+| `providers` | YouTube/Twitch metadata/media adapters and explicit chat capability contracts |
+| `capture` | Native recording, segment manifests, pins, continuity, raw retention and source extraction |
+| `detection` | Saved-source proposals/ranking and bounded persisted live audio-change state |
+| `imports`, `storage` | Attribution/source registration, immutable artifact digests and reference-aware retention |
+| `jobs` | PostgreSQL stage scheduling, leases/fencing, retries, account/source admission and invocation reservations |
+| `processing`, `editorial` | Transcription/evidence/framing/rendering and validated tool-free model proposals |
+| `clips`, `api` | Exact-revision reviews, owner boundary and private artifacts/status/commands |
+| `evaluation` | Reproducible report analysis, independent labels and explicitly bounded new executions |
+| `app` | Configuration and thin CLI/API/worker composition |
+
+Observer, coordinator, recorder, moment intake, processing worker and API have separate entry points. Recording is independent of slow transcription/model/render work. Shared PostgreSQL admission protects configured slots; recorder-local materialization uses the recorder node's storage. The architecture allows later remote adapters, but multi-host deployment/object storage is not implemented.
+
+## Source and processing lifecycle
+
+Provider facts update persisted intent; the coordinator reconciles freshness, capacity and drain requests. Recorder ownership is leased and fenced. Runtime playback URLs are resolved afresh and remain in memory. Closed segments carry sequence, local media times, UTC mapping and reconnect epoch. Unpinned media ages out; pending source windows protect required pre/post-roll. Gaps or epoch crossings prevent silent concatenation.
+
+The materializer validates an immutable source window, preserves capture-relative provenance and admits it under the recorder lease in the same transaction as queue submission. The processing worker runs `prepare -> select -> render -> assess`, with rejection/review as valid bounded outcomes. Selection and sampled preview use the subscription-authenticated Codex adapter; code performs execution and validates every edit. Default source invocation ceiling is three, with one automatic rerender. Owner review is tied to an exact rendered database revision ID and artifact digest.
+
+The API queues commands and reads persisted state; it does not own long-running capture. Filesystem blobs alone do not establish a winning result: database registration must succeed under the active lease. Unknown model outcomes keep their reservation for explicit reconciliation.
+
+## Current limits
+
+One recorder initially, configurable capacity beyond three. Live proposals currently use relative audio changes; anonymous chat is unavailable. Framing is conservative static sampling, not continuous webcam tracking. Source windows are at most 120 seconds and final clip policy defaults to at most 60 seconds. Selected sources/revisions persist separately from the raw rolling buffer.
+
+Editorial execution remains disabled by default. Real model quality, representative quiet-moment recall and sustained unattended throughput remain unproven. P7 operational pilots are deferred, not completed by bounded tests.
+
+Use [service setup](service-setup.md), [live setup](live-service.md), [API](api.md), [evaluation](evaluation-guide.md) and [framing](framing.md) for operational details. Historical alternatives and test records belong to [archive](archive/README.md).

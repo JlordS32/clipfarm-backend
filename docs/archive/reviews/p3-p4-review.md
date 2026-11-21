@@ -1,5 +1,8 @@
 # P3/P4 implementation review
 
+> Archived historical document. It may describe superseded behavior or old acceptance status. Use [active documentation](../../README.md) for current instructions.
+
+
 Updated 20 November 2026.
 
 ## Scope and outcome
