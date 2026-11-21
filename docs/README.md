@@ -9,6 +9,7 @@ Active documentation describes the current local backend and the next separately
 | [Architecture](architecture.md) | Current workflow, module ownership and persistence boundaries |
 | [API reference](api.md) | All HTTP routes, payloads, responses, errors and pagination |
 | [Database schema](schema.md) | Tables, ownership, allowed values, invariants and migration rules |
+| [Production setup (draft)](setup.md) | Proposed hosts, editorial CLIs, PostgreSQL, backups and network access for running beyond a development machine |
 | [Service setup](service-setup.md) | PostgreSQL, workers, API configuration, recovery and retention commands |
 | [Live setup](live-service.md) | Watch configuration, observer/coordinator/recorder/moment processes and rolling buffer |
 | [Watch example](live-watch.example.json) | Sanitized channel configuration |
