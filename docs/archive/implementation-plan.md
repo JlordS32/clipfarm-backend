@@ -213,6 +213,8 @@ This package is a command adapter, not a conversational operations agent. A conv
 
 ### P7. Prove local unattended behavior
 
+> **Note (22 November 2026):** this phase bundled the local process supervisor with the unattended pilots. When the owner deferred "P7 operational pilots", the supervisor was deferred with them, so `clipfarm start` launched only the API and scans and picks waited for manually started processes. The in-session supervisor and worker heartbeats are now implemented outside P7; boot-time supervision, fault rehearsals and pilots remain deferred.
+
 **Purpose:** gather evidence that the backend operates without this chat directing each stage.
 
 Planned work:

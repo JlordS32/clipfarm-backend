@@ -93,7 +93,7 @@ Evaluate useful-clip yield, scan candidate usefulness and owner pick rate, misse
 
 1. Backend through P5 and manual recording scans: implemented locally, with the provider/chat/quality limits above.
 2. Frontend: next, separately delegated, using the current API and handoff.
-3. P6 Discord and P7 supervision/backup/24-hour and 72-hour pilots: deferred by owner.
+3. P6 Discord and P7 boot-time (installed) supervision, backup/restore drills and 24-hour and 72-hour pilots: deferred by owner. Starting and restarting the scanner and worker with the API is not deferred: `clipfarm start` does it, because the product is unusable without it.
 4. Publishing, monetization integrations, multi-tenant support and cloud deployment: future proposals.
 
 Before ongoing use, choose the approved creator/watchlist and category policy, configure local services/credentials, select an account-available model and deliberately enable editorial execution. Provider access and subscription capacity can vary. Longer unattended operation still needs the deferred operational evidence. Current follow-up is tracked in [todo](todo.md); historical design detail remains in [archive](archive/README.md).

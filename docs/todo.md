@@ -16,7 +16,7 @@ Updated 21 November 2026. Implemented backend behavior is summarized in [status]
 ## Deferred or optional
 
 - [ ] P6 Discord operations, deferred by owner.
-- [ ] P7 installed supervision, resource/backup/restore drills and 24/72-hour pilots, deferred by owner.
+- [ ] P7 boot-time (installed) supervision, resource/backup/restore drills and 24/72-hour pilots, deferred by owner. In-session supervision is done: `clipfarm start` runs and restarts the scanner and worker.
 - [ ] Authenticated chat ingestion/token refresh and stronger quiet-moment/ML detectors, when explicitly prioritized.
 - [ ] Cloud migration/remote storage, publishing and monetization integrations, as separate proposals.
 
