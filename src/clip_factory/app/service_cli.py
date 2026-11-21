@@ -18,6 +18,7 @@ from clip_factory.features.storage import (
 from clip_factory.infrastructure.database import Database
 
 from .api import create_app
+from .scan_service import scan_once
 from .settings import ServiceSettings
 from .worker import worker_once
 
@@ -27,8 +28,8 @@ def main() -> None:
     commands = parser.add_subparsers(dest="action", required=True)
     for name in ["migrate", "api", "status", "resume-account"]:
         commands.add_parser(name)
-    worker = commands.add_parser("worker")
-    worker.add_argument("--once", action="store_true")
+    for name in ["worker", "scanner"]:
+        commands.add_parser(name).add_argument("--once", action="store_true")
     submit = commands.add_parser("submit")
     submit.add_argument("source", type=Path)
     for option in ["creator", "source-url", "model", "key"]:
@@ -74,10 +75,13 @@ def main() -> None:
                 policy=RetentionPolicy(include_orphans=args.include_orphans),
             )
             print(json.dumps(result))
-        elif args.action == "worker":
+        elif args.action in {"worker", "scanner"}:
             worker_id = str(uuid4())
             while True:
-                processed = worker_once(queue, settings, worker_id)
+                if args.action == "worker":
+                    processed = worker_once(queue, settings, worker_id)
+                else:
+                    processed = scan_once(database, settings, worker_id)
                 if args.once:
                     break
                 if not processed:

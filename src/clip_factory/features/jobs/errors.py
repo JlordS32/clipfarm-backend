@@ -8,3 +8,7 @@ class ModelAccountUnavailable(RuntimeError):
 
 class InvocationSlotOccupied(RuntimeError):
     """Another model invocation holds the account's single slot; retrying later can succeed."""
+
+
+class QueueCapacityReached(ValueError):
+    """The total or per-stream active run backlog is full; submitting again later can succeed."""

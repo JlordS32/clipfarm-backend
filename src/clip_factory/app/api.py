@@ -15,12 +15,14 @@ from clip_factory.features.api import (
 )
 from clip_factory.features.clips import ClipReviews
 from clip_factory.features.jobs import JobQueue
+from clip_factory.features.scans import register_scan_routes
 from clip_factory.features.storage import FilesystemArtifactStore
 from clip_factory.features.streamers import Streamers, register_stream_routes
 from clip_factory.infrastructure.database import Database
 
 from .live_service import live_status
 from .live_settings import LiveSettings
+from .scan_service import build_scan_service
 
 logger = logging.getLogger(__name__)
 
@@ -99,4 +101,5 @@ def create_app(settings: ServiceSettings, database: Database | None = None) -> F
         lambda: live_status(db, live_settings),
         public_data,
     )
+    register_scan_routes(app, build_scan_service(db, settings), public_data)
     return app

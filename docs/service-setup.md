@@ -31,8 +31,21 @@ Replace the sample DSN with the separately provisioned database credentials. Kee
 | `CLIPFARM_MAX_RUNNING_RENDER` | `1`; shared live render slots |
 | `CLIPFARM_MAX_RUNNING_MEDIA` | `2`; combined media slots, separate from model admission |
 | `CLIPFARM_EDITORIAL_ENABLED` | `false`; real editorial admission remains explicitly gated pending remaining acceptance |
+| `CLIPFARM_MANUAL_MAX_CLIPS` | `20` (1-200); most candidates a manual recording scan keeps, and so the most clips produced from one scan |
+| `CLIPFARM_MAX_RUNNING_SCANS` | `1` (1-8); concurrent recording scans across scanner processes |
 
 The local API binds to `127.0.0.1:8000`. Upload defaults are 128 MiB per file and a 5 GiB artifact-storage budget. Queue policy defaults include 100 pending runs globally, 25 per creator stream, a 24-hour pending age, 120-second leases, three attempts, three editorial invocations per source and one automatic rerender. These are implementation defaults, not measured sustainable production capacity or a guaranteed account allowance.
+
+## Scan recordings for moments
+
+`POST /v1/scans` records a scan request; the separate scanner process does the work. Run it continuously in its own configured terminal:
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+clipfarm-service scanner
+```
+
+The scanner claims one queued scan at a time, up to `CLIPFARM_MAX_RUNNING_SCANS` across processes. It retrieves the recording's audio in 5-minute excerpts under `CLIPFARM_WORK_ROOT/scans`, deleting each excerpt after analysis, so it never stores a full copy. It makes no model calls and uses no worker slot. A scan commits after every chunk, so a restarted scanner resumes after the last committed chunk. Limits: 12 hours of recording, 3 hours of accumulated scanning time and three consecutive unavailable chunks; reaching one ends the scan as `partial` (or `failed` with no coverage). Each tick also queues picks that were waiting for queue capacity. `--once` processes at most one scan.
 
 ## Submit and process saved recordings
 

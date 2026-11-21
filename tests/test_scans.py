@@ -1,0 +1,553 @@
+import itertools
+import shutil
+import subprocess
+import tempfile
+import unittest
+import wave
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+from fastapi.testclient import TestClient
+from postgres_fixture import IsolatedSchema, requires_postgres
+
+from clip_factory.app.api import create_app
+from clip_factory.app.settings import ServiceSettings
+from clip_factory.features.detection import DEFAULT_DETECTOR_ID, DEFAULT_RANKER_ID, SignalProposal
+from clip_factory.features.imports import transfer_audio
+from clip_factory.features.jobs import JobQueue, QueuePolicy
+from clip_factory.features.processing import audio_energy
+from clip_factory.features.providers import RecordedMedia, ResolvedMedia
+from clip_factory.features.scans import (
+    CandidateWindow,
+    RecordingScanner,
+    ScanPolicy,
+    ScanRequest,
+    ScanService,
+    ScanStore,
+    merge_proposals,
+    preview_url,
+)
+from clip_factory.limits import SOURCE_WINDOW_MAX_MS
+
+RECORDING_URL = "https://www.youtube.com/watch?v=iatsOnNoLiI"
+TWITCH_URL = "https://www.twitch.tv/videos/123456789"
+SAMPLE_RATE = 16000
+QUIET_AMPLITUDE = 0.005
+LOUD_AMPLITUDE = 0.6
+TONE_HZ = 440
+THIRTY_MINUTES_MS = 30 * 60 * 1000
+CHUNK_MS = 300_000
+TEST_TOKEN = "scan-owner-token-" + "x" * 32
+# Seconds into the recording: one burst early, one straddling the 300 s chunk boundary, one late.
+BURSTS = ((180, 183, LOUD_AMPLITUDE), (298, 303, LOUD_AMPLITUDE), (1500, 1503, 0.3))
+
+
+def proposal(at_ms: int, strength: float = 10.0) -> SignalProposal:
+    return SignalProposal(
+        at_ms=at_ms,
+        start_ms=max(0, at_ms - 20_000),
+        end_ms=at_ms + 25_000,
+        kind="audio",
+        strength=strength,
+    )
+
+
+class MergeTests(unittest.TestCase):
+    def test_overlapping_proposals_extend_one_window_and_keep_strongest_anchor(self) -> None:
+        open_window, touched, _ = merge_proposals(
+            None, [proposal(60_000), proposal(61_000, 15.0), proposal(62_000)], 600_000
+        )
+        assert open_window is not None
+        self.assertEqual(len(touched), 1)
+        self.assertEqual((open_window.start_ms, open_window.end_ms), (40_000, 86_000))
+        self.assertEqual((open_window.anchor_ms, open_window.signals), (61_000, 3))
+
+    def test_continuous_signals_yield_focused_non_overlapping_windows(self) -> None:
+        proposals = [proposal(at_ms) for at_ms in range(60_000, 200_000, 1000)]
+        _, touched, _ = merge_proposals(None, proposals, 600_000)
+        self.assertGreater(len(touched), 2)
+        for earlier, later in itertools.pairwise(touched):
+            self.assertLessEqual(earlier.end_ms, later.start_ms)
+        for window in touched:
+            self.assertLessEqual(window.end_ms - window.start_ms, 45_000)
+            self.assertTrue(window.start_ms <= window.anchor_ms <= window.end_ms)
+
+    def test_window_is_clamped_to_recording_end(self) -> None:
+        open_window, _, _ = merge_proposals(None, [proposal(590_000)], 600_000)
+        assert open_window is not None
+        self.assertEqual(open_window.end_ms, 600_000)
+
+    def test_existing_open_window_is_extended_across_calls(self) -> None:
+        existing = CandidateWindow(280_000, 325_000, 300_000, 10.0, 1, id=7)
+        open_window, touched, _ = merge_proposals(existing, [proposal(301_000)], 600_000)
+        self.assertIs(open_window, existing)
+        self.assertEqual([window.id for window in touched], [7])
+
+    def test_rising_peaks_keep_window_within_one_source_window(self) -> None:
+        rising = [
+            proposal(at_ms, 10.0 + index)
+            for index, at_ms in enumerate(range(20_000, 200_000, 25_000))
+        ]
+        open_window, touched, _ = merge_proposals(None, rising, 600_000)
+        assert open_window is not None
+        self.assertEqual(len(touched), 1)
+        self.assertLessEqual(open_window.end_ms - open_window.start_ms, SOURCE_WINDOW_MAX_MS)
+        self.assertTrue(open_window.start_ms <= open_window.anchor_ms <= open_window.end_ms)
+
+    def test_floor_prevents_overlap_after_open_window_is_dropped(self) -> None:
+        open_window, _, floor_ms = merge_proposals(None, [proposal(60_000)], 600_000, 45_000)
+        assert open_window is not None
+        self.assertEqual(open_window.start_ms, 45_000)
+        self.assertEqual(floor_ms, open_window.end_ms)
+
+    def test_preview_links_open_the_window_start(self) -> None:
+        self.assertEqual(preview_url(RECORDING_URL, 3_725_400), RECORDING_URL + "&t=3725s")
+        self.assertEqual(preview_url(TWITCH_URL, 3_725_400), TWITCH_URL + "?t=1h2m5s")
+
+    def test_scan_request_canonicalizes_links(self) -> None:
+        request = ScanRequest(url="https://youtu.be/iatsOnNoLiI", model="gpt-test")
+        self.assertEqual(request.url, RECORDING_URL)
+
+
+@unittest.skipUnless(shutil.which("ffmpeg"), "FFmpeg required")
+class AudioExcerptTests(unittest.TestCase):
+    def test_audio_excerpt_retrieves_only_the_requested_range(self) -> None:
+        with tempfile.TemporaryDirectory() as root:
+            source = Path(root) / "recording.mp4"
+            subprocess.run(
+                [
+                    "ffmpeg",
+                    "-v",
+                    "error",
+                    "-nostdin",
+                    "-f",
+                    "lavfi",
+                    "-i",
+                    "testsrc2=size=160x90:rate=5:duration=12",
+                    "-f",
+                    "lavfi",
+                    "-i",
+                    "sine=frequency=440:duration=12",
+                    "-c:v",
+                    "libx264",
+                    "-preset",
+                    "ultrafast",
+                    "-c:a",
+                    "aac",
+                    "-shortest",
+                    str(source),
+                ],
+                check=True,
+                capture_output=True,
+                timeout=30,
+            )
+            excerpt = Path(root) / "excerpt.wav"
+            transfer_audio(str(source), 4000, 5000, excerpt, 1024 * 1024, protocols="file")
+
+            with wave.open(str(excerpt)) as audio:
+                self.assertEqual((audio.getnchannels(), audio.getframerate()), (1, SAMPLE_RATE))
+                self.assertAlmostEqual(audio.getnframes() / SAMPLE_RATE, 5.0, delta=0.1)
+            self.assertEqual(len(audio_energy(excerpt, Path(root))), 5)
+
+
+class SyntheticRecording:
+    """Resolver and audio fetcher for a long recording with known loud moments."""
+
+    def __init__(
+        self, duration_ms: int = THIRTY_MINUTES_MS, bursts: tuple[Any, ...] = BURSTS
+    ) -> None:
+        self.duration_ms = duration_ms
+        self.bursts = bursts
+        self.fetched: list[int] = []
+        self.failing: set[int] = set()
+        self.resolutions = 0
+
+    def resolve(self, url: str) -> RecordedMedia:
+        self.resolutions += 1
+        media = ResolvedMedia("iatsOnNoLiI", url, "https://media.example/video")
+        return RecordedMedia(media, "Synthetic Creator", self.duration_ms)
+
+    def fetch(
+        self, url: str, start_ms: int, duration_ms: int, destination: Path, byte_limit: int
+    ) -> None:
+        self.fetched.append(start_ms)
+        if start_ms in self.failing:
+            raise RuntimeError("Could not retrieve the requested recording window")
+        times = start_ms / 1000 + np.arange(duration_ms * SAMPLE_RATE // 1000) / SAMPLE_RATE
+        amplitude = np.full(times.shape, QUIET_AMPLITUDE)
+        for start_s, end_s, loud in self.bursts:
+            amplitude[(times >= start_s) & (times < end_s)] = loud
+        samples = (amplitude * np.sin(2 * np.pi * TONE_HZ * times) * 32767).astype(np.int16)
+        with wave.open(str(destination), "wb") as output:
+            output.setnchannels(1)
+            output.setsampwidth(2)
+            output.setframerate(SAMPLE_RATE)
+            output.writeframes(samples.tobytes())
+
+
+@requires_postgres
+@unittest.skipUnless(shutil.which("ffmpeg"), "FFmpeg required for audio energy")
+class RecordingScanTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.isolated = IsolatedSchema("scan_test")
+        cls.db = cls.isolated.db
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        cls.isolated.close()
+
+    def setUp(self) -> None:
+        with self.db.connection() as connection:
+            connection.execute(
+                "TRUNCATE recording_scans,scan_candidates,streams,account_state "
+                "RESTART IDENTITY CASCADE"
+            )
+            connection.execute("INSERT INTO account_state(id) VALUES(1)")
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.scratch = Path(temporary.name)
+        self.store = ScanStore(self.db)
+        self.queue = JobQueue(self.db)
+        self.recording = SyntheticRecording()
+
+    def service(self, max_candidates: int = 20, queue: JobQueue | None = None) -> ScanService:
+        return ScanService(
+            self.store,
+            queue or self.queue,
+            max_candidates=max_candidates,
+            detector_id=DEFAULT_DETECTOR_ID,
+            ranker_id=DEFAULT_RANKER_ID,
+        )
+
+    def scanner(self, **policy: Any) -> RecordingScanner:
+        return RecordingScanner(
+            self.store,
+            self.scratch,
+            ScanPolicy(chunk_ms=CHUNK_MS, **policy),
+            resolver=self.recording.resolve,
+            fetcher=self.recording.fetch,
+        )
+
+    def start_scan(self, max_candidates: int = 20, key: str = "scan-1") -> dict[str, Any]:
+        self.service(max_candidates).create(ScanRequest(url=RECORDING_URL, model="gpt-test"), key)
+        scan = self.store.claim("scanner", 1, 600)
+        assert scan is not None
+        return scan
+
+    def scan_all(self, max_candidates: int = 20) -> dict[str, Any]:
+        scan = self.start_scan(max_candidates)
+        self.scanner().run(scan)
+        result = self.service(max_candidates).get(scan["id"])
+        assert result is not None
+        return result
+
+    def count(self, table: str) -> int:
+        with self.db.connection() as connection:
+            row = connection.execute(f"SELECT count(*) AS count FROM {table}").fetchone()
+        assert row is not None
+        return int(row["count"])
+
+    def test_long_recording_finds_moments_beyond_opening_and_merges_chunk_boundary(self) -> None:
+        scan = self.scan_all()
+
+        self.assertEqual(scan["state"], "ready")
+        self.assertEqual(scan["coverage"], [[0, THIRTY_MINUTES_MS]])
+        self.assertEqual(scan["gaps"], [])
+        anchors = [candidate["anchor_ms"] for candidate in scan["candidates"]]
+        self.assertEqual(len(anchors), 3)
+        self.assertTrue(all(anchor > 120_000 for anchor in anchors))
+        boundary = [c for c in scan["candidates"] if c["start_ms"] <= CHUNK_MS <= c["end_ms"]]
+        self.assertEqual(len(boundary), 1)
+        self.assertEqual(boundary[0]["evidence"]["kind"], "audio")
+        self.assertTrue(boundary[0]["preview_url"].startswith(RECORDING_URL + "&t="))
+        self.assertEqual(self.count("runs"), 0)
+        self.assertEqual(self.count("invocations"), 0)
+
+    def test_restart_resumes_after_last_recorded_chunk(self) -> None:
+        scan = self.start_scan()
+        self.assertEqual(self.scanner().run(scan, max_chunks=2), "paused")
+        with self.db.connection() as connection:
+            connection.execute("UPDATE recording_scans SET lease_until=now()-interval '1 second'")
+        resumed = self.store.claim("replacement", 1, 600)
+        assert resumed is not None
+        self.recording.fetched.clear()
+
+        self.assertEqual(self.scanner().run(resumed), "ready")
+        self.assertEqual(self.recording.fetched[0], 2 * CHUNK_MS)
+        result = self.store.get(scan["id"])
+        assert result is not None
+        self.assertEqual(len(result["candidates"]), 3)
+        self.assertEqual(result["coverage"], [[0, THIRTY_MINUTES_MS]])
+
+    def test_unavailable_chunks_are_reported_as_partial_coverage(self) -> None:
+        self.recording.failing = {2 * CHUNK_MS}
+        scan = self.scan_all()
+
+        self.assertEqual(scan["state"], "partial")
+        self.assertEqual(
+            scan["gaps"],
+            [{"start_ms": 2 * CHUNK_MS, "end_ms": 3 * CHUNK_MS, "reason": "media_unavailable"}],
+        )
+        self.assertEqual(scan["coverage"], [[0, 2 * CHUNK_MS], [3 * CHUNK_MS, THIRTY_MINUTES_MS]])
+        self.assertEqual(len(scan["candidates"]), 3)
+        # The failed chunk re-resolved the media URL once before giving up.
+        self.assertEqual(self.recording.fetched.count(2 * CHUNK_MS), 2)
+
+    def test_repeated_failures_without_coverage_fail_the_scan(self) -> None:
+        self.recording.failing = {start for start in range(0, THIRTY_MINUTES_MS, CHUNK_MS)}
+        scan = self.scan_all()
+
+        self.assertEqual((scan["state"], scan["reason"]), ("failed", "media_unavailable"))
+        self.assertEqual(scan["candidates"], [])
+
+    def test_unavailable_recording_fails_without_coverage(self) -> None:
+        scan = self.start_scan()
+
+        def unavailable(url: str) -> RecordedMedia:
+            raise ValueError("The recording must be available for playback")
+
+        self.recording.resolve = unavailable  # type: ignore[method-assign]
+        self.assertEqual(self.scanner().run(scan), "failed")
+        result = self.store.get(scan["id"])
+        assert result is not None
+        self.assertEqual(result["reason"], "recording_unavailable")
+
+    def test_resolver_failure_on_resume_keeps_partial_coverage(self) -> None:
+        scan = self.start_scan()
+        self.scanner().run(scan, max_chunks=2)
+        with self.db.connection() as connection:
+            connection.execute("UPDATE recording_scans SET lease_until=now()-interval '1 second'")
+        resumed = self.store.claim("replacement", 1, 600)
+        assert resumed is not None
+
+        def unavailable(url: str) -> RecordedMedia:
+            raise ValueError("Recording duration is unavailable")
+
+        self.recording.resolve = unavailable  # type: ignore[method-assign]
+        self.assertEqual(self.scanner().run(resumed), "partial")
+        result = self.store.get(scan["id"])
+        assert result is not None
+        self.assertEqual(result["reason"], "recording_unavailable")
+        self.assertEqual(len(result["candidates"]), 2)
+
+    def test_picked_open_window_is_frozen_and_later_signals_start_new_candidates(self) -> None:
+        scan = self.start_scan()
+        self.scanner().run(scan, max_chunks=1)
+        first = self.store.get(scan["id"])
+        assert first is not None
+        picked = next(c for c in first["candidates"] if c["id"] == first["open_candidate_id"])
+        self.service().pick(scan["id"], [picked["id"]])
+
+        self.scanner().run(first)
+        result = self.store.get(scan["id"])
+        assert result is not None
+        frozen = next(c for c in result["candidates"] if c["id"] == picked["id"])
+        self.assertEqual(
+            (frozen["start_ms"], frozen["end_ms"]), (picked["start_ms"], picked["end_ms"])
+        )
+        windows = sorted((c["start_ms"], c["end_ms"]) for c in result["candidates"])
+        for (_, earlier_end), (later_start, _) in itertools.pairwise(windows):
+            self.assertLessEqual(earlier_end, later_start)
+
+    def test_quiet_recording_has_no_candidates(self) -> None:
+        self.recording = SyntheticRecording(duration_ms=CHUNK_MS, bursts=())
+        scan = self.scan_all()
+        self.assertEqual((scan["state"], scan["candidates"]), ("no_candidates", []))
+
+    def test_recording_beyond_scan_limit_is_partial(self) -> None:
+        scan = self.start_scan()
+        self.assertEqual(self.scanner(max_recording_ms=2 * CHUNK_MS).run(scan), "partial")
+        result = self.store.get(scan["id"])
+        assert result is not None
+        self.assertEqual(result["reason"], "recording_length_limit")
+        self.assertEqual(result["coverage"], [[0, 2 * CHUNK_MS]])
+
+    def test_candidate_cap_keeps_strongest_moments(self) -> None:
+        scan = self.scan_all(max_candidates=2)
+
+        self.assertEqual(len(scan["candidates"]), 2)
+        self.assertEqual(scan["suppressed_candidates"], 1)
+        self.assertTrue(all(c["anchor_ms"] < 1_500_000 for c in scan["candidates"]))
+
+    def test_cancelled_scan_stops_and_keeps_found_candidates(self) -> None:
+        scan = self.start_scan()
+        self.scanner().run(scan, max_chunks=2)
+        self.store.cancel(scan["id"])
+
+        self.assertEqual(self.scanner().run(scan), "lease_lost")
+        result = self.store.get(scan["id"])
+        assert result is not None
+        self.assertEqual(result["state"], "cancelled")
+        self.assertEqual(len(result["candidates"]), 2)
+
+    def test_picks_queue_one_run_each_and_repeats_return_the_same_run(self) -> None:
+        scan = self.scan_all()
+        service = self.service()
+        first, second, third = (candidate["id"] for candidate in scan["candidates"])
+
+        picked = service.pick(scan["id"], [first, second])
+        self.assertEqual([result["status"] for result in picked], ["queued", "queued"])
+        repeated = service.pick(scan["id"], [first, second])
+        self.assertEqual([result["status"] for result in repeated], ["existing", "existing"])
+        self.assertEqual(
+            [result["run_id"] for result in repeated], [result["run_id"] for result in picked]
+        )
+        self.assertEqual(self.count("runs"), 2)
+
+        later = service.pick(scan["id"], [third])
+        self.assertEqual(later[0]["status"], "queued")
+        self.assertEqual(self.count("runs"), 3)
+        for result in [*picked, *later]:
+            run = self.queue.get_run(result["run_id"])
+            assert run is not None
+            self.assertEqual(run["source_metadata"]["origin"]["scan_id"], scan["id"])
+            self.assertEqual(run["source_metadata"]["video_link"]["url"], RECORDING_URL)
+        self.assertEqual(self.count("invocations"), 0)
+
+    def test_concurrent_picks_of_one_candidate_share_a_run(self) -> None:
+        scan = self.scan_all()
+        candidate_id = scan["candidates"][0]["id"]
+        service = self.service()
+
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            results = list(pool.map(lambda _: service.pick(scan["id"], [candidate_id]), range(4)))
+
+        self.assertEqual(len({result[0]["run_id"] for result in results}), 1)
+        self.assertEqual(self.count("runs"), 1)
+
+    def test_picks_beyond_queue_capacity_wait_and_are_admitted_later(self) -> None:
+        scan = self.scan_all()
+        crowded = JobQueue(self.db, QueuePolicy(max_stream_backlog=1))
+        service = self.service(queue=crowded)
+        first, second = (candidate["id"] for candidate in scan["candidates"][:2])
+
+        results = service.pick(scan["id"], [first, second])
+        self.assertEqual([result["status"] for result in results], ["queued", "waiting"])
+        self.assertEqual(results[1]["reason"], "queue_capacity")
+        self.assertEqual(
+            service.admit_waiting(),
+            [{"candidate_id": second, "status": "waiting", "reason": "queue_capacity"}],
+        )
+
+        crowded.cancel(results[0]["run_id"])
+        admitted = service.admit_waiting()
+        self.assertEqual(admitted[0]["status"], "queued")
+        self.assertEqual(self.count("runs"), 2)
+
+    def test_failed_production_stays_tied_to_the_picked_moment(self) -> None:
+        scan = self.scan_all()
+        candidate_id = scan["candidates"][0]["id"]
+        service = self.service()
+        run_id = service.pick(scan["id"], [candidate_id])[0]["run_id"]
+        self.queue.cancel(run_id)
+
+        result = service.get(scan["id"])
+        assert result is not None
+        candidate = next(c for c in result["candidates"] if c["id"] == candidate_id)
+        self.assertEqual(candidate["run_id"], run_id)
+        self.assertEqual(candidate["run"]["state"], "cancelled")
+
+    def test_rejected_submission_returns_the_pick_for_retry(self) -> None:
+        scan = self.scan_all()
+        candidate = scan["candidates"][0]
+        # Occupy the candidate's idempotency key with a different command.
+        self.queue.submit(
+            "other-source",
+            {},
+            {"model": "other"},
+            "other-stream",
+            f"scan:{scan['id']}:{candidate['id']}",
+        )
+
+        results = self.service().pick(scan["id"], [candidate["id"]])
+        self.assertEqual(
+            results[0],
+            {"candidate_id": candidate["id"], "status": "failed", "reason": "submission_rejected"},
+        )
+        result = self.store.get(scan["id"])
+        assert result is not None
+        returned = next(c for c in result["candidates"] if c["id"] == candidate["id"])
+        self.assertEqual(
+            (returned["state"], returned["reason"]), ("available", "submission_rejected")
+        )
+        self.assertEqual(self.service().admit_waiting(), [])
+
+    def test_unknown_candidates_are_reported_per_pick(self) -> None:
+        scan = self.scan_all()
+        results = self.service().pick(scan["id"], [999_999])
+        self.assertEqual(results, [{"candidate_id": 999_999, "status": "unknown"}])
+
+
+@requires_postgres
+class ScanApiTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.isolated = IsolatedSchema("scan_api_test")
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        root = Path(temporary.name)
+        settings = ServiceSettings(
+            database_url=self.isolated.dsn,
+            api_token=TEST_TOKEN,
+            artifact_root=root / "artifacts",
+            work_root=root / "work",
+        )
+        self.client = TestClient(create_app(settings, self.isolated.db))
+        self.client.__enter__()
+        self.headers = {"Authorization": f"Bearer {TEST_TOKEN}"}
+
+    def tearDown(self) -> None:
+        self.client.__exit__(None, None, None)
+        self.isolated.close()
+
+    def test_scan_submission_is_idempotent_and_queues_no_production(self) -> None:
+        body = {"url": "https://youtu.be/iatsOnNoLiI", "model": "gpt-test"}
+        headers = {**self.headers, "Idempotency-Key": "scan-key"}
+        first = self.client.post("/v1/scans", json=body, headers=headers)
+        second = self.client.post("/v1/scans", json=body, headers=headers)
+
+        self.assertEqual(first.status_code, 202)
+        self.assertEqual(first.json()["id"], second.json()["id"])
+        self.assertEqual(first.json()["state"], "queued")
+        self.assertNotIn("lease_token", first.json())
+        scan = self.client.get(f"/v1/scans/{first.json()['id']}", headers=self.headers).json()
+        self.assertEqual(scan["candidates"], [])
+        self.assertEqual(self.client.get("/v1/jobs", headers=self.headers).json(), [])
+
+    def test_conflicting_key_and_invalid_links_are_rejected(self) -> None:
+        headers = {**self.headers, "Idempotency-Key": "scan-key"}
+        self.client.post(
+            "/v1/scans", json={"url": RECORDING_URL, "model": "gpt-test"}, headers=headers
+        )
+        conflict = self.client.post(
+            "/v1/scans", json={"url": TWITCH_URL, "model": "gpt-test"}, headers=headers
+        )
+        invalid = self.client.post(
+            "/v1/scans", json={"url": "https://example.com/v", "model": "gpt-test"}, headers=headers
+        )
+        self.assertEqual(conflict.status_code, 409)
+        self.assertEqual(invalid.status_code, 422)
+
+    def test_picks_report_each_candidate_and_cancel_is_idempotent(self) -> None:
+        headers = {**self.headers, "Idempotency-Key": "scan-key"}
+        scan_id = self.client.post(
+            "/v1/scans", json={"url": RECORDING_URL, "model": "gpt-test"}, headers=headers
+        ).json()["id"]
+
+        picks = self.client.post(
+            f"/v1/scans/{scan_id}/picks", json={"candidate_ids": [1]}, headers=self.headers
+        )
+        self.assertEqual(picks.json(), {"results": [{"candidate_id": 1, "status": "unknown"}]})
+        for _ in range(2):
+            cancelled = self.client.post(f"/v1/scans/{scan_id}/cancel", headers=self.headers)
+            self.assertEqual(cancelled.json()["state"], "cancelled")
+        missing = self.client.post(
+            "/v1/scans/missing/picks", json={"candidate_ids": [1]}, headers=self.headers
+        )
+        self.assertEqual(missing.status_code, 404)
+
+
+if __name__ == "__main__":
+    unittest.main()

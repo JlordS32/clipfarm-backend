@@ -19,6 +19,15 @@ def get_run(db: Database, run_id: str) -> Row | None:
         return run
 
 
+def run_summaries(db: Database, run_ids: list[str]) -> list[Row]:
+    with db.connection() as connection:
+        return connection.execute(
+            "SELECT id,state,disposition,revision,current_revision_id,approved_revision_id,"
+            "created_at,updated_at FROM runs WHERE id=ANY(%s) ORDER BY created_at,id",
+            (run_ids,),
+        ).fetchall()
+
+
 def list_runs(db: Database, limit: int = 50, before: str | None = None) -> list[Row]:
     with db.connection() as connection:
         return connection.execute(

@@ -36,14 +36,23 @@ class VideoLinkImport(BaseModel):
 
 
 def submit_video_link(
-    queue: JobQueue, request: VideoLinkImport, key: str, *, detector_id: str, ranker_id: str
+    queue: JobQueue,
+    request: VideoLinkImport,
+    key: str,
+    *,
+    detector_id: str,
+    ranker_id: str,
+    origin: dict[str, object] | None = None,
 ) -> dict[str, object]:
     if not key.strip():
         raise ValueError("An idempotency key is required")
     source_id = hashlib.sha256(request.model_dump_json(exclude={"model"}).encode()).hexdigest()
+    metadata: dict[str, object] = {"video_link": request.source_window()}
+    if origin is not None:
+        metadata["origin"] = origin
     return queue.submit(
         source_id,
-        {"video_link": request.source_window()},
+        metadata,
         pipeline_snapshot(request.model, detector_id=detector_id, ranker_id=ranker_id),
         request.url,
         key,

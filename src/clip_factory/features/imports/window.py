@@ -16,6 +16,85 @@ CONTAINER_PADDING_MS = 100
 GOOGLEVIDEO_REQUEST_BYTES = 512 * 1024
 
 
+DEFAULT_PROTOCOLS = "https,tls,tcp,crypto"
+SCAN_SAMPLE_RATE = 16000
+
+
+def _seek_input(url: str, start_ms: int, protocols: str) -> list[str]:
+    arguments: list[str] = []
+    if url.startswith("https://"):
+        arguments += ["-tls_verify", "1"]
+        host = urlsplit(url).hostname or ""
+        if host == "googlevideo.com" or host.endswith(".googlevideo.com"):
+            # Short range requests keep the initial probe and subsequent seeks bounded.
+            chunk = str(GOOGLEVIDEO_REQUEST_BYTES)
+            arguments += [
+                "-request_size",
+                chunk,
+                "-initial_request_size",
+                chunk,
+                "-multiple_requests",
+                "1",
+            ]
+    return arguments + [
+        "-protocol_whitelist",
+        protocols,
+        "-rw_timeout",
+        str(READ_TIMEOUT_US),
+        "-ss",
+        f"{start_ms / 1000:.3f}",
+        "-i",
+        url,
+    ]
+
+
+def _run_transfer(command: list[str]) -> None:
+    try:
+        subprocess.run(
+            command,
+            check=True,
+            timeout=DOWNLOAD_TIMEOUT_SECONDS,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+    except (OSError, subprocess.SubprocessError):
+        raise RuntimeError("Could not retrieve the requested recording window") from None
+
+
+def transfer_audio(
+    url: str,
+    start_ms: int,
+    duration_ms: int,
+    destination: Path,
+    byte_limit: int,
+    *,
+    protocols: str = DEFAULT_PROTOCOLS,
+) -> None:
+    # Mono audio only, so a recording scan never holds the recording's video.
+    _run_transfer(
+        ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y"]
+        + _seek_input(url, start_ms, protocols)
+        + [
+            "-map",
+            "0:a:0",
+            "-vn",
+            "-map_metadata",
+            "-1",
+            "-t",
+            f"{duration_ms / 1000:.3f}",
+            "-ac",
+            "1",
+            "-ar",
+            str(SCAN_SAMPLE_RATE),
+            "-c:a",
+            "pcm_s16le",
+            "-fs",
+            str(byte_limit),
+            str(destination),
+        ]
+    )
+
+
 def transfer_window(
     video: str,
     audio: str | None,
@@ -24,35 +103,12 @@ def transfer_window(
     destination: Path,
     byte_limit: int,
     *,
-    protocols: str = "https,tls,tcp,crypto",
+    protocols: str = DEFAULT_PROTOCOLS,
 ) -> None:
     command = ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y"]
     for url in (video, audio):
         if url is not None:
-            if url.startswith("https://"):
-                command += ["-tls_verify", "1"]
-                host = urlsplit(url).hostname or ""
-                if host == "googlevideo.com" or host.endswith(".googlevideo.com"):
-                    # Short range requests keep the initial probe and subsequent seeks bounded.
-                    chunk = str(GOOGLEVIDEO_REQUEST_BYTES)
-                    command += [
-                        "-request_size",
-                        chunk,
-                        "-initial_request_size",
-                        chunk,
-                        "-multiple_requests",
-                        "1",
-                    ]
-            command += [
-                "-protocol_whitelist",
-                protocols,
-                "-rw_timeout",
-                str(READ_TIMEOUT_US),
-                "-ss",
-                f"{start_ms / 1000:.3f}",
-                "-i",
-                url,
-            ]
+            command += _seek_input(url, start_ms, protocols)
     command += [
         "-map",
         "0:v:0",
@@ -76,16 +132,7 @@ def transfer_window(
         str(byte_limit),
         str(destination),
     ]
-    try:
-        subprocess.run(
-            command,
-            check=True,
-            timeout=DOWNLOAD_TIMEOUT_SECONDS,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
-    except (OSError, subprocess.SubprocessError):
-        raise RuntimeError("Could not retrieve the requested recording window") from None
+    _run_transfer(command)
 
 
 def fetch_video_window(

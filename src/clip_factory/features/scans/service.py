@@ -1,0 +1,109 @@
+from typing import Any
+
+from clip_factory.features.imports import VideoLinkImport, submit_video_link
+from clip_factory.features.jobs import JobQueue, QueueCapacityReached
+
+from .contracts import DEFAULT_PAGE_SIZE, ScanPolicy, ScanRequest
+from .store import ScanStore
+
+Row = dict[str, Any]
+DEFAULT_ADMISSION_BATCH = 20
+
+
+class ScanService:
+    def __init__(
+        self,
+        store: ScanStore,
+        queue: JobQueue,
+        *,
+        max_candidates: int,
+        detector_id: str,
+        ranker_id: str,
+        policy: ScanPolicy | None = None,
+    ) -> None:
+        self.store = store
+        self.queue = queue
+        self.max_candidates = max_candidates
+        self.detector_id = detector_id
+        self.ranker_id = ranker_id
+        self.policy = policy or ScanPolicy()
+
+    def create(self, request: ScanRequest, key: str) -> Row:
+        if not key.strip():
+            raise ValueError("An idempotency key is required")
+        return self.store.create(request, key, self.max_candidates, self.policy.descriptor())
+
+    def list_scans(self, limit: int = DEFAULT_PAGE_SIZE, before: str | None = None) -> list[Row]:
+        return self.store.list_scans(limit=limit, before=before)
+
+    def cancel(self, scan_id: str) -> Row:
+        return self.store.cancel(scan_id)
+
+    def get(self, scan_id: str) -> Row | None:
+        scan = self.store.get(scan_id)
+        if scan is None:
+            return None
+        run_ids = [row["run_id"] for row in scan["candidates"] if row["run_id"]]
+        runs = {run["id"]: run for run in self.queue.run_summaries(run_ids)} if run_ids else {}
+        for candidate in scan["candidates"]:
+            candidate["run"] = runs.get(candidate["run_id"])
+        return scan
+
+    def pick(self, scan_id: str, candidate_ids: list[int]) -> list[Row]:
+        requested = list(dict.fromkeys(candidate_ids))
+        rows = {row["id"]: row for row in self.store.request_picks(scan_id, requested)}
+        results: list[Row] = []
+        for candidate_id in requested:
+            row = rows.get(candidate_id)
+            if row is None:
+                results.append({"candidate_id": candidate_id, "status": "unknown"})
+            elif row["state"] == "queued":
+                results.append(
+                    {"candidate_id": candidate_id, "status": "existing", "run_id": row["run_id"]}
+                )
+            else:
+                results.append(self._admit(row))
+        return results
+
+    def admit_waiting(self, limit: int = DEFAULT_ADMISSION_BATCH) -> list[Row]:
+        return [self._admit(row) for row in self.store.waiting_picks(limit)]
+
+    def _admit(self, candidate: Row) -> Row:
+        candidate_id = candidate["id"]
+        # The candidate identity is the idempotency key, so retries and concurrent picks
+        # converge on one run through the queue's submission commands.
+        key = f"scan:{candidate['scan_id']}:{candidate_id}"
+        origin = {
+            "scan_id": candidate["scan_id"],
+            "candidate_id": candidate_id,
+            "anchor_ms": candidate["anchor_ms"],
+        }
+        try:
+            request = VideoLinkImport(
+                url=candidate["url"],
+                model=candidate["model"],
+                start_ms=candidate["start_ms"],
+                end_ms=candidate["end_ms"],
+            )
+            run = submit_video_link(
+                self.queue,
+                request,
+                key,
+                detector_id=self.detector_id,
+                ranker_id=self.ranker_id,
+                origin=origin,
+            )
+        except QueueCapacityReached:
+            self.store.mark_waiting(candidate_id, "queue_capacity")
+            return {"candidate_id": candidate_id, "status": "waiting", "reason": "queue_capacity"}
+        except ValueError:
+            # A rejected submission will not succeed unattended; the owner can pick it again.
+            self.store.release_pick(candidate_id, "submission_rejected")
+            return {
+                "candidate_id": candidate_id,
+                "status": "failed",
+                "reason": "submission_rejected",
+            }
+        run_id = str(run["id"])
+        self.store.mark_queued(candidate_id, run_id)
+        return {"candidate_id": candidate_id, "status": "queued", "run_id": run_id}

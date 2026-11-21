@@ -6,7 +6,8 @@ Updated 21 November 2026. Backend through P5 is implemented locally. The fronten
 |---|---|
 | Saved-source processing | Import, transcription/evidence, heuristic proposals, bounded editorial selection/preview, native rendering and exact-revision review |
 | Durable service | PostgreSQL jobs, separate workers, leases/fencing, source/account budgets, retry and artifact retention |
-| Private API | Owner bearer authentication, source imports, job/clip/artifact access, reviews, account status and live watch controls; [reference](api.md) |
+| Private API | Owner bearer authentication, source imports, job/clip/artifact access, reviews, account status and live watch controls, recording scans and picks; [reference](api.md) |
+| Manual scans | "Find moments" for public YouTube recordings and Twitch VODs: resumable audio-only chunk scans, merged candidates with coverage/gaps, owner picks queued as one production run each; real-network smoke scan of a 52-minute recording in 29 seconds |
 | Live intake | Persisted observation/intent, recorder assignment, rolling segments, pinned source windows and automatic queue submission |
 | Providers | Public YouTube development; optional Twitch metadata/media adapters. Authenticated chat and token refresh are not implemented |
 | Detection and framing | Audio-change live proposals, saved-source heuristics and conservative static webcam framing; no continuous semantic/chat scanning or webcam tracking |

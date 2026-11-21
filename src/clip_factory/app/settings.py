@@ -7,6 +7,8 @@ from clip_factory.features.jobs import QueuePolicy
 from .components import ComponentConfig, validate_component_config
 
 DEFAULT_QUEUE_POLICY = QueuePolicy()
+MAXIMUM_MANUAL_CLIPS = 200
+MAXIMUM_RUNNING_SCANS = 8
 
 
 @dataclass(frozen=True)
@@ -28,6 +30,8 @@ class ServiceSettings:
     max_running_prepare: int = DEFAULT_QUEUE_POLICY.max_running_prepare
     max_running_render: int = DEFAULT_QUEUE_POLICY.max_running_render
     max_running_media: int = DEFAULT_QUEUE_POLICY.max_running_media
+    manual_max_clips: int = 20
+    max_running_scans: int = 1
 
     def __post_init__(self) -> None:
         validate_component_config(ComponentConfig(self.detector_id, self.ranker_id))
@@ -40,6 +44,10 @@ class ServiceSettings:
             raise ValueError("Storage and upload limits must be positive")
         if min(self.heartbeat_seconds, self.stage_timeout_seconds, self.idle_seconds) <= 0:
             raise ValueError("Worker intervals must be positive")
+        if not 1 <= self.manual_max_clips <= MAXIMUM_MANUAL_CLIPS:
+            raise ValueError(f"Manual clip limit must be between 1 and {MAXIMUM_MANUAL_CLIPS}")
+        if not 1 <= self.max_running_scans <= MAXIMUM_RUNNING_SCANS:
+            raise ValueError(f"Concurrent scans must be between 1 and {MAXIMUM_RUNNING_SCANS}")
 
     def queue_policy(self) -> QueuePolicy:
         return QueuePolicy(
@@ -74,5 +82,11 @@ class ServiceSettings:
             ),
             max_running_media=int(
                 os.getenv("CLIPFARM_MAX_RUNNING_MEDIA", str(defaults.max_running_media))
+            ),
+            manual_max_clips=int(
+                os.getenv("CLIPFARM_MANUAL_MAX_CLIPS", str(defaults.manual_max_clips))
+            ),
+            max_running_scans=int(
+                os.getenv("CLIPFARM_MAX_RUNNING_SCANS", str(defaults.max_running_scans))
             ),
         )

@@ -1,0 +1,32 @@
+from clip_factory.features.jobs import JobQueue
+from clip_factory.features.scans import RecordingScanner, ScanService, ScanStore
+from clip_factory.infrastructure.database import Database
+
+from .settings import ServiceSettings
+
+
+def build_scan_service(database: Database, settings: ServiceSettings) -> ScanService:
+    return ScanService(
+        ScanStore(database),
+        JobQueue(database, settings.queue_policy()),
+        max_candidates=settings.manual_max_clips,
+        detector_id=settings.detector_id,
+        ranker_id=settings.ranker_id,
+    )
+
+
+def scan_once(
+    database: Database,
+    settings: ServiceSettings,
+    worker_id: str,
+    scanner: RecordingScanner | None = None,
+) -> bool:
+    service = build_scan_service(database, settings)
+    # Picks that waited for queue capacity are admitted before any new scan work.
+    service.admit_waiting()
+    scanner = scanner or RecordingScanner(service.store, settings.work_root / "scans")
+    scan = service.store.claim(worker_id, settings.max_running_scans, scanner.policy.lease_seconds)
+    if scan is None:
+        return False
+    scanner.run(scan)
+    return True

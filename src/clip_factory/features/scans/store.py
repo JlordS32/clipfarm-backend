@@ -1,0 +1,326 @@
+from dataclasses import dataclass
+from typing import Any
+from uuid import uuid4
+
+from psycopg import Connection
+from psycopg.types.json import Jsonb
+
+from clip_factory.infrastructure.database import Database
+
+from .contracts import (
+    DEFAULT_PAGE_SIZE,
+    MAXIMUM_PAGE_SIZE,
+    CandidateWindow,
+    ScanLeaseLost,
+    ScanRequest,
+    preview_url,
+)
+
+Row = dict[str, Any]
+SCAN_ADMISSION_LOCK = 73120304
+
+
+@dataclass(frozen=True)
+class ChunkOutcome:
+    scanned_through_ms: int
+    elapsed_ms: int
+    detector_state: Row
+    candidate_floor_ms: int
+    covered: tuple[int, int] | None = None
+    gap: tuple[int, int, str] | None = None
+    open_window: CandidateWindow | None = None
+    touched: tuple[CandidateWindow, ...] = ()
+
+
+def _with_interval(intervals: list[list[int]], start_ms: int, end_ms: int) -> list[list[int]]:
+    if intervals and intervals[-1][1] == start_ms:
+        return [*intervals[:-1], [intervals[-1][0], end_ms]]
+    return [*intervals, [start_ms, end_ms]]
+
+
+class ScanStore:
+    def __init__(self, database: Database) -> None:
+        self.db = database
+
+    def create(self, request: ScanRequest, key: str, max_candidates: int, detector: Row) -> Row:
+        with self.db.connection() as connection:
+            connection.execute(
+                "INSERT INTO recording_scans(id,idempotency_key,url,model,detector,max_candidates) "
+                "VALUES(%s,%s,%s,%s,%s,%s) ON CONFLICT(idempotency_key) DO NOTHING",
+                (str(uuid4()), key, request.url, request.model, Jsonb(detector), max_candidates),
+            )
+            scan = connection.execute(
+                "SELECT * FROM recording_scans WHERE idempotency_key=%s", (key,)
+            ).fetchone()
+        assert scan is not None
+        if (scan["url"], scan["model"]) != (request.url, request.model):
+            raise ValueError("Idempotency key already belongs to a different scan")
+        return scan
+
+    def claim(self, worker_id: str, max_running: int, lease_seconds: int) -> Row | None:
+        with self.db.connection() as connection:
+            connection.execute("SELECT pg_advisory_xact_lock(%s)", (SCAN_ADMISSION_LOCK,))
+            running = connection.execute(
+                "SELECT count(*) AS count FROM recording_scans "
+                "WHERE state='scanning' AND lease_until>clock_timestamp()"
+            ).fetchone()
+            assert running is not None
+            if running["count"] >= max_running:
+                return None
+            # Expired scanning leases resume from their last committed chunk.
+            return connection.execute(
+                "UPDATE recording_scans SET state='scanning',worker_id=%s,lease_token=%s,"
+                "lease_until=clock_timestamp()+(%s*interval '1 second'),updated_at=now() "
+                "WHERE id=(SELECT id FROM recording_scans WHERE state='queued' OR "
+                "(state='scanning' AND lease_until<=clock_timestamp()) "
+                "ORDER BY created_at,id FOR UPDATE SKIP LOCKED LIMIT 1) RETURNING *",
+                (worker_id, str(uuid4()), lease_seconds),
+            ).fetchone()
+
+    def _owned(self, connection: Connection[Row], scan_id: str, token: str) -> Row | None:
+        return connection.execute(
+            "SELECT * FROM recording_scans WHERE id=%s AND lease_token=%s AND state='scanning' "
+            "AND lease_until>clock_timestamp() FOR UPDATE",
+            (scan_id, token),
+        ).fetchone()
+
+    def describe(
+        self, scan_id: str, token: str, *, creator: str, duration_ms: int, scan_end_ms: int
+    ) -> None:
+        with self.db.connection() as connection:
+            if self._owned(connection, scan_id, token) is None:
+                raise ScanLeaseLost("Scan lease is no longer active")
+            connection.execute(
+                "UPDATE recording_scans SET creator=%s,duration_ms=%s,scan_end_ms=%s,"
+                "updated_at=now() WHERE id=%s",
+                (creator, duration_ms, scan_end_ms, scan_id),
+            )
+
+    def renew(self, scan_id: str, token: str, lease_seconds: int) -> None:
+        with self.db.connection() as connection:
+            if self._owned(connection, scan_id, token) is None:
+                raise ScanLeaseLost("Scan lease is no longer active")
+            connection.execute(
+                "UPDATE recording_scans SET lease_until=clock_timestamp()+"
+                "(%s*interval '1 second') WHERE id=%s",
+                (lease_seconds, scan_id),
+            )
+
+    def open_window(self, scan: Row) -> CandidateWindow | None:
+        if scan["open_candidate_id"] is None:
+            return None
+        with self.db.connection() as connection:
+            row = connection.execute(
+                "SELECT * FROM scan_candidates WHERE id=%s AND scan_id=%s AND state='available'",
+                (scan["open_candidate_id"], scan["id"]),
+            ).fetchone()
+        if row is None:
+            return None
+        return CandidateWindow(
+            row["start_ms"],
+            row["end_ms"],
+            row["anchor_ms"],
+            row["strength"],
+            int(row["evidence"]["signals"]),
+            row["id"],
+        )
+
+    def record_chunk(
+        self, scan_id: str, token: str, lease_seconds: int, outcome: ChunkOutcome
+    ) -> CandidateWindow | None:
+        # Coverage, candidates and detector state commit together, so a restart resumes
+        # exactly after the last recorded chunk.
+        with self.db.connection() as connection:
+            scan = self._owned(connection, scan_id, token)
+            if scan is None:
+                raise ScanLeaseLost("Scan lease is no longer active")
+            coverage = scan["coverage"]
+            if outcome.covered is not None:
+                coverage = _with_interval(coverage, *outcome.covered)
+            gaps = scan["gaps"]
+            if outcome.gap is not None:
+                start_ms, end_ms, reason = outcome.gap
+                gaps = [*gaps, {"start_ms": start_ms, "end_ms": end_ms, "reason": reason}]
+            failures = 0 if outcome.covered is not None else scan["consecutive_failures"] + 1
+
+            for window in outcome.touched:
+                self._persist_window(connection, scan, window)
+            suppressed = self._enforce_cap(connection, scan)
+            open_window = outcome.open_window
+            # A picked or evicted candidate is frozen; later signals start a new window.
+            if open_window is not None and (
+                open_window.id in suppressed
+                or connection.execute(
+                    "SELECT 1 FROM scan_candidates WHERE id=%s AND state='available'",
+                    (open_window.id,),
+                ).fetchone()
+                is None
+            ):
+                open_window = None
+
+            connection.execute(
+                "UPDATE recording_scans SET coverage=%s,gaps=%s,scanned_through_ms=%s,"
+                "scan_elapsed_ms=%s,detector_state=%s,open_candidate_id=%s,candidate_floor_ms=%s,"
+                "consecutive_failures=%s,suppressed_candidates=suppressed_candidates+%s,"
+                "lease_until=clock_timestamp()+(%s*interval '1 second'),updated_at=now() "
+                "WHERE id=%s",
+                (
+                    Jsonb(coverage),
+                    Jsonb(gaps),
+                    outcome.scanned_through_ms,
+                    outcome.elapsed_ms,
+                    Jsonb(outcome.detector_state),
+                    open_window.id if open_window is not None else None,
+                    outcome.candidate_floor_ms,
+                    failures,
+                    len(suppressed),
+                    lease_seconds,
+                    scan_id,
+                ),
+            )
+            return open_window
+
+    def _persist_window(
+        self, connection: Connection[Row], scan: Row, window: CandidateWindow
+    ) -> None:
+        values = (
+            window.start_ms,
+            window.end_ms,
+            window.anchor_ms,
+            window.strength,
+            Jsonb(window.evidence()),
+            preview_url(scan["url"], window.start_ms),
+        )
+        if window.id is not None:
+            connection.execute(
+                "UPDATE scan_candidates SET start_ms=%s,end_ms=%s,anchor_ms=%s,strength=%s,"
+                "evidence=%s,preview_url=%s,updated_at=now() WHERE id=%s AND state='available'",
+                (*values, window.id),
+            )
+            return
+        row = connection.execute(
+            "INSERT INTO scan_candidates(scan_id,start_ms,end_ms,anchor_ms,strength,evidence,"
+            "preview_url) VALUES(%s,%s,%s,%s,%s,%s,%s) RETURNING id",
+            (scan["id"], *values),
+        ).fetchone()
+        assert row is not None
+        window.id = int(row["id"])
+
+    def _enforce_cap(self, connection: Connection[Row], scan: Row) -> set[int]:
+        # Keep the strongest candidates; picked candidates are never evicted.
+        # The outer state check is re-evaluated against rows picked concurrently.
+        rows = connection.execute(
+            "DELETE FROM scan_candidates WHERE state='available' AND id IN (SELECT id "
+            "FROM scan_candidates WHERE scan_id=%s AND state='available' "
+            "ORDER BY strength DESC,id OFFSET GREATEST(0,%s-(SELECT count(*) "
+            "FROM scan_candidates WHERE scan_id=%s AND state<>'available'))) RETURNING id",
+            (scan["id"], scan["max_candidates"], scan["id"]),
+        ).fetchall()
+        return {int(row["id"]) for row in rows}
+
+    def finish(self, scan_id: str, token: str, state: str, reason: str | None = None) -> bool:
+        with self.db.connection() as connection:
+            return (
+                connection.execute(
+                    "UPDATE recording_scans SET state=%s,reason=%s,lease_token=NULL,"
+                    "lease_until=NULL,open_candidate_id=NULL,finished_at=now(),updated_at=now() "
+                    "WHERE id=%s AND lease_token=%s AND state='scanning' RETURNING id",
+                    (state, reason, scan_id, token),
+                ).fetchone()
+                is not None
+            )
+
+    def cancel(self, scan_id: str) -> Row:
+        with self.db.connection() as connection:
+            scan = connection.execute(
+                "UPDATE recording_scans SET state='cancelled',reason='owner_cancelled',"
+                "lease_token=NULL,lease_until=NULL,open_candidate_id=NULL,finished_at=now(),"
+                "updated_at=now() WHERE id=%s AND state IN ('queued','scanning') RETURNING *",
+                (scan_id,),
+            ).fetchone()
+            if scan is None:
+                scan = connection.execute(
+                    "SELECT * FROM recording_scans WHERE id=%s", (scan_id,)
+                ).fetchone()
+        if scan is None:
+            raise LookupError("Scan not found")
+        return scan
+
+    def get(self, scan_id: str) -> Row | None:
+        with self.db.connection() as connection:
+            scan = connection.execute(
+                "SELECT * FROM recording_scans WHERE id=%s", (scan_id,)
+            ).fetchone()
+            if scan is not None:
+                scan["candidates"] = connection.execute(
+                    "SELECT * FROM scan_candidates WHERE scan_id=%s ORDER BY start_ms,id",
+                    (scan_id,),
+                ).fetchall()
+        return scan
+
+    def list_scans(self, limit: int = DEFAULT_PAGE_SIZE, before: str | None = None) -> list[Row]:
+        with self.db.connection() as connection:
+            return connection.execute(
+                "SELECT s.id,s.url,s.model,s.state,s.reason,s.creator,s.duration_ms,"
+                "s.scan_end_ms,s.scanned_through_ms,s.max_candidates,s.suppressed_candidates,"
+                "s.created_at,s.updated_at,s.finished_at,(SELECT count(*) FROM scan_candidates c "
+                "WHERE c.scan_id=s.id) AS candidate_count FROM recording_scans s "
+                "WHERE (%s::timestamptz IS NULL OR s.created_at<%s::timestamptz) "
+                "ORDER BY s.created_at DESC,s.id DESC LIMIT %s",
+                (before, before, max(1, min(limit, MAXIMUM_PAGE_SIZE))),
+            ).fetchall()
+
+    def request_picks(self, scan_id: str, candidate_ids: list[int]) -> list[Row]:
+        with self.db.connection() as connection:
+            if (
+                connection.execute(
+                    "SELECT 1 FROM recording_scans WHERE id=%s", (scan_id,)
+                ).fetchone()
+                is None
+            ):
+                raise LookupError("Scan not found")
+            connection.execute(
+                "UPDATE scan_candidates SET state='requested',reason=NULL,picked_at=now(),"
+                "updated_at=now() WHERE scan_id=%s AND id=ANY(%s) AND state='available'",
+                (scan_id, candidate_ids),
+            )
+            return connection.execute(
+                "SELECT c.*,s.url,s.model FROM scan_candidates c JOIN recording_scans s "
+                "ON s.id=c.scan_id WHERE c.scan_id=%s AND c.id=ANY(%s) ORDER BY c.id",
+                (scan_id, candidate_ids),
+            ).fetchall()
+
+    def waiting_picks(self, limit: int) -> list[Row]:
+        with self.db.connection() as connection:
+            return connection.execute(
+                "SELECT c.*,s.url,s.model FROM scan_candidates c JOIN recording_scans s "
+                "ON s.id=c.scan_id WHERE c.state='requested' ORDER BY c.picked_at,c.id LIMIT %s",
+                (limit,),
+            ).fetchall()
+
+    def mark_queued(self, candidate_id: int, run_id: str) -> None:
+        # Accepting 'available' keeps the run tied if a concurrent admission released the pick;
+        # the deterministic idempotency key yields the same run either way.
+        with self.db.connection() as connection:
+            connection.execute(
+                "UPDATE scan_candidates SET state='queued',run_id=%s,reason=NULL,"
+                "queued_at=COALESCE(queued_at,now()),updated_at=now() "
+                "WHERE id=%s AND state IN ('available','requested','queued')",
+                (run_id, candidate_id),
+            )
+
+    def mark_waiting(self, candidate_id: int, reason: str) -> None:
+        with self.db.connection() as connection:
+            connection.execute(
+                "UPDATE scan_candidates SET reason=%s,updated_at=now() "
+                "WHERE id=%s AND state='requested'",
+                (reason, candidate_id),
+            )
+
+    def release_pick(self, candidate_id: int, reason: str) -> None:
+        with self.db.connection() as connection:
+            connection.execute(
+                "UPDATE scan_candidates SET state='available',reason=%s,updated_at=now() "
+                "WHERE id=%s AND state='requested'",
+                (reason, candidate_id),
+            )

@@ -1,4 +1,4 @@
-from .audio import audio_energy
+from .audio import audio_energy, pcm_energy
 from .evidence import (
     FRAME_SAMPLER_ID,
     WHISPER_TRANSCRIBER_ID,
@@ -42,6 +42,7 @@ __all__ = [
     "Word",
     "audio_energy",
     "inspect_media",
+    "pcm_energy",
     "sample_frames",
     "validate_render",
 ]

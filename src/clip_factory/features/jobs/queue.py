@@ -73,6 +73,9 @@ class JobQueue:
     def get_run(self, run_id: str) -> Row | None:
         return queries.get_run(self.db, run_id)
 
+    def run_summaries(self, run_ids: list[str]) -> list[Row]:
+        return queries.run_summaries(self.db, run_ids)
+
     def list_runs(self, limit: int = 50, before: str | None = None) -> list[Row]:
         return queries.list_runs(self.db, limit, before)
 

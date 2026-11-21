@@ -26,7 +26,13 @@ def audio_energy(source: Path, scratch: Path) -> list[float]:
         capture_output=True,
         timeout=120,
     )
+    return pcm_energy(wav)
+
+
+def pcm_energy(wav: Path) -> list[float]:
+    # Per-second RMS level in dBFS of a 16-bit mono WAV.
     with wave.open(str(wav)) as incoming:
+        sample_rate = incoming.getframerate()
         samples = np.frombuffer(incoming.readframes(incoming.getnframes()), dtype=np.int16).astype(
             float
         )

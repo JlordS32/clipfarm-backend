@@ -25,6 +25,11 @@ All successful responses are 200 unless specified.
 | GET    | `/health/live`                  | `{"status":"live"}`; process liveness                                               |
 | GET    | `/health/ready`                 | `{"status":"ready"}` or 503 `{"status":"unavailable"}`; database/schema readiness |
 | POST | `/v1/imports` | 202 for a queued or reused manual video-link run |
+| POST   | `/v1/scans`                     | 202 for a queued or reused recording scan                                             |
+| GET    | `/v1/scans`                     | Scan array with `candidate_count`                                                     |
+| GET    | `/v1/scans/{scan_id}`           | Scan with coverage, gaps and candidates, each with its production run summary         |
+| POST   | `/v1/scans/{scan_id}/picks`     | Per-candidate pick results                                                            |
+| POST   | `/v1/scans/{scan_id}/cancel`    | Updated scan                                                                          |
 | GET    | `/v1/jobs`                      | Run array                                                                             |
 | GET    | `/v1/jobs/{run_id}`             | Run with stage jobs and invocation records                                            |
 | POST   | `/v1/jobs/{run_id}/cancel`      | Updated run                                                                           |
@@ -64,6 +69,37 @@ The worker retrieves the selected window during `prepare`. Editorial execution m
 `source_metadata.video_link` records the canonical URL and requested bounds. After preparation, `source_metadata.credit` records the creator, source URL and offset, and `source_metadata.media_artifact_id` identifies the stored source window.
 
 Equivalent link forms with the same bounds and model reuse a run. Reusing an idempotency key for a different window or configuration returns 409. Inspect the job state after a failure and use the existing retry endpoint when eligible.
+
+## Manual recording scans
+
+"Find moments" scans a whole public YouTube recording or Twitch VOD for candidate moments, then waits for the owner to pick which ones to produce. Use the time-range import above for known timestamps.
+
+`POST /v1/scans` requires an `Idempotency-Key` of 1-200 characters and accepts `{"url": "...", "model": "..."}` with the same link and model rules as manual clipping. HTTP 202 returns the scan. Repeating the key returns the same scan; reusing it for a different link or model returns 409. Scanning happens in the separate `clipfarm-service scanner` process, uses audio only and makes no model calls.
+
+A scan contains `id`, `url`, `model`, `state`, `reason`, `creator`, `duration_ms`, `scan_end_ms`, `scanned_through_ms`, `coverage`, `gaps`, `detector`, `max_candidates`, `suppressed_candidates` and timestamps. `GET /v1/scans/{scan_id}` adds `candidates`.
+
+| State | Meaning |
+|---|---|
+| `queued`, `scanning` | Waiting for or held by a scanner; candidates found so far are already listed |
+| `ready` | The whole planned range was scanned and candidates were found |
+| `no_candidates` | The whole planned range was scanned and nothing was proposed |
+| `partial` | Some of the recording was not analyzed; `coverage` lists `[start_ms, end_ms]` intervals that were, `gaps` lists `{start_ms, end_ms, reason}`, and `reason` is `media_unavailable`, `scan_time_limit`, `recording_length_limit` or `coverage_gaps` |
+| `failed` | No usable coverage; `reason` is `recording_unavailable` or `media_unavailable` |
+| `cancelled` | Stopped by the owner; found candidates remain pickable |
+
+Each candidate has `id`, `start_ms`/`end_ms` (original recording timestamps of a source window of at most 120 seconds), `anchor_ms` (strongest signal), `strength` (peak audio rise in dB over the recording's rolling baseline; relative within this recording, not a highlight probability), `evidence` (`summary` explains why it was proposed), `preview_url` (recording link at the window start), `state` (`available`, `requested`, `queued`), `reason`, `run_id` and `run` (`state`, `disposition`, `revision`, `current_revision_id`, `approved_revision_id`, or null). A scan keeps at most `max_candidates` (`CLIPFARM_MANUAL_MAX_CLIPS`), choosing the strongest; picked candidates are never dropped.
+
+`POST /v1/scans/{scan_id}/picks` accepts `{"candidate_ids": [3, 7]}` (1-50 IDs) and returns `{"results": [...]}` with one entry per ID:
+
+| `status` | Meaning |
+|---|---|
+| `queued` | A production run was created; `run_id` is included |
+| `existing` | Already picked; the same `run_id` is returned |
+| `waiting` | `reason` `queue_capacity`: the pick is kept and queued automatically when capacity frees |
+| `failed` | `reason` `submission_rejected`: the candidate is available to pick again |
+| `unknown` | No such candidate in this scan |
+
+Each pick creates one manual video-link run for the candidate window, with `source_metadata.origin` recording `scan_id`, `candidate_id` and `anchor_ms`. Editorial chooses the final cut within the window and can reject or request review as for any manual clip; the result stays attached to the candidate through `run_id`. Repeated or concurrent picks of one candidate return the same run. Zero picks create zero runs. Retry a failed run with `/v1/jobs/{run_id}/retry`. `POST /v1/scans/{scan_id}/cancel` stops a queued or running scan and returns the scan; repeating it is harmless.
 
 ## Jobs
 

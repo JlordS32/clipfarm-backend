@@ -6,6 +6,7 @@ from psycopg.types.json import Jsonb
 
 from clip_factory.infrastructure.database import Database
 
+from .errors import QueueCapacityReached
 from .policy import QueuePolicy
 from .records import ARTIFACT_PATTERN, Row, lock_admission, record_event
 
@@ -55,7 +56,7 @@ def submit(
         ).fetchone()
         assert counts is not None
         if counts["total"] >= policy.max_backlog or counts["stream"] >= policy.max_stream_backlog:
-            raise ValueError("Queue admission capacity reached")
+            raise QueueCapacityReached("Queue admission capacity reached")
         connection.execute(
             "INSERT INTO streams(stream_key) VALUES(%s) ON CONFLICT DO NOTHING", (stream_key,)
         )

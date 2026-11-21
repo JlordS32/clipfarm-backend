@@ -11,7 +11,7 @@ Updated 21 November 2026. Implemented backend behavior is summarized in [status]
 
 ## Next workstream
 
-- [ ] Implement the separately delegated frontend for watch configuration, operational status, authenticated playback and exact-revision review using [the API](api.md) and [handoff](frontend-backend-handoff.md).
+- [ ] Implement the separately delegated frontend for watch configuration, operational status, "Find moments" scans and picks, authenticated playback and exact-revision review using [the API](api.md) and [handoff](frontend-backend-handoff.md).
 
 ## Deferred or optional
 
