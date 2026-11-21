@@ -4,7 +4,13 @@ from typing import Annotated, Any
 
 from fastapi import FastAPI, Header, HTTPException, Query
 
-from .contracts import DEFAULT_PAGE_SIZE, MAXIMUM_PAGE_SIZE, PickCommand, ScanRequest
+from .contracts import (
+    DEFAULT_PAGE_SIZE,
+    MAXIMUM_PAGE_SIZE,
+    PickCommand,
+    RenameCommand,
+    ScanRequest,
+)
 from .service import ScanService
 
 MAXIMUM_IDEMPOTENCY_LENGTH = 200
@@ -40,6 +46,10 @@ def register_scan_routes(app: FastAPI, scans: ScanService, sanitize: Callable[[A
     @app.post("/v1/scans/{scan_id}/cancel")
     def cancel_scan(scan_id: str) -> Any:
         return sanitize(scans.cancel(scan_id))
+
+    @app.post("/v1/scans/{scan_id}/name")
+    def rename_scan(scan_id: str, command: RenameCommand) -> Any:
+        return sanitize(scans.rename(scan_id, command.name))
 
     @app.post("/v1/scans/{scan_id}/picks")
     def pick_candidates(scan_id: str, command: PickCommand) -> Any:

@@ -202,7 +202,7 @@ class RecordingScanTests(unittest.TestCase):
     def setUp(self) -> None:
         with self.db.connection() as connection:
             connection.execute(
-                "TRUNCATE recording_scans,scan_candidates,streams,account_state "
+                "TRUNCATE recording_scans,scan_candidates,streams,account_state,events "
                 "RESTART IDENTITY CASCADE"
             )
             connection.execute("INSERT INTO account_state(id) VALUES(1)")
@@ -265,6 +265,13 @@ class RecordingScanTests(unittest.TestCase):
         self.assertTrue(boundary[0]["preview_url"].startswith(RECORDING_URL + "&t="))
         self.assertEqual(self.count("runs"), 0)
         self.assertEqual(self.count("invocations"), 0)
+        with self.db.connection() as connection:
+            events = connection.execute(
+                "SELECT kind,data FROM events WHERE kind LIKE 'scan_%' ORDER BY id"
+            ).fetchall()
+        self.assertEqual([event["kind"] for event in events], ["scan_created", "scan_finished"])
+        self.assertEqual(events[1]["data"]["moments"], 3)
+        self.assertEqual(events[1]["data"]["state"], "ready")
 
     def test_restart_resumes_after_last_recorded_chunk(self) -> None:
         scan = self.start_scan()
@@ -529,6 +536,29 @@ class ScanApiTests(unittest.TestCase):
         )
         self.assertEqual(conflict.status_code, 409)
         self.assertEqual(invalid.status_code, 422)
+
+    def test_recordings_can_be_named_renamed_and_cleared(self) -> None:
+        headers = {**self.headers, "Idempotency-Key": "named-scan"}
+        created = self.client.post(
+            "/v1/scans",
+            json={"url": RECORDING_URL, "model": "gpt-test", "name": "  Kai Cenat Live  "},
+            headers=headers,
+        ).json()
+        self.assertEqual(created["name"], "Kai Cenat Live")
+        listed = self.client.get("/v1/scans", headers=self.headers).json()
+        self.assertEqual(listed[0]["name"], "Kai Cenat Live")
+
+        path = f"/v1/scans/{created['id']}/name"
+        renamed = self.client.post(path, json={"name": "Rodeo night"}, headers=self.headers)
+        self.assertEqual(renamed.json()["name"], "Rodeo night")
+        cleared = self.client.post(path, json={"name": "   "}, headers=self.headers)
+        self.assertIsNone(cleared.json()["name"])
+        too_long = self.client.post(path, json={"name": "x" * 121}, headers=self.headers)
+        self.assertEqual(too_long.status_code, 422)
+        missing = self.client.post(
+            "/v1/scans/missing/name", json={"name": "x"}, headers=self.headers
+        )
+        self.assertEqual(missing.status_code, 404)
 
     def test_picks_report_each_candidate_and_cancel_is_idempotent(self) -> None:
         headers = {**self.headers, "Idempotency-Key": "scan-key"}

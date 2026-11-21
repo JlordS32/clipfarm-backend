@@ -14,6 +14,7 @@ MAXIMUM_PICKS_PER_REQUEST = 50
 DEFAULT_PAGE_SIZE = 50
 MAXIMUM_PAGE_SIZE = 100
 MILLISECONDS_PER_SECOND = 1000
+MAXIMUM_NAME_LENGTH = 120
 
 
 def _scan_detector_policy() -> LiveSignalPolicy:
@@ -58,11 +59,35 @@ class ScanRequest(BaseModel):
 
     url: str = Field(min_length=1, max_length=2000)
     model: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$")
+    name: str | None = Field(default=None, max_length=MAXIMUM_NAME_LENGTH)
 
     @field_validator("url")
     @classmethod
     def canonical_url(cls, value: str) -> str:
         return canonical_recording_url(value)
+
+    @field_validator("name")
+    @classmethod
+    def trimmed_name(cls, value: str | None) -> str | None:
+        return _trimmed(value)
+
+
+class RenameCommand(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    # Null clears the name, so the recording falls back to its creator.
+    name: str | None = Field(max_length=MAXIMUM_NAME_LENGTH)
+
+    @field_validator("name")
+    @classmethod
+    def trimmed_name(cls, value: str | None) -> str | None:
+        return _trimmed(value)
+
+
+def _trimmed(value: str | None) -> str | None:
+    if value is None:
+        return None
+    return value.strip() or None
 
 
 class PickCommand(BaseModel):

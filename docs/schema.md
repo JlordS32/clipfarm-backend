@@ -1,6 +1,6 @@
 # Database schema
 
-Current PostgreSQL schema, 21 November 2026, after migrations 001-009. This document is a source of truth for table meaning, ownership and allowed values. The executable source is [the migrations](../src/clip_factory/infrastructure/migrations/); a schema change must update both in the same commit.
+Current PostgreSQL schema, 21 November 2026, after migrations 001-010. This document is a source of truth for table meaning, ownership and allowed values. The executable source is [the migrations](../src/clip_factory/infrastructure/migrations/); a schema change must update both in the same commit.
 
 ## Migrations
 
@@ -20,6 +20,7 @@ Current PostgreSQL schema, 21 November 2026, after migrations 001-009. This docu
 | 7       | `007_recording_scans.sql`     | Manual recording scans and their candidates                                         |
 | 8       | `008_app_settings.sql`        | Owner-editable operational settings                                                 |
 | 9       | `009_process_heartbeats.sql`  | Scanner and worker heartbeats                                                       |
+| 10      | `010_recording_names.sql`     | Owner-given recording names                                                         |
 
 ## Ownership
 
@@ -161,7 +162,7 @@ Append-only audit log.
 | -------------- | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `id`         | bigint identity PK     | API pages by descending ID                                                                                                                                                                                                  |
 | `run_id`     | text FK `runs`, null | Null for account-level events                                                                                                                                                                                               |
-| `kind`       | text                   | `submitted`, `claimed`, `completed`, `failed`, `cancelled`, `retried`, `expired`, `lease_expired`, `invocation_reserved`, `invocation_reconciled`, `account_state`, `account_resumed`, `reviewed`, `settings_updated` |
+| `kind`       | text                   | `submitted`, `claimed`, `completed`, `failed`, `cancelled`, `retried`, `expired`, `lease_expired`, `invocation_reserved`, `invocation_reconciled`, `account_state`, `account_resumed`, `reviewed`, `settings_updated`, `scan_created`, `scan_finished` (scan events have a null `run_id` and carry `scan_id`, `name` and, when finished, `state`, `reason` and `moments`) |
 | `data`       | jsonb, default `{}`  | Kind-specific detail such as stage, next stage or state                                                                                                                                                                     |
 | `created_at` | timestamptz            |                                                                                                                                                                                                                             |
 
@@ -308,6 +309,7 @@ One owner-requested scan of a public YouTube recording or Twitch VOD. The scanne
 | `idempotency_key` | text, unique | Repeating the key returns the same scan; a different URL or model is rejected |
 | `url` | text | Canonical recording URL |
 | `model` | text | Editorial model used for every production run picked from this scan |
+| `name` | text, null, 1-120 characters | Owner-given name; null falls back to the creator |
 | `state` | text, check | `queued`, `scanning`, `ready` (full coverage, candidates found), `no_candidates` (full coverage, none found), `partial` (some coverage missing), `failed` (no usable coverage), `cancelled` |
 | `reason` | text, null | `recording_unavailable`, `media_unavailable`, `scan_time_limit`, `recording_length_limit`, `coverage_gaps`, `owner_cancelled` |
 | `creator`, `duration_ms` | text, bigint; null | From the provider when the scan starts |

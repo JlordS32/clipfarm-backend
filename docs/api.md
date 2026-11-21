@@ -29,6 +29,7 @@ All successful responses are 200 unless specified.
 | GET    | `/v1/scans`                     | Scan array with `candidate_count`                                                     |
 | GET    | `/v1/scans/{scan_id}`           | Scan with coverage, gaps and candidates, each with its production run summary         |
 | POST   | `/v1/scans/{scan_id}/picks`     | Per-candidate pick results                                                            |
+| POST   | `/v1/scans/{scan_id}/name`      | Renamed scan                                                                          |
 | POST   | `/v1/scans/{scan_id}/cancel`    | Updated scan                                                                          |
 | GET    | `/v1/processes`                 | Scanner and worker heartbeats and online counts                                      |
 | GET    | `/v1/settings`                  | Effective operational settings and a read-only environment summary                    |
@@ -77,9 +78,9 @@ Equivalent link forms with the same bounds and model reuse a run. Reusing an ide
 
 "Find moments" scans a whole public YouTube recording or Twitch VOD for candidate moments, then waits for the owner to pick which ones to produce. Use the time-range import above for known timestamps.
 
-`POST /v1/scans` requires an `Idempotency-Key` of 1-200 characters and accepts `{"url": "...", "model": "..."}` with the same link and model rules as manual clipping. HTTP 202 returns the scan. Repeating the key returns the same scan; reusing it for a different link or model returns 409. Scanning happens in the separate `clipfarm scanner` process, uses audio only and makes no model calls.
+`POST /v1/scans` requires an `Idempotency-Key` of 1-200 characters and accepts `{"url": "...", "model": "...", "name": "..."}` with the same link and model rules as manual clipping; `name` is optional (trimmed, at most 120 characters). HTTP 202 returns the scan. Repeating the key returns the same scan; reusing it for a different link or model returns 409. Scanning happens in the separate `clipfarm scanner` process, uses audio only and makes no model calls.
 
-A scan contains `id`, `url`, `model`, `state`, `reason`, `creator`, `duration_ms`, `scan_end_ms`, `scanned_through_ms`, `coverage`, `gaps`, `detector`, `max_candidates`, `suppressed_candidates` and timestamps. `GET /v1/scans/{scan_id}` adds `candidates`.
+A scan contains `id`, `url`, `model`, `name` (null until set), `state`, `reason`, `creator`, `duration_ms`, `scan_end_ms`, `scanned_through_ms`, `coverage`, `gaps`, `detector`, `max_candidates`, `suppressed_candidates` and timestamps. `GET /v1/scans/{scan_id}` adds `candidates`.
 
 | State | Meaning |
 |---|---|
@@ -102,7 +103,7 @@ Each candidate has `id`, `start_ms`/`end_ms` (original recording timestamps of a
 | `failed` | `reason` `submission_rejected`: the candidate is available to pick again |
 | `unknown` | No such candidate in this scan |
 
-Each pick creates one manual video-link run for the candidate window, with `source_metadata.origin` recording `scan_id`, `candidate_id` and `anchor_ms`. Editorial chooses the final cut within the window and can reject or request review as for any manual clip; the result stays attached to the candidate through `run_id`. Repeated or concurrent picks of one candidate return the same run. Zero picks create zero runs. Retry a failed run with `/v1/jobs/{run_id}/retry`. `POST /v1/scans/{scan_id}/cancel` stops a queued or running scan and returns the scan; repeating it is harmless.
+Each pick creates one manual video-link run for the candidate window, with `source_metadata.origin` recording `scan_id`, `candidate_id` and `anchor_ms`. Editorial chooses the final cut within the window and can reject or request review as for any manual clip; the result stays attached to the candidate through `run_id`. Repeated or concurrent picks of one candidate return the same run. Zero picks create zero runs. Retry a failed run with `/v1/jobs/{run_id}/retry`. `POST /v1/scans/{scan_id}/name` accepts `{"name": "..."}` (at most 120 characters; blank or null clears it) and returns the scan; 404 for an unknown scan. `POST /v1/scans/{scan_id}/cancel` stops a queued or running scan and returns the scan; repeating it is harmless.
 
 ## Processes
 

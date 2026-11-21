@@ -40,6 +40,9 @@ class ScanService:
     def cancel(self, scan_id: str) -> Row:
         return self.store.cancel(scan_id)
 
+    def rename(self, scan_id: str, name: str | None) -> Row:
+        return self.store.rename(scan_id, name)
+
     def get(self, scan_id: str) -> Row | None:
         scan = self.store.get(scan_id)
         if scan is None:

@@ -5,6 +5,7 @@ from uuid import uuid4
 from psycopg import Connection
 from psycopg.types.json import Jsonb
 
+from clip_factory.features.jobs import record_event
 from clip_factory.infrastructure.database import Database
 
 from .contracts import (
@@ -38,20 +39,35 @@ def _with_interval(intervals: list[list[int]], start_ms: int, end_ms: int) -> li
     return [*intervals, [start_ms, end_ms]]
 
 
+def _scan_event(scan: Row) -> Row:
+    return {"scan_id": scan["id"], "name": scan["name"] or scan["creator"] or scan["url"]}
+
+
 class ScanStore:
     def __init__(self, database: Database) -> None:
         self.db = database
 
     def create(self, request: ScanRequest, key: str, max_candidates: int, detector: Row) -> Row:
         with self.db.connection() as connection:
-            connection.execute(
-                "INSERT INTO recording_scans(id,idempotency_key,url,model,detector,max_candidates) "
-                "VALUES(%s,%s,%s,%s,%s,%s) ON CONFLICT(idempotency_key) DO NOTHING",
-                (str(uuid4()), key, request.url, request.model, Jsonb(detector), max_candidates),
-            )
+            inserted = connection.execute(
+                "INSERT INTO recording_scans(id,idempotency_key,url,model,name,detector,"
+                "max_candidates) VALUES(%s,%s,%s,%s,%s,%s,%s) ON CONFLICT(idempotency_key) DO NOTHING "
+                "RETURNING id",
+                (
+                    str(uuid4()),
+                    key,
+                    request.url,
+                    request.model,
+                    request.name,
+                    Jsonb(detector),
+                    max_candidates,
+                ),
+            ).fetchone()
             scan = connection.execute(
                 "SELECT * FROM recording_scans WHERE idempotency_key=%s", (key,)
             ).fetchone()
+            if inserted is not None and scan is not None:
+                record_event(connection, None, "scan_created", _scan_event(scan))
         assert scan is not None
         if (scan["url"], scan["model"]) != (request.url, request.model):
             raise ValueError("Idempotency key already belongs to a different scan")
@@ -220,15 +236,29 @@ class ScanStore:
 
     def finish(self, scan_id: str, token: str, state: str, reason: str | None = None) -> bool:
         with self.db.connection() as connection:
-            return (
-                connection.execute(
-                    "UPDATE recording_scans SET state=%s,reason=%s,lease_token=NULL,"
-                    "lease_until=NULL,open_candidate_id=NULL,finished_at=now(),updated_at=now() "
-                    "WHERE id=%s AND lease_token=%s AND state='scanning' RETURNING id",
-                    (state, reason, scan_id, token),
+            scan = connection.execute(
+                "UPDATE recording_scans SET state=%s,reason=%s,lease_token=NULL,"
+                "lease_until=NULL,open_candidate_id=NULL,finished_at=now(),updated_at=now() "
+                "WHERE id=%s AND lease_token=%s AND state='scanning' RETURNING *",
+                (state, reason, scan_id, token),
+            ).fetchone()
+            if scan is not None:
+                count = connection.execute(
+                    "SELECT count(*) AS count FROM scan_candidates WHERE scan_id=%s", (scan_id,)
                 ).fetchone()
-                is not None
-            )
+                assert count is not None
+                record_event(
+                    connection,
+                    None,
+                    "scan_finished",
+                    {
+                        **_scan_event(scan),
+                        "state": state,
+                        "reason": reason,
+                        "moments": count["count"],
+                    },
+                )
+            return scan is not None
 
     def cancel(self, scan_id: str) -> Row:
         with self.db.connection() as connection:
@@ -261,7 +291,7 @@ class ScanStore:
     def list_scans(self, limit: int = DEFAULT_PAGE_SIZE, before: str | None = None) -> list[Row]:
         with self.db.connection() as connection:
             return connection.execute(
-                "SELECT s.id,s.url,s.model,s.state,s.reason,s.creator,s.duration_ms,"
+                "SELECT s.id,s.url,s.model,s.name,s.state,s.reason,s.creator,s.duration_ms,"
                 "s.scan_end_ms,s.scanned_through_ms,s.max_candidates,s.suppressed_candidates,"
                 "s.created_at,s.updated_at,s.finished_at,(SELECT count(*) FROM scan_candidates c "
                 "WHERE c.scan_id=s.id) AS candidate_count FROM recording_scans s "
@@ -269,6 +299,16 @@ class ScanStore:
                 "ORDER BY s.created_at DESC,s.id DESC LIMIT %s",
                 (before, before, max(1, min(limit, MAXIMUM_PAGE_SIZE))),
             ).fetchall()
+
+    def rename(self, scan_id: str, name: str | None) -> Row:
+        with self.db.connection() as connection:
+            scan = connection.execute(
+                "UPDATE recording_scans SET name=%s,updated_at=now() WHERE id=%s RETURNING *",
+                (name, scan_id),
+            ).fetchone()
+        if scan is None:
+            raise LookupError("Scan not found")
+        return scan
 
     def request_picks(self, scan_id: str, candidate_ids: list[int]) -> list[Row]:
         with self.db.connection() as connection:
