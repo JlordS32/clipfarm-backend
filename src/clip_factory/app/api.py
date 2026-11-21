@@ -19,6 +19,7 @@ from clip_factory.features.api import (
 )
 from clip_factory.features.clips import ClipReviews
 from clip_factory.features.jobs import JobQueue
+from clip_factory.features.processes import HeartbeatStore, register_process_routes
 from clip_factory.features.scans import register_scan_routes
 from clip_factory.features.settings import SettingsStore, register_settings_routes
 from clip_factory.features.storage import FilesystemArtifactStore
@@ -107,6 +108,7 @@ def create_app(settings: ServiceSettings, database: Database | None = None) -> F
         build_scan_service(db, settings, lambda: effective_settings(db, settings)),
         public_data,
     )
+    register_process_routes(app, HeartbeatStore(db), public_data)
     register_settings_routes(
         app,
         SettingsStore(db),

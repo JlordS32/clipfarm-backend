@@ -1,5 +1,6 @@
 import argparse
 import json
+import os
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -14,9 +15,10 @@ from clip_factory.app.local_env import load_local_environment
 from clip_factory.app.operational import effective_settings
 from clip_factory.app.scanning import scan_once
 from clip_factory.app.settings import ServiceSettings
-from clip_factory.app.worker.supervisor import worker_once
+from clip_factory.app.worker.supervisor import stage_python, worker_once
 from clip_factory.features.imports import SourceCredit, SourceRegistrar
 from clip_factory.features.jobs import JobQueue
+from clip_factory.features.processes import ChildSpec, Heartbeat, HeartbeatStore, Supervisor
 from clip_factory.features.storage import (
     FilesystemArtifactStore,
     RetentionPolicy,
@@ -25,10 +27,43 @@ from clip_factory.features.storage import (
 from clip_factory.infrastructure.database import Database
 
 
+def background_processes(workers: int) -> list[ChildSpec]:
+    environment = dict(os.environ)
+    # Launch the base interpreter directly so stopping a child cannot orphan a venv redirector.
+    python = stage_python(environment)
+    module = "clip_factory.app.commands.service"
+    specs = [ChildSpec("scanner", [python, "-m", module, "scanner"], environment)]
+    specs += [
+        ChildSpec(f"worker-{number}", [python, "-m", module, "worker"], environment)
+        for number in range(1, workers + 1)
+    ]
+    return specs
+
+
+def run_loop(
+    args: argparse.Namespace, database: Database, settings: ServiceSettings, worker_id: str
+) -> None:
+    while True:
+        # Settings saved in the UI take effect on the next claim, without a restart.
+        current = effective_settings(database, settings)
+        if args.action == "worker":
+            processed = worker_once(JobQueue(database, current.queue_policy()), current, worker_id)
+        else:
+            processed = scan_once(database, current, worker_id)
+        if args.once:
+            break
+        if not processed:
+            time.sleep(settings.idle_seconds)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="ClipFarm local service and offline tools")
     commands = parser.add_subparsers(dest="action", required=True)
-    commands.add_parser("start", help="Start the local HTTP API")
+    start = commands.add_parser(
+        "start", help="Start the API with a supervised scanner and worker (the whole factory)"
+    )
+    start.add_argument("--api-only", action="store_true", help="Start only the HTTP API")
+    start.add_argument("--workers", type=int, default=1, choices=range(1, 9), metavar="1-8")
     offline_parser = commands.add_parser("offline", help="Process a local file without PostgreSQL")
     offline.configure_parser(offline_parser)
     for name in ["migrate", "status", "resume-account"]:
@@ -54,7 +89,14 @@ def main() -> None:
     load_local_environment(Path.cwd())
     settings = ServiceSettings.from_env()
     if args.action == "start":
-        uvicorn.run(create_app(settings), host=settings.host, port=settings.port)
+        supervisor = None if args.api_only else Supervisor(background_processes(args.workers))
+        if supervisor:
+            supervisor.start()
+        try:
+            uvicorn.run(create_app(settings), host=settings.host, port=settings.port)
+        finally:
+            if supervisor:
+                supervisor.stop()
         return
     database = Database(settings.database_url)
     try:
@@ -86,19 +128,8 @@ def main() -> None:
             print(json.dumps(result))
         elif args.action in {"worker", "scanner"}:
             worker_id = str(uuid4())
-            while True:
-                # Settings saved in the UI take effect on the next claim, without a restart.
-                current = effective_settings(database, settings)
-                if args.action == "worker":
-                    processed = worker_once(
-                        JobQueue(database, current.queue_policy()), current, worker_id
-                    )
-                else:
-                    processed = scan_once(database, current, worker_id)
-                if args.once:
-                    break
-                if not processed:
-                    time.sleep(settings.idle_seconds)
+            with Heartbeat(HeartbeatStore(database), worker_id, args.action):
+                run_loop(args, database, settings, worker_id)
         else:
             actions: dict[str, Callable[[], Any]] = {
                 "status": lambda: queue.list_runs(),

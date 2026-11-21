@@ -1,6 +1,6 @@
 # API reference
 
-Current backend, 21 November 2026. Base URL: `http://127.0.0.1:8000`. Start it with `clipfarm start` after [service setup](service-setup.md). API requests submit commands or read state; separate backend processes perform capture and processing.
+Current backend, 21 November 2026. Base URL: `http://127.0.0.1:8000`. Start it with `clipfarm start` after [service setup](service-setup.md); that also starts a supervised scanner and worker. API requests submit commands or read state; those separate processes perform scanning and processing.
 
 ## Authentication and conventions
 
@@ -30,6 +30,7 @@ All successful responses are 200 unless specified.
 | GET    | `/v1/scans/{scan_id}`           | Scan with coverage, gaps and candidates, each with its production run summary         |
 | POST   | `/v1/scans/{scan_id}/picks`     | Per-candidate pick results                                                            |
 | POST   | `/v1/scans/{scan_id}/cancel`    | Updated scan                                                                          |
+| GET    | `/v1/processes`                 | Scanner and worker heartbeats and online counts                                      |
 | GET    | `/v1/settings`                  | Effective operational settings and a read-only environment summary                    |
 | POST   | `/v1/settings`                  | Save changed operational settings; returns the same shape as GET                      |
 | GET    | `/v1/jobs`                      | Run array                                                                             |
@@ -102,6 +103,10 @@ Each candidate has `id`, `start_ms`/`end_ms` (original recording timestamps of a
 | `unknown` | No such candidate in this scan |
 
 Each pick creates one manual video-link run for the candidate window, with `source_metadata.origin` recording `scan_id`, `candidate_id` and `anchor_ms`. Editorial chooses the final cut within the window and can reject or request review as for any manual clip; the result stays attached to the candidate through `run_id`. Repeated or concurrent picks of one candidate return the same run. Zero picks create zero runs. Retry a failed run with `/v1/jobs/{run_id}/retry`. `POST /v1/scans/{scan_id}/cancel` stops a queued or running scan and returns the scan; repeating it is harmless.
+
+## Processes
+
+`GET /v1/processes` returns `{"processes": [...], "scanners_online": n, "workers_online": n}`. Each process has `role` (`scanner` or `worker`), `host`, `pid`, `started_at`, `last_seen_at` and `online` (a heartbeat within the last 30 seconds). Processes beat every 10 seconds from a background thread, so a long scan or stage still counts as online; a process that stops cleanly removes its row, and rows silent for a day are pruned. With no scanner online, new scans stay `queued`; with no worker online, picks and imports stay queued.
 
 ## Settings
 

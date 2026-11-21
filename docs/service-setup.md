@@ -37,7 +37,7 @@ The local API binds to `127.0.0.1:8000`. Upload defaults are 128 MiB per file an
 
 ## Scan recordings for moments
 
-`POST /v1/scans` records a scan request; the separate scanner process does the work. Run it continuously in its own configured terminal:
+`POST /v1/scans` records a scan request; the separate scanner process does the work. `clipfarm start` runs one for you; to run one separately (for example with `clipfarm start --api-only`):
 
 ```powershell
 .\.venv\Scripts\Activate.ps1
@@ -96,13 +96,15 @@ clipfarm cleanup --apply
 
 The policy expires terminal unapproved run artifacts after seven days. Active runs, approved revisions and unresolved invocation records protect their references. Database tombstones precede physical deletion. Unknown files are preserved by default and reported as orphan candidates; the additional --include-orphans option opts into deleting eligible unknown files older than one day. Inspect the dry run first, especially when the same store contains offline P2 artifacts. Attempt scratch directories and logs are not automatically pruned; monitor the work root separately. The 5 GiB quota covers artifact storage, not scratch/model caches or PostgreSQL.
 
-## API startup
+## Start the factory
 
-From the repo root, start the API in an activated terminal:
+From the repo root, in an activated terminal:
 
 ```powershell
 clipfarm start
 ```
+
+This starts the whole factory: the API plus a supervised scanner and worker as child processes. A child that exits is restarted automatically after a short delay (2 seconds, doubling to at most 60 while it keeps failing), and Ctrl+C stops all of them. Use `clipfarm start --workers 2` for more workers (up to 8), or `clipfarm start --api-only` to start only the API and run `clipfarm scanner` / `clipfarm worker` yourself, for example on another machine. Scanners and workers report a heartbeat every 10 seconds; `GET /v1/processes` and Night Studio show which are online, so a missing scanner or worker is visible instead of work silently waiting.
 
 From another terminal, check readiness. For authenticated requests, set `CLIPFARM_API_TOKEN` in the client terminal to the same token saved in `.env`.
 

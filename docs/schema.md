@@ -1,6 +1,6 @@
 # Database schema
 
-Current PostgreSQL schema, 21 November 2026, after migrations 001-008. This document is a source of truth for table meaning, ownership and allowed values. The executable source is [the migrations](../src/clip_factory/infrastructure/migrations/); a schema change must update both in the same commit.
+Current PostgreSQL schema, 21 November 2026, after migrations 001-009. This document is a source of truth for table meaning, ownership and allowed values. The executable source is [the migrations](../src/clip_factory/infrastructure/migrations/); a schema change must update both in the same commit.
 
 ## Migrations
 
@@ -19,6 +19,7 @@ Current PostgreSQL schema, 21 November 2026, after migrations 001-008. This docu
 | 6       | `006_live_signals.sql`        | Persisted live detector state                                                       |
 | 7       | `007_recording_scans.sql`     | Manual recording scans and their candidates                                         |
 | 8       | `008_app_settings.sql`        | Owner-editable operational settings                                                 |
+| 9       | `009_process_heartbeats.sql`  | Scanner and worker heartbeats                                                       |
 
 ## Ownership
 
@@ -34,6 +35,7 @@ Each table has one owning feature that writes it. Other features go through the 
 | `detection`      | `live_signal_state`                                                                                                                                                |
 | `scans`          | `recording_scans`, `scan_candidates`; queues production only through the `imports` manual video-link submission and reads run summaries through `JobQueue`        |
 | `settings`       | `app_settings`; records `settings_updated` events through `jobs.record_event`                                                                                     |
+| `processes`      | `process_heartbeats`                                                                                                                                                |
 | `infrastructure` | `schema_migrations`                                                                                                                                                |
 
 ## Relationships
@@ -357,6 +359,20 @@ Singleton row (`id = 1`) holding the owner's saved operational settings as JSON.
 | `updated_at` | timestamptz | |
 
 Effective settings are the `.env` defaults overlaid with saved keys; a key never saved keeps following `.env`. The API reads them per request; the worker and scanner re-read them before each claim, so a change applies to the next job without a restart. Runs keep their own configuration snapshot, so a change never alters work already queued. Each update records a `settings_updated` event listing the changed keys.
+
+## Process heartbeats (`processes` feature)
+
+### `process_heartbeats`
+One row per running scanner or worker process, written every 10 seconds from a background thread.
+
+| Column | Type | Notes |
+|---|---|---|
+| `instance_id` | text PK | The process's worker ID |
+| `role` | text, check `scanner`/`worker` | Indexed with `last_seen_at` |
+| `host`, `pid` | text, integer | Where it runs |
+| `started_at`, `last_seen_at` | timestamptz | Online while `last_seen_at` is within 30 seconds |
+
+A clean stop deletes the row; rows silent for 24 hours are pruned when status is read.
 
 ## Shared value sets
 

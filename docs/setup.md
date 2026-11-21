@@ -8,7 +8,7 @@ ClipFarm runs as separate processes that share one PostgreSQL database and one a
 
 | Process | Command | Needs on its host |
 |---|---|---|
-| API | `clipfarm start` | Python environment, database access, artifact storage (for playback) |
+| API | `clipfarm start` (also supervises one scanner and one worker; `--api-only` for the API alone) | Python environment, database access, artifact storage (for playback) |
 | Scanner | `clipfarm scanner` | Python environment, database access, FFmpeg, yt-dlp, outbound HTTPS to YouTube/Twitch |
 | Worker | `clipfarm worker` | Python environment, database access, artifact storage, FFmpeg, yt-dlp, the Whisper model cache, and the **editorial CLIs** |
 | Live observer, coordinator, recorder, moments | `clipfarm-live ...` | Only when live watching is used; see [live setup](live-service.md) |
@@ -92,7 +92,7 @@ The database and the artifact store belong together: back up and restore both.
 
 ## Open items before production
 
-- Keep processes running: installed supervision (systemd units or Windows services) and restart policies are not built; part of deferred P7.
+- Keep processes running across reboots: `clipfarm start` already restarts a crashed scanner or worker, but starting ClipFarm itself at boot (a systemd unit or Windows service) is not built; part of deferred P7.
 - Remote artifact storage adapter (needed for Option B).
 - Claude editorial adapter, and per-provider model selection in the API, settings and UI.
 - Reverse proxy and TLS configuration for the API and Night Studio.
