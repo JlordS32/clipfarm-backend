@@ -266,6 +266,21 @@ def evaluate_manifest(
         )
         if ledger.evaluation_id != manifest.evaluation_id:
             raise ValueError("Evaluation workspace belongs to another manifest identity")
+        if execute:
+            # All supplied history must count before any case can launch new work.
+            for case in manifest.cases:
+                _case_result(
+                    case,
+                    manifest,
+                    ledger,
+                    ledger_path,
+                    output_root,
+                    artifact_root,
+                    False,
+                    False,
+                    None,
+                )
+                write_json(ledger_path, ledger.model_dump(mode="json"))
         cases = []
         for case in manifest.cases:
             cases.append(

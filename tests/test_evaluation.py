@@ -275,6 +275,27 @@ class EvaluationTests(unittest.TestCase):
         )
         self.assertEqual(limits, [3, 1])
 
+    def test_all_historical_usage_counts_before_admitting_any_rerun(self) -> None:
+        cases = []
+        for name in ("one", "two"):
+            case = self.case(name)
+            cases.append(case.model_copy(update={"run_report": self.write_report(case, calls=2)}))
+
+        def runner(case: EvaluationCase, *, max_invocations: int, work_root: Path) -> Path:
+            self.fail("Historical usage already exceeds the total budget")
+
+        report = self.analyze(
+            self.manifest(*cases, max_total_invocations=3),
+            execute=True,
+            rerun=True,
+            runner=runner,
+        )
+        self.assertEqual(report["charged_total_invocations"], 4)
+        self.assertTrue(report["total_budget_exceeded"])
+        self.assertTrue(
+            all(case["execution_status"] == "budget_exhausted" for case in report["case_results"])
+        )
+
     def test_owner_reviews_remain_bound_to_exact_digest_and_revision(self) -> None:
         case = self.case()
         artifact = self.root / "clip.mp4"
