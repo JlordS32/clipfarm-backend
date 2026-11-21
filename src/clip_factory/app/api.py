@@ -13,7 +13,6 @@ from clip_factory.features.api import (
     register_routes,
 )
 from clip_factory.features.clips import ClipReviews
-from clip_factory.features.imports import SourceRegistrar
 from clip_factory.features.jobs import JobQueue
 from clip_factory.features.storage import FilesystemArtifactStore
 from clip_factory.features.streamers import Streamers, register_stream_routes
@@ -36,15 +35,6 @@ def create_app(settings: ServiceSettings, database: Database | None = None) -> F
         raise
     queue = JobQueue(db, settings.queue_policy())
     store = FilesystemArtifactStore(settings.artifact_root, settings.storage_limit_bytes)
-    registrar = SourceRegistrar(
-        queue,
-        store,
-        settings.work_root,
-        settings.upload_limit_bytes,
-        settings.storage_limit_bytes,
-        detector_id=settings.detector_id,
-        ranker_id=settings.ranker_id,
-    )
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -91,9 +81,9 @@ def create_app(settings: ServiceSettings, database: Database | None = None) -> F
         app,
         queue,
         ClipReviews(db),
-        registrar,
         store,
-        settings.upload_limit_bytes,
+        settings.detector_id,
+        settings.ranker_id,
         settings.editorial_enabled,
     )
     live_settings = LiveSettings.from_env(settings)

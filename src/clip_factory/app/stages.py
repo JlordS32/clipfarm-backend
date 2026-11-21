@@ -1,8 +1,16 @@
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
 from clip_factory.features.editorial import CodexAgent, Decision, validate_decision
-from clip_factory.features.imports import SourceCredit, import_source, pipeline_snapshot
+from clip_factory.features.imports import (
+    CaptureSourceContext,
+    SourceCredit,
+    VideoLinkImport,
+    fetch_video_window,
+    import_source,
+    pipeline_snapshot,
+)
 from clip_factory.features.jobs import JobQueue
 from clip_factory.features.processing import (
     FFmpegRenderer,
@@ -50,8 +58,21 @@ class StageActions:
     def prepare(self) -> tuple[dict[str, Any], str]:
         metadata = self.claim["source_metadata"]
         store = self.artifacts.store
-        credit = SourceCredit(**metadata["credit"])
-        from clip_factory.features.imports import CaptureSourceContext
+        fetched: dict[str, Any] = {}
+        if "video_link" in metadata:
+            request = VideoLinkImport.model_validate(
+                {**metadata["video_link"], "model": self.claim["snapshot"]["model"]}
+            )
+            path = self.workspace / "linked-source.mp4"
+            try:
+                credit = fetch_video_window(request, path, self.settings.upload_limit_bytes)
+                media_id = self.artifacts.put(path, "source")
+            finally:
+                path.unlink(missing_ok=True)
+            fetched = {"media_artifact_id": media_id, "credit": asdict(credit)}
+        else:
+            credit = SourceCredit(**metadata["credit"])
+            media_id = metadata["media_artifact_id"]
 
         capture_context = (
             CaptureSourceContext.model_validate(metadata["capture_context"])
@@ -59,7 +80,7 @@ class StageActions:
             else None
         )
         source_id = import_source(
-            store.path_for(metadata["media_artifact_id"]),
+            store.path_for(media_id),
             credit,
             store,
             capture_context=capture_context,
@@ -77,14 +98,17 @@ class StageActions:
             source_id, store, transcriber, components.detector, components.ranker, self.workspace
         )
         transcript = transcriber.transcribe(source, self.workspace.parent / "transcripts")
-        return {
+        result: dict[str, Any] = {
             "packet_artifact_id": self.artifacts.persist_packet(packet, "packet.json"),
             "transcript_artifact_id": self.artifacts.json(
                 transcript.model_dump(), "transcript.json"
             ),
             "prepared_source_id": source_id,
             "candidates": packet.candidates,
-        }, "select"
+        }
+        if fetched:
+            result["fetched_source"] = fetched
+        return result, "select"
 
     def _agent(self) -> CodexAgent:
         if not self.settings.editorial_enabled:

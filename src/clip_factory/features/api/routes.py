@@ -4,12 +4,12 @@ from pathlib import Path
 from typing import Annotated, Any, Literal
 from urllib.parse import urlsplit
 
-from fastapi import FastAPI, File, Form, Header, HTTPException, Query, UploadFile
+from fastapi import FastAPI, Header, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.responses import FileResponse
 
 from clip_factory.features.clips import ClipReviews
-from clip_factory.features.imports import SourceCredit, SourceRegistrar
+from clip_factory.features.imports import VideoLinkImport, submit_video_link
 from clip_factory.features.jobs import JobQueue
 from clip_factory.features.storage import FilesystemArtifactStore
 
@@ -72,37 +72,24 @@ def register_routes(
     app: FastAPI,
     queue: JobQueue,
     reviews: ClipReviews,
-    registrar: SourceRegistrar,
     store: FilesystemArtifactStore,
-    upload_limit_bytes: int,
+    detector_id: str,
+    ranker_id: str,
     editorial_enabled: bool = False,
 ) -> None:
     @app.post("/v1/imports", status_code=202)
     def submit_import(
-        creator: Annotated[str, Form(min_length=1, max_length=200)],
-        original_url: Annotated[str, Form(min_length=1, max_length=2000)],
-        model: Annotated[str, Form(min_length=1, max_length=200)],
-        file: Annotated[UploadFile, File()],
+        request: VideoLinkImport,
         idempotency_key: Annotated[
             str,
             Header(alias="Idempotency-Key", min_length=1, max_length=MAXIMUM_IDEMPOTENCY_LENGTH),
         ],
     ) -> Any:
-        try:
-            file.file.seek(0, 2)
-            if file.file.tell() > upload_limit_bytes:
-                raise HTTPException(status_code=413, detail="Upload too large")
-            file.file.seek(0)
-            return public_data(
-                registrar.submit_stream(
-                    file.file,
-                    SourceCredit(creator=creator, original_url=original_url),
-                    model=model,
-                    idempotency_key=idempotency_key,
-                )
+        return public_data(
+            submit_video_link(
+                queue, request, idempotency_key, detector_id=detector_id, ranker_id=ranker_id
             )
-        finally:
-            file.file.close()
+        )
 
     @app.get("/v1/jobs")
     def list_jobs(

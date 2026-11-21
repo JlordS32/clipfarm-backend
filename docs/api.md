@@ -12,7 +12,7 @@ Authorization: Bearer YOUR_OWNER_TOKEN
 
 The configured token must contain at least 32 characters. Missing, wrong or duplicate authorization headers return 401 before parsing the request. Health endpoints are public. Tokens never belong in URLs. Browser CORS is not enabled; use a same-origin proxy or explicitly configure the intended origin in the frontend workstream. `/docs`, `/redoc` and `/openapi.json` are disabled.
 
-JSON requests use `Content-Type: application/json`; imports use multipart form data. Lists return plain arrays, not pagination envelopes. Run/watch/session IDs are opaque strings, artifact IDs are 64 lowercase hexadecimal SHA-256 characters, and revision/event IDs are positive integers. Timestamps use ISO 8601; nullable fields may be `null`.
+JSON requests, including manual clipping, use `Content-Type: application/json`. Lists return plain arrays, not pagination envelopes. Run/watch/session IDs are opaque strings, artifact IDs are 64 lowercase hexadecimal SHA-256 characters, and revision/event IDs are positive integers. Timestamps use ISO 8601; nullable fields may be `null`.
 
 Responses omit internal `snapshot`, `context`, `error`, `result`, workspace/path fields, connection strings and lease tokens. Do not depend on raw worker error details appearing in API responses. The field descriptions below cover the current row-shaped responses, not a separately versioned OpenAPI schema; clients should tolerate additional fields.
 
@@ -21,10 +21,10 @@ Responses omit internal `snapshot`, `context`, `error`, `result`, workspace/path
 All successful responses are 200 unless specified.
 
 | Method | Route | Result |
-|---|---|---|
+| ------ | --------------------------------- | ------------------------------------------------------------------------------------- |
 | GET | `/health/live` | `{"status":"live"}`; process liveness |
 | GET | `/health/ready` | `{"status":"ready"}` or 503 `{"status":"unavailable"}`; database/schema readiness |
-| POST | `/v1/imports` | 202; queued/reused run |
+| POST | `/v1/imports` | 202 for a queued or reused manual video-link run |
 | GET | `/v1/jobs` | Run array |
 | GET | `/v1/jobs/{run_id}` | Run with stage jobs and invocation records |
 | POST | `/v1/jobs/{run_id}/cancel` | Updated run |
@@ -41,24 +41,31 @@ All successful responses are 200 unless specified.
 | POST | `/v1/watches/{watch_id}/state` | Updated watch |
 | GET | `/v1/live/status` | Observer, watches, sessions, capture/detector state and capacity |
 
-## Imports and jobs
+## Manual clipping from a video link
 
-`POST /v1/imports` requires `Idempotency-Key` containing 1-200 characters and these multipart fields:
+`POST /v1/imports` accepts JSON and requires an `Idempotency-Key` of 1-200 characters. HTTP 202 returns a queued or reused run. Poll `GET /v1/jobs/{run_id}` for progress.
 
-| Field | Constraints |
-|---|---|
-| `creator` | Nonblank, at most 200 characters |
-| `original_url` | Original HTTP(S) page, without embedded credentials, at most 2000 characters |
-| `model` | Available Codex model identifier; letters/numbers, dots, underscores or hyphens; at most 100 characters |
-| `file` | Local recording bytes; default file limit 128 MiB |
-
-The request-body allowance is the configured file limit plus 1 MiB of multipart overhead. The file has a separate actual-byte check. Import queues processing; it does not prove that arbitrary uploaded bytes are playable. Preparation performs media validation and accepts source windows at most 120 seconds.
-
-```powershell
-curl.exe -H "Authorization: Bearer $env:CLIPFARM_API_TOKEN" -H "Idempotency-Key: recording-001" -F "creator=Creator" -F "original_url=https://example.com/broadcast" -F "model=gpt-5.6-sol" -F "file=@recording.mp4" http://127.0.0.1:8000/v1/imports
+```json
+{
+  "url": "https://www.youtube.com/watch?v=iatsOnNoLiI",
+  "model": "gpt-5.6-sol",
+  "start_ms": 15000,
+  "end_ms": 60000"
+}
 ```
 
-Use an account-available model. Matching command identity reuses work. Reusing a key for different source/configuration conflicts with 409. Equivalent source/configuration/stream submissions can also reuse a run across different keys. Submission is not a way to reset source invocation budgets. No arbitrary server-file-path or remote-download endpoint exists.
+- `url` is required. Use a public HTTPS YouTube watch, youtu.be, Shorts or completed replay link, or a Twitch VOD link such as `https://www.twitch.tv/videos/123456789`. Share parameters are removed. Set offsets explicitly to use a timestamp from the pasted link.
+- `model` is required. Use a Codex model available to the configured account.
+- `start_ms` defaults to zero. `end_ms` defaults to the earlier of the recording end and 120 seconds after the start. Use integer milliseconds. An explicit end must follow the start, and the window can span at most 120 seconds.
+- Multipart uploads receive 422 when within the request size limit. Active broadcasts use the watch workflow.
+
+The worker retrieves the selected window during `prepare`. Editorial execution must be enabled to render clips. The offsets choose the footage to analyze. Editorial chooses the final cut and can reject the candidate or request review. The worker checks playback access, seekability and media before processing.
+
+`source_metadata.video_link` records the canonical URL and requested bounds. After preparation, `source_metadata.credit` records the creator, source URL and offset, and `source_metadata.media_artifact_id` identifies the stored source window.
+
+Equivalent link forms with the same bounds and model reuse a run. Reusing an idempotency key for a different window or configuration returns 409. Inspect the job state after a failure and use the existing retry endpoint when eligible.
+
+## Jobs
 
 A run contains `id`, `source_id`, `source_metadata`, `stream_key`, `state`, `disposition`, `revision`, `rerenders`, nullable `current_revision_id`/`approved_revision_id`, command identity and timestamps. Source metadata preserves creator/original URL and registered artifact descriptors. Live sources additionally retain bounded `capture_context`.
 
@@ -93,7 +100,7 @@ Playback also requires the bearer header. A plain `<video src>` cannot add that 
 ## Pagination and events
 
 | Route | Query parameters | Ordering and next page |
-|---|---|---|
+| -------------- | ------------------------------------------------------ | --------------------------------------------------------------------- |
 | `/v1/jobs` | `limit`: 1-100, default 50; `before`: ISO datetime | Newest `created_at`, then ID; pass the last timestamp as `before` |
 | `/v1/clips` | Same limit; `before`: positive integer | Current revision ID descending; pass the last `current_revision_id` |
 | `/v1/events` | Same limit; `before`: positive integer | Event ID descending; pass the last `id` |
@@ -129,7 +136,7 @@ Events contain `id`, nullable `run_id`, `kind`, `data`, `created_at`. They are p
 ```
 
 | Field | Constraints/default |
-|---|---|
+| ---------------------------------- | -------------------------------------------------------------------------------------------------- |
 | `provider` | Required: `youtube` or `twitch` |
 | `channel_id` | Required: YouTube `@handle` or canonical `UC` ID; Twitch lowercase login; no full URL |
 | `creator` | Required nonblank name, at most 200 characters |
@@ -156,7 +163,7 @@ Scope `candidates` pauses new proposals while capture continues and existing pin
 `GET /v1/live/status` returns:
 
 | Field | Contents |
-|---|---|
+| ------------------------------------ | --------------------------------------------------------------------------------------------------- |
 | `capacity` | `recorder_slots`, `node_slots`; configured limits, not guaranteed throughput |
 | `capture_policy` | Segment, rolling retention, byte/window and shutdown limits |
 | `observer` | `owner_id`, `updated_at`, `lease_until`, derived `active` |
@@ -173,11 +180,11 @@ Observe provider freshness, recorder lease and actual media progress separately.
 Errors normally use `{"detail":"..."}`. Handle status codes rather than displaying raw provider diagnostics.
 
 | Status | Meaning |
-|---|---|
+| ------ | ------------------------------------------------------------------------------ |
 | 401 | Unauthorized; includes `WWW-Authenticate: Bearer` |
 | 404 | Resource missing, no rendered clip yet, or unavailable artifact |
 | 409 | Conflicting command, stale review, exhausted policy or invalid admission state |
-| 413 | Total request/file too large |
+| 413    | Request body too large                                                   |
 | 416 | Unsatisfiable artifact byte range |
 | 422 | Invalid fields/query/body; input values are not echoed |
 | 503 | Database readiness failure or generic unexpected service failure |

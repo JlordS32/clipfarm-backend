@@ -141,6 +141,11 @@ def complete(
             if rerenders is None or rerenders["rerenders"] <= job["revision"]:
                 raise ValueError("A rerender must have a durable budget reservation")
         queue._artifacts(connection, run_id, artifacts, job["stage"])
+        if job["stage"] == "prepare" and "fetched_source" in result:
+            connection.execute(
+                "UPDATE runs SET source_metadata=source_metadata || %s WHERE id=%s",
+                (Jsonb(result["fetched_source"]), run_id),
+            )
         if job["stage"] == "render":
             revision = connection.execute(
                 "INSERT INTO clip_revisions(run_id,revision,artifact_id,decision,technical) VALUES(%s,%s,%s,%s,%s) RETURNING id",

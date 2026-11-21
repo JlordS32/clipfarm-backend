@@ -10,6 +10,7 @@ from .contracts import (
     UnavailableChatSource,
 )
 from .probe import ProbeResult, probe_metadata
+from .recorded import canonical_recording_url, resolve_recording
 from .twitch import TwitchCredentials, TwitchProvider, twitch_channel_url
 from .youtube import YouTubeProvider, youtube_channel_url
 
@@ -27,7 +28,9 @@ __all__ = [
     "TwitchProvider",
     "UnavailableChatSource",
     "YouTubeProvider",
+    "canonical_recording_url",
     "probe_metadata",
+    "resolve_recording",
     "twitch_channel_url",
     "youtube_channel_url",
 ]

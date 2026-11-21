@@ -1,0 +1,119 @@
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from clip_factory.features.imports import VideoLinkImport, fetch_video_window
+from clip_factory.features.imports.window import transfer_window
+from clip_factory.features.processing import inspect_media
+from clip_factory.features.providers import resolve_recording
+from clip_factory.features.providers.probe import ProbeResult
+
+
+class VideoLinkTests(unittest.TestCase):
+    def test_twitch_recording_resolution_matches_requested_vod(self) -> None:
+        url = "https://www.twitch.tv/videos/123"
+        metadata = {
+            "id": "v123",
+            "duration": 180,
+            "uploader": "Creator",
+            "url": "https://video-weaver.ttvnw.net/index.m3u8",
+            "vcodec": "h264",
+            "acodec": "aac",
+        }
+        with self.assertRaises(ValueError):
+            resolve_recording(url, lambda _: ProbeResult({**metadata, "id": "v456"}))
+        with self.assertRaises(ValueError):
+            resolve_recording(url, lambda _: ProbeResult({**metadata, "is_live": True}))
+        self.assertEqual(
+            resolve_recording(url, lambda _: ProbeResult(metadata)).duration_ms, 180000
+        )
+
+    @unittest.skipUnless(
+        shutil.which("ffmpeg") and shutil.which("ffprobe"), "Native media tools required"
+    )
+    def test_nonzero_hls_window_retrieves_requested_footage(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            playlist = root / "recording.m3u8"
+            subprocess.run(
+                [
+                    "ffmpeg",
+                    "-v",
+                    "error",
+                    "-f",
+                    "lavfi",
+                    "-i",
+                    "color=red:s=64x64:r=10:d=2",
+                    "-f",
+                    "lavfi",
+                    "-i",
+                    "color=blue:s=64x64:r=10:d=4",
+                    "-f",
+                    "lavfi",
+                    "-i",
+                    "sine=d=6",
+                    "-filter_complex",
+                    "[0:v][1:v]concat=n=2:v=1:a=0[v]",
+                    "-map",
+                    "[v]",
+                    "-map",
+                    "2:a",
+                    "-c:v",
+                    "libx264",
+                    "-g",
+                    "10",
+                    "-sc_threshold",
+                    "0",
+                    "-c:a",
+                    "aac",
+                    "-hls_time",
+                    "1",
+                    "-hls_list_size",
+                    "0",
+                    str(playlist),
+                ],
+                check=True,
+                capture_output=True,
+                timeout=20,
+            )
+            destination = root / "window.mp4"
+            transfer_window(str(playlist), None, 3000, 1500, destination, 1024**2, protocols="file")
+            media = inspect_media(destination)
+            self.assertTrue(media.has_audio)
+            self.assertLess(abs(media.duration_ms - 1500), 100)
+            frame = subprocess.run(
+                [
+                    "ffmpeg",
+                    "-v",
+                    "error",
+                    "-i",
+                    str(destination),
+                    "-frames:v",
+                    "1",
+                    "-pix_fmt",
+                    "rgb24",
+                    "-f",
+                    "rawvideo",
+                    "-",
+                ],
+                check=True,
+                capture_output=True,
+                timeout=10,
+            ).stdout
+            self.assertGreater(frame[2], frame[0])
+
+    def test_rejects_end_after_recording_before_transfer(self) -> None:
+        request = VideoLinkImport(
+            url="https://youtu.be/iatsOnNoLiI", model="test", start_ms=1000, end_ms=6000
+        )
+        with (
+            patch("clip_factory.features.imports.window.resolve_recording") as resolve,
+            patch("clip_factory.features.imports.window.transfer_window") as transfer,
+        ):
+            resolve.return_value.duration_ms = 5000
+            with self.assertRaisesRegex(ValueError, "outside"):
+                fetch_video_window(request, Path("unused.mp4"), 1024**2)
+            transfer.assert_not_called()

@@ -1,0 +1,50 @@
+import hashlib
+from typing import Self
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from clip_factory.features.jobs import JobQueue
+from clip_factory.features.providers import canonical_recording_url
+
+from .submission import pipeline_snapshot
+
+MAXIMUM_WINDOW_MS = 120_000
+MAXIMUM_OFFSET_MS = 7 * 24 * 60 * 60 * 1000
+
+
+class VideoLinkImport(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+
+    url: str = Field(min_length=1, max_length=2000)
+    model: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$")
+    start_ms: int = Field(default=0, ge=0, le=MAXIMUM_OFFSET_MS)
+    end_ms: int | None = Field(default=None, gt=0, le=MAXIMUM_OFFSET_MS)
+
+    @field_validator("url")
+    @classmethod
+    def canonical_url(cls, value: str) -> str:
+        return canonical_recording_url(value)
+
+    @model_validator(mode="after")
+    def bounded_window(self) -> Self:
+        if self.end_ms is not None and not 0 < self.end_ms - self.start_ms <= MAXIMUM_WINDOW_MS:
+            raise ValueError("Select a window of at most 120 seconds")
+        return self
+
+    def source_window(self) -> dict[str, str | int | None]:
+        return self.model_dump(exclude={"model"})
+
+
+def submit_video_link(
+    queue: JobQueue, request: VideoLinkImport, key: str, *, detector_id: str, ranker_id: str
+) -> dict[str, object]:
+    if not key.strip():
+        raise ValueError("An idempotency key is required")
+    source_id = hashlib.sha256(request.model_dump_json(exclude={"model"}).encode()).hexdigest()
+    return queue.submit(
+        source_id,
+        {"video_link": request.source_window()},
+        pipeline_snapshot(request.model, detector_id=detector_id, ranker_id=ranker_id),
+        request.url,
+        key,
+    )

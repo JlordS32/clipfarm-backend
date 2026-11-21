@@ -1,7 +1,9 @@
+import io
 import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 from uuid import uuid4
 
 import psycopg
@@ -12,7 +14,12 @@ from psycopg.types.json import Jsonb
 
 from clip_factory.app.api import create_app
 from clip_factory.app.settings import ServiceSettings
+from clip_factory.app.stages import StageActions
 from clip_factory.features.api.routes import public_data
+from clip_factory.features.editorial import EvidencePacket
+from clip_factory.features.imports import SourceCredit, SourceRegistrar
+from clip_factory.features.jobs import JobQueue
+from clip_factory.features.storage import FilesystemArtifactStore
 from clip_factory.infrastructure.database import Database
 
 TEST_TOKEN = "test-owner-token-" + "x" * 32
@@ -49,19 +56,26 @@ class ApiTests(unittest.TestCase):
             )
         self.temporary.cleanup()
 
-    def submit(self, key: str = "first", content: bytes = b"test source") -> dict[str, object]:
+    def submit(self, url: str = "https://youtu.be/iatsOnNoLiI") -> dict[str, object]:
         response = self.client.post(
             "/v1/imports",
-            headers={**self.headers, "Idempotency-Key": key},
-            data={
-                "creator": "Creator",
-                "original_url": "https://example.com/video",
-                "model": "gpt-5",
-            },
-            files={"file": ("recording.mp4", content, "video/mp4")},
+            headers={**self.headers, "Idempotency-Key": "first"},
+            json={"url": url, "model": "gpt-5"},
         )
         self.assertEqual(response.status_code, 202, response.text)
         return response.json()
+
+    def fixture_run(self, content: bytes = b"fixture") -> dict[str, object]:
+        return SourceRegistrar(
+            JobQueue(self.db),
+            FilesystemArtifactStore(self.settings.artifact_root, self.settings.storage_limit_bytes),
+            self.settings.work_root,
+        ).submit_stream(
+            io.BytesIO(content),
+            SourceCredit("Fixture", "https://example.com/video"),
+            "gpt-5",
+            "fixture",
+        )
 
     def test_auth_precedes_parsing_and_docs_are_disabled(self) -> None:
         for route in ("/v1/imports", "/v1/events", "/v1/unknown", "/v1"):
@@ -121,22 +135,19 @@ class ApiTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 404)
 
-    def test_source_urls_with_path_and_query_punctuation_preserve_provenance(self) -> None:
-        for index, url in enumerate(
-            [
-                "https://example.com/watch?next=/video/123",
-                "https://example.com/foo-/bar",
-                "https://example.com/C:/clip",
-            ]
+    def test_url_import_rejects_unsupported_targets_and_windows(self) -> None:
+        for payload in (
+            {"url": "https://secret.example/video"},
+            {"url": "https://www.youtube.com@secret.example/watch?v=iatsOnNoLiI"},
+            {"url": "https://www.twitch.tv/videos/123", "end_ms": 120001},
         ):
             response = self.client.post(
                 "/v1/imports",
-                headers={**self.headers, "Idempotency-Key": f"url-{index}"},
-                data={"creator": "fixture", "original_url": url, "model": "gpt-5"},
-                files={"file": ("recording.mp4", b"source fixture", "video/mp4")},
+                headers={**self.headers, "Idempotency-Key": "invalid"},
+                json={"model": "gpt-5", **payload},
             )
-            self.assertEqual(response.status_code, 202)
-            self.assertEqual(response.json()["source_metadata"]["credit"]["original_url"], url)
+            self.assertEqual(response.status_code, 422)
+            self.assertNotIn("secret.example", response.text)
 
     def test_wrong_and_duplicate_bearers_fail_before_parsing(self) -> None:
         for headers in [
@@ -151,19 +162,17 @@ class ApiTests(unittest.TestCase):
 
     def test_submission_idempotency_conflict_and_cancellation(self) -> None:
         run = self.submit()
-        self.assertEqual(self.submit()["id"], run["id"])
         self.assertEqual(
-            run["source_metadata"]["credit"]["original_url"], "https://example.com/video"
+            self.submit("https://www.youtube.com/watch?v=iatsOnNoLiI&si=abc")["id"], run["id"]
+        )
+        self.assertEqual(
+            run["source_metadata"]["video_link"]["url"],
+            "https://www.youtube.com/watch?v=iatsOnNoLiI",
         )
         response = self.client.post(
             "/v1/imports",
             headers={**self.headers, "Idempotency-Key": "first"},
-            data={
-                "creator": "Creator",
-                "original_url": "https://example.com/video",
-                "model": "gpt-5",
-            },
-            files={"file": ("recording.mp4", b"different", "video/mp4")},
+            json={"url": "https://www.twitch.tv/videos/123", "model": "gpt-5"},
         )
         self.assertEqual(response.status_code, 409)
         response = self.client.get(f"/v1/jobs/{run['id']}", headers=self.headers)
@@ -178,8 +187,57 @@ class ApiTests(unittest.TestCase):
             "cancelled",
         )
 
+    def test_url_source_is_registered_by_prepare_under_the_job_lease(self) -> None:
+        run = self.submit()
+        queue = JobQueue(self.db)
+        claim = queue.claim("manual-test")
+        self.assertIsNotNone(claim)
+        workspace = self.settings.work_root / "attempt"
+        workspace.mkdir(parents=True)
+
+        def fetch(request, path, byte_limit):
+            self.assertEqual(request.url, "https://www.youtube.com/watch?v=iatsOnNoLiI")
+            path.write_bytes(b"source media")
+            return SourceCredit("Fixture", request.url, request.start_ms)
+
+        with (
+            patch("clip_factory.app.stages.fetch_video_window", side_effect=fetch),
+            patch("clip_factory.app.stages.import_source", return_value="a" * 64),
+            patch("clip_factory.app.stages.prepare_packet") as prepare,
+            patch("clip_factory.app.stages.WhisperTranscriber") as transcriber,
+        ):
+            actions = StageActions(queue, self.settings, claim, workspace)
+            actions.artifacts.store.path_for("a" * 64).write_bytes(b"source manifest")
+            packet = EvidencePacket(
+                packet_id="fixture",
+                duration_ms=1000,
+                source_credit={},
+                transcript=[],
+                frames=[],
+                candidates=[],
+            )
+            prepare.return_value = packet, workspace / "source"
+            transcriber.return_value.transcribe.return_value.model_dump.return_value = {}
+            outcome = actions.execute()
+        self.assertTrue(
+            queue.complete(
+                claim["id"],
+                claim["lease_token"],
+                outcome["result"],
+                outcome["artifacts"],
+                outcome["next_stage"],
+            )
+        )
+        updated = queue.get_run(run["id"])
+        self.assertEqual(updated["source_metadata"]["credit"]["creator"], "Fixture")
+        digest = updated["source_metadata"]["media_artifact_id"]
+        response = self.client.get(f"/v1/artifacts/{digest}", headers=self.headers)
+        self.assertEqual(response.content, b"source media")
+        self.assertEqual(self.submit()["id"], run["id"])
+        self.assertEqual([job["stage"] for job in updated["jobs"]], ["prepare", "select"])
+
     def test_registered_artifact_range_and_unregistered_file_denial(self) -> None:
-        run = self.submit(content=b"0123456789")
+        run = self.fixture_run(b"0123456789")
         artifacts = run["source_metadata"]["artifacts"]
         artifact_id = next(item["id"] for item in artifacts if item["kind"] == "source")
         response = self.client.get(
@@ -197,7 +255,7 @@ class ApiTests(unittest.TestCase):
         )
 
     def test_review_requires_current_exact_revision(self) -> None:
-        run = self.submit()
+        run = self.fixture_run()
         artifact_id = run["source_metadata"]["artifacts"][0]["id"]
         with self.db.connection() as connection:
             row = connection.execute(
@@ -241,7 +299,7 @@ class ApiTests(unittest.TestCase):
             },
             files={"file": ("large.mp4", b"x" * (TEST_UPLOAD_LIMIT + 1))},
         )
-        self.assertEqual(response.status_code, 413)
+        self.assertEqual(response.status_code, 422)
         response = self.client.post(
             "/v1/imports",
             headers=self.headers,
