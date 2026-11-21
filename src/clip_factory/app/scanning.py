@@ -1,14 +1,20 @@
+from collections.abc import Callable
+
 from clip_factory.app.settings import ServiceSettings
 from clip_factory.features.jobs import JobQueue
 from clip_factory.features.scans import RecordingScanner, ScanService, ScanStore
 from clip_factory.infrastructure.database import Database
 
 
-def build_scan_service(database: Database, settings: ServiceSettings) -> ScanService:
+def build_scan_service(
+    database: Database,
+    settings: ServiceSettings,
+    current: Callable[[], ServiceSettings] | None = None,
+) -> ScanService:
     return ScanService(
         ScanStore(database),
         JobQueue(database, settings.queue_policy()),
-        max_candidates=settings.manual_max_clips,
+        max_candidates=lambda: (current() if current else settings).manual_max_clips,
         detector_id=settings.detector_id,
         ranker_id=settings.ranker_id,
     )

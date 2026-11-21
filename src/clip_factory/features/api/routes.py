@@ -1,4 +1,5 @@
 import re
+from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Any, Literal
@@ -75,7 +76,7 @@ def register_routes(
     store: FilesystemArtifactStore,
     detector_id: str,
     ranker_id: str,
-    editorial_enabled: bool = False,
+    editorial_enabled: Callable[[], bool],
 ) -> None:
     @app.post("/v1/imports", status_code=202)
     def submit_import(
@@ -165,7 +166,7 @@ def register_routes(
 
     @app.get("/v1/agent/status")
     def agent_status() -> Any:
-        return public_data({**queue.account_status(), "editorial_enabled": editorial_enabled})
+        return public_data({**queue.account_status(), "editorial_enabled": editorial_enabled()})
 
     @app.post("/v1/operations/resume-account")
     def resume_account() -> Any:

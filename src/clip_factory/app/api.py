@@ -8,6 +8,7 @@ from starlette.responses import JSONResponse
 
 from clip_factory.app.live.service import live_status
 from clip_factory.app.live.settings import LiveSettings
+from clip_factory.app.operational import effective_settings, environment_summary
 from clip_factory.app.scanning import build_scan_service
 from clip_factory.app.settings import ServiceSettings
 from clip_factory.features.api import (
@@ -19,6 +20,7 @@ from clip_factory.features.api import (
 from clip_factory.features.clips import ClipReviews
 from clip_factory.features.jobs import JobQueue
 from clip_factory.features.scans import register_scan_routes
+from clip_factory.features.settings import SettingsStore, register_settings_routes
 from clip_factory.features.storage import FilesystemArtifactStore
 from clip_factory.features.streamers import Streamers, register_stream_routes
 from clip_factory.infrastructure.database import Database
@@ -91,7 +93,7 @@ def create_app(settings: ServiceSettings, database: Database | None = None) -> F
         store,
         settings.detector_id,
         settings.ranker_id,
-        settings.editorial_enabled,
+        lambda: effective_settings(db, settings).editorial_enabled,
     )
     live_settings = LiveSettings.from_env(settings)
     register_stream_routes(
@@ -100,5 +102,16 @@ def create_app(settings: ServiceSettings, database: Database | None = None) -> F
         lambda: live_status(db, live_settings),
         public_data,
     )
-    register_scan_routes(app, build_scan_service(db, settings), public_data)
+    register_scan_routes(
+        app,
+        build_scan_service(db, settings, lambda: effective_settings(db, settings)),
+        public_data,
+    )
+    register_settings_routes(
+        app,
+        SettingsStore(db),
+        settings.operational(),
+        lambda: environment_summary(settings),
+        public_data,
+    )
     return app

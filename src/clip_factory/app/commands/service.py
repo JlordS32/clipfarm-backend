@@ -11,6 +11,7 @@ import uvicorn
 from clip_factory.app.api import create_app
 from clip_factory.app.commands import offline
 from clip_factory.app.local_env import load_local_environment
+from clip_factory.app.operational import effective_settings
 from clip_factory.app.scanning import scan_once
 from clip_factory.app.settings import ServiceSettings
 from clip_factory.app.worker.supervisor import worker_once
@@ -86,10 +87,14 @@ def main() -> None:
         elif args.action in {"worker", "scanner"}:
             worker_id = str(uuid4())
             while True:
+                # Settings saved in the UI take effect on the next claim, without a restart.
+                current = effective_settings(database, settings)
                 if args.action == "worker":
-                    processed = worker_once(queue, settings, worker_id)
+                    processed = worker_once(
+                        JobQueue(database, current.queue_policy()), current, worker_id
+                    )
                 else:
-                    processed = scan_once(database, settings, worker_id)
+                    processed = scan_once(database, current, worker_id)
                 if args.once:
                     break
                 if not processed:

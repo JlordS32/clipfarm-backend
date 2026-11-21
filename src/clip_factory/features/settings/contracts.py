@@ -1,0 +1,32 @@
+from pydantic import BaseModel, ConfigDict, Field
+
+MODEL_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$"
+MAXIMUM_MANUAL_CLIPS = 200
+MAXIMUM_RUNNING_SCANS = 8
+MAXIMUM_MEDIA_SLOTS = 64
+
+
+class OperationalSettings(BaseModel):
+    """Settings the owner may change while the service runs; secrets and paths stay in .env."""
+
+    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+
+    editorial_enabled: bool
+    default_model: str = Field(pattern=MODEL_PATTERN)
+    manual_max_clips: int = Field(ge=1, le=MAXIMUM_MANUAL_CLIPS)
+    max_running_scans: int = Field(ge=1, le=MAXIMUM_RUNNING_SCANS)
+    max_running_prepare: int = Field(ge=1, le=MAXIMUM_MEDIA_SLOTS)
+    max_running_render: int = Field(ge=1, le=MAXIMUM_MEDIA_SLOTS)
+    max_running_media: int = Field(ge=1, le=MAXIMUM_MEDIA_SLOTS)
+
+
+class SettingsPatch(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    editorial_enabled: bool | None = None
+    default_model: str | None = Field(default=None, pattern=MODEL_PATTERN)
+    manual_max_clips: int | None = Field(default=None, ge=1, le=MAXIMUM_MANUAL_CLIPS)
+    max_running_scans: int | None = Field(default=None, ge=1, le=MAXIMUM_RUNNING_SCANS)
+    max_running_prepare: int | None = Field(default=None, ge=1, le=MAXIMUM_MEDIA_SLOTS)
+    max_running_render: int | None = Field(default=None, ge=1, le=MAXIMUM_MEDIA_SLOTS)
+    max_running_media: int | None = Field(default=None, ge=1, le=MAXIMUM_MEDIA_SLOTS)

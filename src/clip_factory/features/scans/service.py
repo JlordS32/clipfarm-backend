@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from typing import Any
 
 from clip_factory.features.imports import VideoLinkImport, submit_video_link
@@ -16,7 +17,7 @@ class ScanService:
         store: ScanStore,
         queue: JobQueue,
         *,
-        max_candidates: int,
+        max_candidates: Callable[[], int],
         detector_id: str,
         ranker_id: str,
         policy: ScanPolicy | None = None,
@@ -31,7 +32,7 @@ class ScanService:
     def create(self, request: ScanRequest, key: str) -> Row:
         if not key.strip():
             raise ValueError("An idempotency key is required")
-        return self.store.create(request, key, self.max_candidates, self.policy.descriptor())
+        return self.store.create(request, key, self.max_candidates(), self.policy.descriptor())
 
     def list_scans(self, limit: int = DEFAULT_PAGE_SIZE, before: str | None = None) -> list[Row]:
         return self.store.list_scans(limit=limit, before=before)

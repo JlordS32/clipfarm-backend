@@ -30,6 +30,8 @@ All successful responses are 200 unless specified.
 | GET    | `/v1/scans/{scan_id}`           | Scan with coverage, gaps and candidates, each with its production run summary         |
 | POST   | `/v1/scans/{scan_id}/picks`     | Per-candidate pick results                                                            |
 | POST   | `/v1/scans/{scan_id}/cancel`    | Updated scan                                                                          |
+| GET    | `/v1/settings`                  | Effective operational settings and a read-only environment summary                    |
+| POST   | `/v1/settings`                  | Save changed operational settings; returns the same shape as GET                      |
 | GET    | `/v1/jobs`                      | Run array                                                                             |
 | GET    | `/v1/jobs/{run_id}`             | Run with stage jobs and invocation records                                            |
 | POST   | `/v1/jobs/{run_id}/cancel`      | Updated run                                                                           |
@@ -100,6 +102,22 @@ Each candidate has `id`, `start_ms`/`end_ms` (original recording timestamps of a
 | `unknown` | No such candidate in this scan |
 
 Each pick creates one manual video-link run for the candidate window, with `source_metadata.origin` recording `scan_id`, `candidate_id` and `anchor_ms`. Editorial chooses the final cut within the window and can reject or request review as for any manual clip; the result stays attached to the candidate through `run_id`. Repeated or concurrent picks of one candidate return the same run. Zero picks create zero runs. Retry a failed run with `/v1/jobs/{run_id}/retry`. `POST /v1/scans/{scan_id}/cancel` stops a queued or running scan and returns the scan; repeating it is harmless.
+
+## Settings
+
+`GET /v1/settings` returns `{"operational": {...}, "environment": {...}}`.
+
+| `operational` field | Meaning | Bounds |
+|---|---|---|
+| `editorial_enabled` | Whether select/assess stages may call the editorial model | boolean |
+| `default_model` | Model the UI preselects for new scans | model identifier |
+| `manual_max_clips` | Candidates kept per scan, and so clips producible from one scan | 1-200 |
+| `max_running_scans` | Concurrent recording scans | 1-8 |
+| `max_running_prepare`, `max_running_render`, `max_running_media` | Concurrent media stage slots | 1-64 each |
+
+`environment` is read-only: `database` (host, port and name only), `api_token_configured`, `twitch_credentials_configured`, `storage_limit_bytes`, `upload_limit_bytes`, `editorial_runtime`, `detector_id` and `ranker_id`. It never includes secrets or local paths; change those in `.env` and restart.
+
+`POST /v1/settings` accepts any subset of the `operational` fields. Unknown fields or out-of-range values return 422. Saved values override `.env` defaults until changed again; the worker and scanner apply them from their next claim and new scans use the current `manual_max_clips`.
 
 ## Jobs
 

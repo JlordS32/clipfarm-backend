@@ -217,7 +217,7 @@ class RecordingScanTests(unittest.TestCase):
         return ScanService(
             self.store,
             queue or self.queue,
-            max_candidates=max_candidates,
+            max_candidates=lambda: max_candidates,
             detector_id=DEFAULT_DETECTOR_ID,
             ranker_id=DEFAULT_RANKER_ID,
         )

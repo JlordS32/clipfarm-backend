@@ -1,13 +1,16 @@
 import os
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from clip_factory.app.components import ComponentConfig, validate_component_config
 from clip_factory.features.jobs import QueuePolicy
+from clip_factory.features.settings import (
+    MAXIMUM_MANUAL_CLIPS,
+    MAXIMUM_RUNNING_SCANS,
+    OperationalSettings,
+)
 
 DEFAULT_QUEUE_POLICY = QueuePolicy()
-MAXIMUM_MANUAL_CLIPS = 200
-MAXIMUM_RUNNING_SCANS = 8
 
 
 @dataclass(frozen=True)
@@ -31,6 +34,7 @@ class ServiceSettings:
     max_running_media: int = DEFAULT_QUEUE_POLICY.max_running_media
     manual_max_clips: int = 20
     max_running_scans: int = 1
+    default_model: str = "gpt-5.6-sol"
 
     def __post_init__(self) -> None:
         validate_component_config(ComponentConfig(self.detector_id, self.ranker_id))
@@ -47,6 +51,14 @@ class ServiceSettings:
             raise ValueError(f"Manual clip limit must be between 1 and {MAXIMUM_MANUAL_CLIPS}")
         if not 1 <= self.max_running_scans <= MAXIMUM_RUNNING_SCANS:
             raise ValueError(f"Concurrent scans must be between 1 and {MAXIMUM_RUNNING_SCANS}")
+
+    def operational(self) -> OperationalSettings:
+        return OperationalSettings.model_validate(
+            {name: getattr(self, name) for name in OperationalSettings.model_fields}
+        )
+
+    def with_operational(self, operational: OperationalSettings) -> "ServiceSettings":
+        return replace(self, **operational.model_dump())
 
     def queue_policy(self) -> QueuePolicy:
         return QueuePolicy(
@@ -88,4 +100,5 @@ class ServiceSettings:
             max_running_scans=int(
                 os.getenv("CLIPFARM_MAX_RUNNING_SCANS", str(defaults.max_running_scans))
             ),
+            default_model=os.getenv("CLIPFARM_DEFAULT_MODEL", defaults.default_model),
         )

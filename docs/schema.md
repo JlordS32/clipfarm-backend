@@ -1,6 +1,6 @@
 # Database schema
 
-Current PostgreSQL schema, 21 November 2026, after migrations 001-007. This document is a source of truth for table meaning, ownership and allowed values. The executable source is [the migrations](../src/clip_factory/infrastructure/migrations/); a schema change must update both in the same commit.
+Current PostgreSQL schema, 21 November 2026, after migrations 001-008. This document is a source of truth for table meaning, ownership and allowed values. The executable source is [the migrations](../src/clip_factory/infrastructure/migrations/); a schema change must update both in the same commit.
 
 ## Migrations
 
@@ -18,6 +18,7 @@ Current PostgreSQL schema, 21 November 2026, after migrations 001-007. This docu
 | 5       | `005_capture.sql`             | Retired-session cleanup marker, capture segments and windows                        |
 | 6       | `006_live_signals.sql`        | Persisted live detector state                                                       |
 | 7       | `007_recording_scans.sql`     | Manual recording scans and their candidates                                         |
+| 8       | `008_app_settings.sql`        | Owner-editable operational settings                                                 |
 
 ## Ownership
 
@@ -32,6 +33,7 @@ Each table has one owning feature that writes it. Other features go through the 
 | `capture`        | `capture_segments`, `capture_windows`; reads/marks `capture_sessions` only through the injected `SessionLedger` that streamers provides                      |
 | `detection`      | `live_signal_state`                                                                                                                                                |
 | `scans`          | `recording_scans`, `scan_candidates`; queues production only through the `imports` manual video-link submission and reads run summaries through `JobQueue`        |
+| `settings`       | `app_settings`; records `settings_updated` events through `jobs.record_event`                                                                                     |
 | `infrastructure` | `schema_migrations`                                                                                                                                                |
 
 ## Relationships
@@ -157,7 +159,7 @@ Append-only audit log.
 | -------------- | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `id`         | bigint identity PK     | API pages by descending ID                                                                                                                                                                                                  |
 | `run_id`     | text FK `runs`, null | Null for account-level events                                                                                                                                                                                               |
-| `kind`       | text                   | `submitted`, `claimed`, `completed`, `failed`, `cancelled`, `retried`, `expired`, `lease_expired`, `invocation_reserved`, `invocation_reconciled`, `account_state`, `account_resumed`, `reviewed` |
+| `kind`       | text                   | `submitted`, `claimed`, `completed`, `failed`, `cancelled`, `retried`, `expired`, `lease_expired`, `invocation_reserved`, `invocation_reconciled`, `account_state`, `account_resumed`, `reviewed`, `settings_updated` |
 | `data`       | jsonb, default `{}`  | Kind-specific detail such as stage, next stage or state                                                                                                                                                                     |
 | `created_at` | timestamptz            |                                                                                                                                                                                                                             |
 
@@ -342,6 +344,19 @@ Distinct moments proposed by a scan, and the owner's pick of each.
 | `picked_at`, `queued_at`, `created_at`, `updated_at` | timestamptz | |
 
 Partial index on `(picked_at, id) WHERE state='requested'` drives admission of waiting picks. The cap keeps the strongest candidates and never evicts a picked one. Each pick submits with the idempotency key `scan:<scan_id>:<candidate_id>`, so repeated or concurrent picks converge on one run.
+
+## Operational settings (`settings` feature)
+
+### `app_settings`
+Singleton row (`id = 1`) holding the owner's saved operational settings as JSON. Secrets, the database URL, storage folders and host/port never live here; they stay in the process environment.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | integer PK, check `= 1` | |
+| `settings` | jsonb | Only keys the owner saved: `editorial_enabled`, `default_model`, `manual_max_clips`, `max_running_scans`, `max_running_prepare`, `max_running_render`, `max_running_media` |
+| `updated_at` | timestamptz | |
+
+Effective settings are the `.env` defaults overlaid with saved keys; a key never saved keeps following `.env`. The API reads them per request; the worker and scanner re-read them before each claim, so a change applies to the next job without a restart. Runs keep their own configuration snapshot, so a change never alters work already queued. Each update records a `settings_updated` event listing the changed keys.
 
 ## Shared value sets
 
