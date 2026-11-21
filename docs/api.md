@@ -20,26 +20,26 @@ Responses omit internal `snapshot`, `context`, `error`, `result`, workspace/path
 
 All successful responses are 200 unless specified.
 
-| Method | Route | Result |
+| Method | Route                             | Result                                                                                |
 | ------ | --------------------------------- | ------------------------------------------------------------------------------------- |
-| GET | `/health/live` | `{"status":"live"}`; process liveness |
-| GET | `/health/ready` | `{"status":"ready"}` or 503 `{"status":"unavailable"}`; database/schema readiness |
+| GET    | `/health/live`                  | `{"status":"live"}`; process liveness                                               |
+| GET    | `/health/ready`                 | `{"status":"ready"}` or 503 `{"status":"unavailable"}`; database/schema readiness |
 | POST | `/v1/imports` | 202 for a queued or reused manual video-link run |
-| GET | `/v1/jobs` | Run array |
-| GET | `/v1/jobs/{run_id}` | Run with stage jobs and invocation records |
-| POST | `/v1/jobs/{run_id}/cancel` | Updated run |
-| POST | `/v1/jobs/{run_id}/retry` | Requeued run, subject to policy |
-| GET | `/v1/clips` | Current rendered revision summaries |
-| GET | `/v1/clips/{run_id}` | Current revision pointers, all revisions and reviews |
-| POST | `/v1/clips/{run_id}/reviews` | Created review record |
-| GET | `/v1/artifacts/{artifact_id}` | Registered artifact bytes; supports Range |
-| GET | `/v1/events` | Event array |
-| GET | `/v1/agent/status` | Account admission state and editorial switch |
-| POST | `/v1/operations/resume-account` | Updated account state |
-| GET | `/v1/watches` | Configured watch array |
-| POST | `/v1/watches` | 201; created or updated watch |
-| POST | `/v1/watches/{watch_id}/state` | Updated watch |
-| GET | `/v1/live/status` | Observer, watches, sessions, capture/detector state and capacity |
+| GET    | `/v1/jobs`                      | Run array                                                                             |
+| GET    | `/v1/jobs/{run_id}`             | Run with stage jobs and invocation records                                            |
+| POST   | `/v1/jobs/{run_id}/cancel`      | Updated run                                                                           |
+| POST   | `/v1/jobs/{run_id}/retry`       | Requeued run, subject to policy                                                       |
+| GET    | `/v1/clips`                     | Current rendered revision summaries                                                   |
+| GET    | `/v1/clips/{run_id}`            | Current revision pointers, all revisions and reviews                                  |
+| POST   | `/v1/clips/{run_id}/reviews`    | Created review record                                                                 |
+| GET    | `/v1/artifacts/{artifact_id}`   | Registered artifact bytes; supports Range                                             |
+| GET    | `/v1/events`                    | Event array                                                                           |
+| GET    | `/v1/agent/status`              | Account admission state and editorial switch                                          |
+| POST   | `/v1/operations/resume-account` | Updated account state                                                                 |
+| GET    | `/v1/watches`                   | Configured watch array                                                                |
+| POST   | `/v1/watches`                   | 201; created or updated watch                                                         |
+| POST   | `/v1/watches/{watch_id}/state`  | Updated watch                                                                         |
+| GET    | `/v1/live/status`               | Observer, watches, sessions, capture/detector state and capacity                      |
 
 ## Manual clipping from a video link
 
@@ -99,11 +99,11 @@ Playback also requires the bearer header. A plain `<video src>` cannot add that 
 
 ## Pagination and events
 
-| Route | Query parameters | Ordering and next page |
+| Route          | Query parameters                                       | Ordering and next page                                                |
 | -------------- | ------------------------------------------------------ | --------------------------------------------------------------------- |
-| `/v1/jobs` | `limit`: 1-100, default 50; `before`: ISO datetime | Newest `created_at`, then ID; pass the last timestamp as `before` |
-| `/v1/clips` | Same limit; `before`: positive integer | Current revision ID descending; pass the last `current_revision_id` |
-| `/v1/events` | Same limit; `before`: positive integer | Event ID descending; pass the last `id` |
+| `/v1/jobs`   | `limit`: 1-100, default 50; `before`: ISO datetime | Newest `created_at`, then ID; pass the last timestamp as `before` |
+| `/v1/clips`  | Same limit; `before`: positive integer               | Current revision ID descending; pass the last `current_revision_id` |
+| `/v1/events` | Same limit; `before`: positive integer               | Event ID descending; pass the last `id`                             |
 
 The jobs cursor compares timestamps strictly. Runs with identical timestamps at a page boundary can be skipped; the current API has no composite cursor. Watches are bounded by configured watch capacity and have no pagination. Live status returns at most 100 recent sessions, without a history cursor.
 
@@ -135,18 +135,18 @@ Events contain `id`, nullable `run_id`, `kind`, `data`, `created_at`. They are p
 }
 ```
 
-| Field | Constraints/default |
+| Field                              | Constraints/default                                                                                |
 | ---------------------------------- | -------------------------------------------------------------------------------------------------- |
-| `provider` | Required: `youtube` or `twitch` |
-| `channel_id` | Required: YouTube `@handle` or canonical `UC` ID; Twitch lowercase login; no full URL |
-| `creator` | Required nonblank name, at most 200 characters |
-| `model` | Required model identifier, at most 100 characters |
-| `enabled`, `candidate_enabled` | Strict booleans; default true |
-| `allowed_categories` | At most 20 nonblank names, each at most 200 characters; empty permits any category on that channel |
-| `online_poll_seconds` | Strict integer 5-3600; default 60 |
-| `offline_confirmations` | Strict integer 1-10; default 2 |
-| `transition_grace_seconds` | Strict integer 0-3600; default 120 |
-| `stale_after_seconds` | Strict integer 10-7200; default 180 |
+| `provider`                       | Required: `youtube` or `twitch`                                                                |
+| `channel_id`                     | Required: YouTube `@handle` or canonical `UC` ID; Twitch lowercase login; no full URL          |
+| `creator`                        | Required nonblank name, at most 200 characters                                                     |
+| `model`                          | Required model identifier, at most 100 characters                                                  |
+| `enabled`, `candidate_enabled` | Strict booleans; default true                                                                      |
+| `allowed_categories`             | At most 20 nonblank names, each at most 200 characters; empty permits any category on that channel |
+| `online_poll_seconds`            | Strict integer 5-3600; default 60                                                                  |
+| `offline_confirmations`          | Strict integer 1-10; default 2                                                                     |
+| `transition_grace_seconds`       | Strict integer 0-3600; default 120                                                                 |
+| `stale_after_seconds`            | Strict integer 10-7200; default 180                                                                |
 
 Unknown fields are rejected. YouTube handles normalize to lowercase; canonical channel IDs retain case. Registration does not start an HTTP-owned recorder or confirm media access. Run the separate processes in [live setup](live-service.md).
 
@@ -162,14 +162,14 @@ Scope `candidates` pauses new proposals while capture continues and existing pin
 
 `GET /v1/live/status` returns:
 
-| Field | Contents |
+| Field                                | Contents                                                                                            |
 | ------------------------------------ | --------------------------------------------------------------------------------------------------- |
-| `capacity` | `recorder_slots`, `node_slots`; configured limits, not guaranteed throughput |
-| `capture_policy` | Segment, rolling retention, byte/window and shutdown limits |
-| `observer` | `owner_id`, `updated_at`, `lease_until`, derived `active` |
-| `watches` | Watch rows described above |
-| `sessions` | Up to 100 recent session rows plus `capture` aggregates and nullable persisted `detector` state |
-| `chat_capability`, `chat_reason` | Currently `unavailable`, `anonymous_live_chat_not_configured` |
+| `capacity`                         | `recorder_slots`, `node_slots`; configured limits, not guaranteed throughput                    |
+| `capture_policy`                   | Segment, rolling retention, byte/window and shutdown limits                                         |
+| `observer`                         | `owner_id`, `updated_at`, `lease_until`, derived `active`                                   |
+| `watches`                          | Watch rows described above                                                                          |
+| `sessions`                         | Up to 100 recent session rows plus `capture` aggregates and nullable persisted `detector` state |
+| `chat_capability`, `chat_reason` | Currently `unavailable`, `anonymous_live_chat_not_configured`                                   |
 
 Session fields include `id`, `watch_id`, `provider`, `broadcast_id`, `original_url`, creator/model, `state`, `reason`, node, epoch, lease deadline and timestamps. Session states are `pending`, `recording`, `draining`, `ended`. `capture.segments` contains count/bytes/earliest/latest bounds; `capture.windows` contains state/count groups. Detector state includes producer, bounded baseline, processing watermark, last proposal and issue. Do not treat its internal arrays as a calibrated highlight score.
 
@@ -179,14 +179,14 @@ Observe provider freshness, recorder lease and actual media progress separately.
 
 Errors normally use `{"detail":"..."}`. Handle status codes rather than displaying raw provider diagnostics.
 
-| Status | Meaning |
+| Status | Meaning                                                                        |
 | ------ | ------------------------------------------------------------------------------ |
-| 401 | Unauthorized; includes `WWW-Authenticate: Bearer` |
-| 404 | Resource missing, no rendered clip yet, or unavailable artifact |
-| 409 | Conflicting command, stale review, exhausted policy or invalid admission state |
+| 401    | Unauthorized; includes `WWW-Authenticate: Bearer`                            |
+| 404    | Resource missing, no rendered clip yet, or unavailable artifact                |
+| 409    | Conflicting command, stale review, exhausted policy or invalid admission state |
 | 413    | Request body too large                                                   |
-| 416 | Unsatisfiable artifact byte range |
-| 422 | Invalid fields/query/body; input values are not echoed |
-| 503 | Database readiness failure or generic unexpected service failure |
+| 416    | Unsatisfiable artifact byte range                                              |
+| 422    | Invalid fields/query/body; input values are not echoed                         |
+| 503    | Database readiness failure or generic unexpected service failure               |
 
 For reads, show a recoverable unavailable state. Retry imports with the same command identity when the prior outcome is uncertain. Review requests append records, so refresh state before resubmitting. Do not blindly retry state conflicts or reset budgets.
