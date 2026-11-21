@@ -13,10 +13,13 @@ from clip_factory.features.detection import DEFAULT_DETECTOR_ID, DEFAULT_RANKER_
 from clip_factory.features.editorial import RUNTIME_POLICY_VERSION
 from clip_factory.features.processing import (
     DEFAULT_FRAMING_POLICY,
+    FFMPEG_RENDERER_ID,
     FRAME_SAMPLER_ID,
-    FRAMING_PRODUCER,
+    FRAMING_ESTIMATOR_ID,
+    WHISPER_TRANSCRIBER_ID,
 )
 from clip_factory.features.storage import FilesystemArtifactStore
+from clip_factory.limits import SOURCE_WINDOW_MAX_MS
 
 from .provenance import CaptureSourceContext
 from .sources import SourceCredit
@@ -26,6 +29,7 @@ if TYPE_CHECKING:
 
 MODEL_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}")
 COPY_CHUNK_BYTES = 1048576
+PIPELINE_VERSION = "p3-offline-v4"
 
 
 def pipeline_snapshot(
@@ -33,22 +37,26 @@ def pipeline_snapshot(
     *,
     detector_id: str = DEFAULT_DETECTOR_ID,
     ranker_id: str = DEFAULT_RANKER_ID,
+    transcriber_id: str = WHISPER_TRANSCRIBER_ID,
+    renderer_id: str = FFMPEG_RENDERER_ID,
+    framing_estimator_id: str = FRAMING_ESTIMATOR_ID,
+    editorial_runtime: str = RUNTIME_POLICY_VERSION,
 ) -> dict[str, object]:
     if not MODEL_NAME.fullmatch(model):
         raise ValueError("Invalid model identifier")
     return {
-        "pipeline_version": "p3-offline-v4",
+        "pipeline_version": PIPELINE_VERSION,
         "model": model,
-        "editorial_runtime": RUNTIME_POLICY_VERSION,
+        "editorial_runtime": editorial_runtime,
         "detector_id": detector_id,
         "ranker_id": ranker_id,
-        "transcriber_id": "whisper-small-cpu-int8-v1",
-        "renderer_id": "ffmpeg-v1",
-        "source_max_ms": 120000,
+        "transcriber_id": transcriber_id,
+        "renderer_id": renderer_id,
+        "source_max_ms": SOURCE_WINDOW_MAX_MS,
         "clip_max_ms": 60000,
         "frame_limit": 12,
         "frame_sampler_id": FRAME_SAMPLER_ID,
-        "framing_estimator_id": FRAMING_PRODUCER,
+        "framing_estimator_id": framing_estimator_id,
         "framing_policy": asdict(DEFAULT_FRAMING_POLICY),
         "packages": {
             name: version(name)

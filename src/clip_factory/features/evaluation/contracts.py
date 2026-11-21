@@ -4,12 +4,12 @@ from typing import Literal, Protocol, Self
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from clip_factory.features.imports import SourceCredit
+from clip_factory.limits import SOURCE_WINDOW_MAX_MS
 
 Disposition = Literal["keep", "reject", "needs_review"]
 CaseCategory = Literal["worthwhile", "ordinary", "quiet_worthwhile", "ambiguous", "scene_change"]
 Digest = str
 SHA256_PATTERN = r"^[0-9a-f]{64}$"
-MAXIMUM_SOURCE_MS = 120000
 MAXIMUM_MANIFEST_CASES = 100
 MAXIMUM_CASE_INVOCATIONS = 3
 
@@ -66,7 +66,7 @@ class EvaluationCase(EvaluationModel):
     source_digest: Digest | None = Field(default=None, pattern=SHA256_PATTERN)
     credit: EvaluationCredit
     source_offset_ms: int = Field(default=0, ge=0)
-    duration_ms: int = Field(gt=0, le=MAXIMUM_SOURCE_MS)
+    duration_ms: int = Field(gt=0, le=SOURCE_WINDOW_MAX_MS)
     expected: ExpectedLabel | None = None
     split: Literal["development", "held_out"] = "development"
     run_report: Path | None = None

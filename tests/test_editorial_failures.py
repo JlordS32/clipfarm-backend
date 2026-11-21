@@ -7,8 +7,19 @@ from pathlib import Path
 from unittest.mock import patch
 
 from clip_factory.app import stage_entry
-from clip_factory.features.editorial import CodexAgent, EditorialFailure, EvidencePacket
+from clip_factory.features.editorial import (
+    CodexAgent,
+    EditorialBudgetExhausted,
+    EditorialDisabled,
+    EditorialFailure,
+    EvidencePacket,
+)
 from clip_factory.features.editorial.runtime import run_editorial, subscription_environment
+from clip_factory.features.jobs import (
+    InvocationBudgetExhausted,
+    InvocationSlotOccupied,
+    ModelAccountUnavailable,
+)
 
 
 class EditorialTransportTests(unittest.TestCase):
@@ -256,6 +267,36 @@ class EditorialFailurePropagationTests(unittest.TestCase):
             ):
                 CodexAgent("fixture").select(self.packet(), root)
             self.assertTrue(raised.exception.ambiguous)
+
+
+class StageFailureStateTests(unittest.TestCase):
+    def test_typed_errors_map_to_failure_states(self) -> None:
+        cases: list[tuple[Exception, str, str]] = [
+            (EditorialDisabled("disabled"), "select", "blocked"),
+            (EditorialBudgetExhausted("exhausted"), "assess", "blocked"),
+            (InvocationBudgetExhausted("exhausted"), "select", "blocked"),
+            (ModelAccountUnavailable("blocked"), "select", "blocked"),
+            (InvocationSlotOccupied("occupied"), "select", "retry"),
+            (
+                EditorialFailure("auth", state="auth_required", ambiguous=False),
+                "select",
+                "auth_required",
+            ),
+            (ValueError("invalid"), "render", "failed"),
+            (ValueError("invalid"), "select", "retry"),
+            (RuntimeError("transient"), "prepare", "retry"),
+        ]
+        with tempfile.TemporaryDirectory() as root:
+            for error, stage, state in cases:
+                with self.subTest(error=type(error).__name__, stage=stage):
+                    self.assertEqual(stage_entry.failure_state(error, stage, Path(root)), state)
+
+    def test_reported_provider_failure_outranks_local_classification(self) -> None:
+        with tempfile.TemporaryDirectory() as root:
+            events = Path(root) / "events-1.jsonl"
+            events.write_text(json.dumps({"type": "error", "message": "usage_limit_reached"}))
+            state = stage_entry.failure_state(RuntimeError("transport"), "select", Path(root))
+        self.assertEqual(state, "waiting_quota")
 
 
 if __name__ == "__main__":

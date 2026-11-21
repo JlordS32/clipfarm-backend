@@ -1,15 +1,10 @@
-from __future__ import annotations
-
-from typing import TYPE_CHECKING
+from clip_factory.infrastructure.database import Database
 
 from .records import ARTIFACT_PATTERN, Row
 
-if TYPE_CHECKING:
-    from .queue import JobQueue
 
-
-def get_run(queue: JobQueue, run_id: str) -> Row | None:
-    with queue.db.connection() as connection:
+def get_run(db: Database, run_id: str) -> Row | None:
+    with db.connection() as connection:
         run = connection.execute("SELECT * FROM runs WHERE id=%s", (run_id,)).fetchone()
         if run:
             run["jobs"] = connection.execute(
@@ -24,33 +19,33 @@ def get_run(queue: JobQueue, run_id: str) -> Row | None:
         return run
 
 
-def list_runs(queue: JobQueue, limit: int = 50, before: str | None = None) -> list[Row]:
-    with queue.db.connection() as connection:
+def list_runs(db: Database, limit: int = 50, before: str | None = None) -> list[Row]:
+    with db.connection() as connection:
         return connection.execute(
             "SELECT * FROM runs WHERE (%s::timestamptz IS NULL OR created_at<%s::timestamptz) ORDER BY created_at DESC,id DESC LIMIT %s",
             (before, before, max(1, min(limit, 100))),
         ).fetchall()
 
 
-def events(queue: JobQueue, limit: int = 50, before: int | None = None) -> list[Row]:
-    with queue.db.connection() as connection:
+def events(db: Database, limit: int = 50, before: int | None = None) -> list[Row]:
+    with db.connection() as connection:
         return connection.execute(
             "SELECT * FROM events WHERE (%s::bigint IS NULL OR id<%s) ORDER BY id DESC LIMIT %s",
             (before, before, max(1, min(limit, 100))),
         ).fetchall()
 
 
-def get_artifact(queue: JobQueue, artifact_id: str) -> Row | None:
+def get_artifact(db: Database, artifact_id: str) -> Row | None:
     if not ARTIFACT_PATTERN.fullmatch(artifact_id):
         return None
-    with queue.db.connection() as connection:
+    with db.connection() as connection:
         return connection.execute(
             "SELECT * FROM artifacts WHERE id=%s AND deleted_at IS NULL", (artifact_id,)
         ).fetchone()
 
 
-def list_artifacts(queue: JobQueue, run_id: str | None = None) -> list[Row]:
-    with queue.db.connection() as connection:
+def list_artifacts(db: Database, run_id: str | None = None) -> list[Row]:
+    with db.connection() as connection:
         return connection.execute(
             "SELECT DISTINCT a.* FROM artifacts a JOIN artifact_references r ON r.artifact_id=a.id WHERE (%s::text IS NULL OR r.run_id=%s) ORDER BY a.created_at,a.id",
             (run_id, run_id),

@@ -1,7 +1,6 @@
 from typing import Any
 
-from psycopg.types.json import Jsonb
-
+from clip_factory.features.jobs import record_event
 from clip_factory.infrastructure.database import Database
 
 REVIEW_ACTIONS = {"approve", "reject", "changes_requested"}
@@ -64,8 +63,10 @@ class ClipReviews:
                 "UPDATE runs SET approved_revision_id=%s,disposition=%s,updated_at=now() WHERE id=%s",
                 (expected_revision_id if action == "approve" else None, action, run_id),
             )
-            connection.execute(
-                "INSERT INTO events(run_id,kind,data) VALUES(%s,'reviewed',%s)",
-                (run_id, Jsonb({"revision_id": expected_revision_id, "action": action})),
+            record_event(
+                connection,
+                run_id,
+                "reviewed",
+                {"revision_id": expected_revision_id, "action": action},
             )
             return row

@@ -1,43 +1,37 @@
 import io
-import os
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
-from uuid import uuid4
 
-import psycopg
 from fastapi.testclient import TestClient
-from psycopg import sql
-from psycopg.conninfo import make_conninfo
+from postgres_fixture import IsolatedSchema, requires_postgres
 from psycopg.types.json import Jsonb
 
 from clip_factory.app.api import create_app
+from clip_factory.app.preparation import PreparedSource
 from clip_factory.app.settings import ServiceSettings
 from clip_factory.app.stages import StageActions
 from clip_factory.features.api.routes import public_data
 from clip_factory.features.editorial import EvidencePacket
 from clip_factory.features.imports import SourceCredit, SourceRegistrar
 from clip_factory.features.jobs import JobQueue
+from clip_factory.features.processing import Transcript
 from clip_factory.features.storage import FilesystemArtifactStore
-from clip_factory.infrastructure.database import Database
 
 TEST_TOKEN = "test-owner-token-" + "x" * 32
 TEST_UPLOAD_LIMIT = 512
 
 
-@unittest.skipUnless(os.environ.get("CLIPFARM_DATABASE_URL"), "Real PostgreSQL DSN required")
+@requires_postgres
 class ApiTests(unittest.TestCase):
     def setUp(self) -> None:
-        self.dsn = os.environ["CLIPFARM_DATABASE_URL"]
-        self.schema = "api_test_" + uuid4().hex
-        with psycopg.connect(self.dsn, autocommit=True) as connection:
-            connection.execute(sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(self.schema)))
-        self.db = Database(make_conninfo(self.dsn, options=f"-csearch_path={self.schema}"))
+        self.isolated = IsolatedSchema("api_test")
+        self.db = self.isolated.db
         self.temporary = tempfile.TemporaryDirectory()
         root = Path(self.temporary.name)
         self.settings = ServiceSettings(
-            database_url=self.dsn,
+            database_url=self.isolated.dsn,
             api_token=TEST_TOKEN,
             artifact_root=root / "artifacts",
             work_root=root / "work",
@@ -49,11 +43,7 @@ class ApiTests(unittest.TestCase):
 
     def tearDown(self) -> None:
         self.client.__exit__(None, None, None)
-        self.db.close()
-        with psycopg.connect(self.dsn, autocommit=True) as connection:
-            connection.execute(
-                sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(self.schema))
-            )
+        self.isolated.close()
         self.temporary.cleanup()
 
     def submit(self, url: str = "https://youtu.be/iatsOnNoLiI") -> dict[str, object]:
@@ -204,7 +194,6 @@ class ApiTests(unittest.TestCase):
             patch("clip_factory.app.stages.fetch_video_window", side_effect=fetch),
             patch("clip_factory.app.stages.import_source", return_value="a" * 64),
             patch("clip_factory.app.stages.prepare_packet") as prepare,
-            patch("clip_factory.app.stages.WhisperTranscriber") as transcriber,
         ):
             actions = StageActions(queue, self.settings, claim, workspace)
             actions.artifacts.store.path_for("a" * 64).write_bytes(b"source manifest")
@@ -216,8 +205,11 @@ class ApiTests(unittest.TestCase):
                 frames=[],
                 candidates=[],
             )
-            prepare.return_value = packet, workspace / "source"
-            transcriber.return_value.transcribe.return_value.model_dump.return_value = {}
+            prepare.return_value = PreparedSource(
+                packet,
+                workspace / "source",
+                Transcript(source_digest="a" * 64, producer="fixture", words=[]),
+            )
             outcome = actions.execute()
         self.assertTrue(
             queue.complete(

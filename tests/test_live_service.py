@@ -8,12 +8,9 @@ import unittest
 import wave
 from pathlib import Path
 from unittest.mock import patch
-from uuid import uuid4
 
 import numpy as np
-import psycopg
-from psycopg import sql
-from psycopg.conninfo import make_conninfo
+from postgres_fixture import IsolatedSchema
 
 from clip_factory.app.live_materializer import materialize_session
 from clip_factory.app.live_moments import detect_session
@@ -34,12 +31,12 @@ from clip_factory.features.jobs import JobQueue
 from clip_factory.features.processing import inspect_media
 from clip_factory.features.storage import FilesystemArtifactStore
 from clip_factory.features.streamers import (
+    CaptureSessionLedger,
     Observation,
     Streamers,
     WatchConfig,
     validate_capture_lease,
 )
-from clip_factory.infrastructure.database import Database
 
 
 @unittest.skipUnless(
@@ -49,8 +46,6 @@ from clip_factory.infrastructure.database import Database
 class LiveServiceIntegrationTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
-        cls.base = os.environ["CLIPFARM_TEST_DATABASE_URL"]
-        cls.schema = "live_service_test_" + uuid4().hex
         cls.fixture_root = tempfile.TemporaryDirectory()
         cls.video = Path(cls.fixture_root.name) / "video.mp4"
         cls.audio = Path(cls.fixture_root.name) / "audio.wav"
@@ -88,18 +83,12 @@ class LiveServiceIntegrationTests(unittest.TestCase):
             capture_output=True,
             timeout=30,
         )
-        with psycopg.connect(cls.base) as connection:
-            connection.execute(sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(cls.schema)))
-        cls.db = Database(
-            make_conninfo(cls.base, options=f"-csearch_path={cls.schema} -clock_timeout=5s")
-        )
-        cls.db.migrate()
+        cls.isolated = IsolatedSchema("live_service_test")
+        cls.db = cls.isolated.db
 
     @classmethod
     def tearDownClass(cls) -> None:
-        cls.db.close()
-        with psycopg.connect(cls.base) as connection:
-            connection.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(cls.schema)))
+        cls.isolated.close()
         cls.fixture_root.cleanup()
 
     def setUp(self) -> None:
@@ -141,7 +130,11 @@ class LiveServiceIntegrationTests(unittest.TestCase):
         self.assertIsNotNone(self.session)
         self.policy = CapturePolicy(segment_seconds=5)
         self.capture = CaptureStore(
-            self.db, self.root / "capture", self.policy, validate_capture_lease
+            self.db,
+            self.root / "capture",
+            self.policy,
+            validate_capture_lease,
+            CaptureSessionLedger(),
         )
         self.queue = JobQueue(self.db)
         self.artifacts = FilesystemArtifactStore(self.root / "artifacts", 64 * 1024**2)
@@ -175,8 +168,8 @@ class LiveServiceIntegrationTests(unittest.TestCase):
         self.assertGreaterEqual(len(segments), 12)
         for segment in segments:
             if segment.sequence != omitted_sequence:
-                self.capture.append(segment, self.session["lease_token"])
-        self.assertGreaterEqual(self.capture.latest_end_ms(self.session["id"]), 59000)
+                self.capture.segments.append(segment, self.session["lease_token"])
+        self.assertGreaterEqual(self.capture.segments.latest_end_ms(self.session["id"]), 59000)
         return segments
 
     def test_native_capture_detection_materialization_enters_saved_source_queue(self) -> None:
@@ -185,7 +178,7 @@ class LiveServiceIntegrationTests(unittest.TestCase):
         for _ in range(5):
             if not detect_session(self.signals, self.capture, self.session, self.root / "analysis"):
                 break
-        pending = self.capture.pending_windows(session_id)
+        pending = self.capture.windows.pending(session_id)
         self.assertEqual(len(pending), 1)
         candidate = pending[0]
         signal = candidate["evidence"]["latest_signal"]
@@ -195,7 +188,7 @@ class LiveServiceIntegrationTests(unittest.TestCase):
         self.assertEqual(
             materialize_session(self.capture, self.registrar, self.session, self.root / "work"), 1
         )
-        self.assertEqual(self.capture.pending_windows(session_id), [])
+        self.assertEqual(self.capture.windows.pending(session_id), [])
         runs = self.queue.list_runs()
         self.assertEqual(len(runs), 1)
         self.assertEqual(runs[0]["state"], "queued")
@@ -237,7 +230,7 @@ class LiveServiceIntegrationTests(unittest.TestCase):
 
     def test_lease_loss_at_queue_admission_cannot_register_stale_materialization(self) -> None:
         self.record()
-        self.capture.pin_window(
+        self.capture.windows.pin(
             self.session["id"], "signal-0-20000", 10000, 30000, self.session["lease_token"]
         )
         submit = self.queue.submit
@@ -256,12 +249,12 @@ class LiveServiceIntegrationTests(unittest.TestCase):
         ):
             materialize_session(self.capture, self.registrar, self.session, self.root / "work")
         self.assertEqual(self.queue.list_runs(), [])
-        self.assertEqual(len(self.capture.pending_windows(self.session["id"])), 1)
-        self.assertTrue(self.capture.list_segments(self.session["id"])[0].path.exists())
+        self.assertEqual(len(self.capture.windows.pending(self.session["id"])), 1)
+        self.assertTrue(self.capture.segments.list_segments(self.session["id"])[0].path.exists())
 
     def test_missing_segment_marks_candidate_missed_without_silent_join(self) -> None:
         self.record(omitted_sequence=4)
-        self.capture.pin_window(
+        self.capture.windows.pin(
             self.session["id"], "signal-0-20000", 15000, 30000, self.session["lease_token"]
         )
         self.assertEqual(
@@ -280,7 +273,7 @@ class LiveServiceIntegrationTests(unittest.TestCase):
         current = self.streamers.get_session(self.session["id"])
         self.record()
         detect_session(self.signals, self.capture, current, self.root / "analysis")
-        self.assertEqual(self.capture.pending_windows(self.session["id"]), [])
+        self.assertEqual(self.capture.windows.pending(self.session["id"]), [])
         self.assertEqual(self.queue.list_runs(), [])
         self.assertEqual(self.streamers.get_session(self.session["id"])["state"], "recording")
         with self.db.connection() as connection:

@@ -1,14 +1,10 @@
 import json
-import os
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
-from uuid import uuid4
 
-import psycopg
-from psycopg import sql
-from psycopg.conninfo import make_conninfo
+from postgres_fixture import IsolatedSchema, requires_postgres
 
 from clip_factory.app.settings import ServiceSettings
 from clip_factory.app.worker import worker_once
@@ -21,26 +17,19 @@ from clip_factory.features.storage import (
     RetentionPolicy,
     cleanup_artifacts,
 )
-from clip_factory.infrastructure.database import Database
 
 
-@unittest.skipUnless(os.getenv("CLIPFARM_TEST_DATABASE_URL"), "Requires disposable PostgreSQL")
+@requires_postgres
 class ServiceWorkerTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
-        dsn = os.environ["CLIPFARM_TEST_DATABASE_URL"]
-        cls.schema = "worker_test_" + uuid4().hex
-        with psycopg.connect(dsn) as connection:
-            connection.execute(sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(cls.schema)))
-        cls.dsn = make_conninfo(dsn, options=f"-csearch_path={cls.schema}")
-        cls.db = Database(cls.dsn)
-        cls.db.migrate()
+        cls.isolated = IsolatedSchema("worker_test")
+        cls.db = cls.isolated.db
+        cls.dsn = cls.isolated.dsn
 
     @classmethod
     def tearDownClass(cls) -> None:
-        cls.db.close()
-        with psycopg.connect(os.environ["CLIPFARM_TEST_DATABASE_URL"]) as connection:
-            connection.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(cls.schema)))
+        cls.isolated.close()
 
     def setUp(self) -> None:
         with self.db.connection() as connection:

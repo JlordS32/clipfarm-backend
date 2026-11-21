@@ -7,6 +7,7 @@ from .framing import FramingPlan
 from .inspection import MediaInfo, inspect_media
 from .layouts import TARGET_HEIGHT, TARGET_WIDTH, render_filter
 
+FFMPEG_RENDERER_ID = "ffmpeg-v1"
 CAPTION_HEADER = """[Script Info]
 ScriptType: v4.00+
 PlayResX: 1080

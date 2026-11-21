@@ -23,6 +23,14 @@ class EditorialFailure(RuntimeError):
         self.ambiguous = ambiguous
 
 
+class EditorialDisabled(RuntimeError):
+    """Unattended editorial calls are disabled until the runtime is validated."""
+
+
+class EditorialBudgetExhausted(RuntimeError):
+    """The agent has used its per-run editorial call budget."""
+
+
 class EditorialTimeoutFailure(subprocess.TimeoutExpired, EditorialFailure):
     def __init__(self, command: list[str], timeout: int) -> None:
         subprocess.TimeoutExpired.__init__(self, command, timeout)

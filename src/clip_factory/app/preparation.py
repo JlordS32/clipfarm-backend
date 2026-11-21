@@ -1,4 +1,5 @@
 import json
+from dataclasses import dataclass
 from pathlib import Path
 
 from clip_factory.features.detection import (
@@ -11,12 +12,20 @@ from clip_factory.features.editorial import EvidencePacket, SourceFrameReference
 from clip_factory.features.processing import (
     FramingEstimator,
     FramingPlan,
-    HaarConsensusFramingEstimator,
     Transcriber,
+    Transcript,
     audio_energy,
     sample_frames,
 )
 from clip_factory.features.storage import ArtifactStore
+from clip_factory.limits import SOURCE_WINDOW_MAX_MS
+
+
+@dataclass(frozen=True)
+class PreparedSource:
+    packet: EvidencePacket
+    source: Path
+    transcript: Transcript
 
 
 def prepare_packet(
@@ -27,13 +36,12 @@ def prepare_packet(
     ranker: CandidateRanker,
     work: Path,
     *,
-    framing_estimator: FramingEstimator | None = None,
-) -> tuple[EvidencePacket, Path]:
+    framing_estimator: FramingEstimator,
+) -> PreparedSource:
     manifest = json.loads(store.path_for(source_id).read_text(encoding="utf-8"))
     source = store.path_for(manifest["media_artifact_id"])
     duration = int(manifest["media"]["duration_ms"])
-    max_source_ms = 120000
-    if duration > max_source_ms:
+    if duration > SOURCE_WINDOW_MAX_MS:
         raise ValueError(
             "Offline prototype accepts at most 120 seconds; import a bounded source window"
         )
@@ -45,8 +53,7 @@ def prepare_packet(
     candidates = ranker.rank(list(proposals))
     validate_ranking(proposals, candidates)
     frames = sample_frames(source, work / "source-frames", duration)
-    estimator = framing_estimator or HaarConsensusFramingEstimator()
-    framing = estimator.estimate(
+    framing = framing_estimator.estimate(
         frames,
         transcript.source_digest,
         int(manifest["media"]["width"]),
@@ -82,4 +89,4 @@ def prepare_packet(
         candidates=[candidate.model_dump() for candidate in candidates],
     )
     (work / "packet.json").write_text(packet.model_dump_json(indent=2), encoding="utf-8")
-    return packet, source
+    return PreparedSource(packet, source, transcript)

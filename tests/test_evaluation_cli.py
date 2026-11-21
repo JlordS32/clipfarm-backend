@@ -89,7 +89,7 @@ class EvaluationCliTests(unittest.TestCase):
         with (
             patch("clip_factory.app.evaluation_cli.PipelineCaseRunner") as runner,
             patch("clip_factory.app.evaluation_cli.resolve_components") as resolve,
-            patch("clip_factory.app.evaluation_cli.CodexAgent") as agent,
+            patch("clip_factory.app.evaluation_cli.create_agent") as agent,
             patch("clip_factory.app.evaluation_cli.import_source") as importer,
         ):
             self.invoke()
@@ -145,9 +145,7 @@ class EvaluationCliTests(unittest.TestCase):
             patch(
                 "clip_factory.app.evaluation_cli.import_source", side_effect=self.imported_source
             ),
-            patch("clip_factory.app.evaluation_cli.CodexAgent") as agent,
-            patch("clip_factory.app.evaluation_cli.WhisperTranscriber"),
-            patch("clip_factory.app.evaluation_cli.FFmpegRenderer"),
+            patch("clip_factory.app.evaluation_cli.create_agent") as agent,
             patch("clip_factory.app.evaluation_cli.run_pipeline", side_effect=pipeline) as execute,
         ):
             self.invoke("--execute", "--model", "explicit-model")
@@ -169,7 +167,7 @@ class EvaluationCliTests(unittest.TestCase):
             patch(
                 "clip_factory.app.evaluation_cli.import_source", side_effect=self.imported_source
             ),
-            patch("clip_factory.app.evaluation_cli.CodexAgent") as agent,
+            patch("clip_factory.app.evaluation_cli.create_agent") as agent,
             patch("clip_factory.app.evaluation_cli.run_pipeline") as pipeline,
         ):
             path = runner(case, max_invocations=2, work_root=self.root / "duration-failure")
@@ -193,9 +191,7 @@ class EvaluationCliTests(unittest.TestCase):
             patch(
                 "clip_factory.app.evaluation_cli.import_source", side_effect=self.imported_source
             ),
-            patch("clip_factory.app.evaluation_cli.CodexAgent", return_value=Mock()),
-            patch("clip_factory.app.evaluation_cli.WhisperTranscriber"),
-            patch("clip_factory.app.evaluation_cli.FFmpegRenderer"),
+            patch("clip_factory.app.evaluation_cli.create_agent", return_value=Mock()),
             patch(
                 "clip_factory.app.evaluation_cli.run_pipeline",
                 side_effect=OSError("post-launch loss"),

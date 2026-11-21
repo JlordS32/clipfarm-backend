@@ -1,8 +1,11 @@
+import math
 from dataclasses import dataclass, field
 from statistics import median
 from typing import Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field
+
+from clip_factory.limits import SOURCE_WINDOW_MAX_MS
 
 LIVE_SIGNAL_PRODUCER: Literal["rolling-audio-chat-v1"] = "rolling-audio-chat-v1"
 MILLISECONDS_PER_SECOND = 1000
@@ -20,7 +23,7 @@ class LiveSignalPolicy:
     preroll_ms: int = 20000
     postroll_ms: int = 25000
     cooldown_ms: int = 45000
-    maximum_window_ms: int = 120000
+    maximum_window_ms: int = SOURCE_WINDOW_MAX_MS
     maximum_pending: int = 10
     pending_age_seconds: int = 600
 
@@ -35,7 +38,12 @@ class LiveSignalPolicy:
             raise ValueError("Invalid chat thresholds")
         if min(self.preroll_ms, self.postroll_ms, self.cooldown_ms) < 0:
             raise ValueError("Invalid candidate timing")
-        if not 0 < self.preroll_ms + self.postroll_ms <= self.maximum_window_ms <= 120000:
+        if (
+            not 0
+            < self.preroll_ms + self.postroll_ms
+            <= self.maximum_window_ms
+            <= SOURCE_WINDOW_MAX_MS
+        ):
             raise ValueError("Candidate exceeds bounded source duration")
         if not 1 <= self.maximum_pending <= 100 or not 1 <= self.pending_age_seconds <= 3600:
             raise ValueError("Invalid pending window bounds")
@@ -79,9 +87,11 @@ class RollingMomentDetector:
     def consume_audio(
         self, state: LiveSignalState, epoch: int, start_ms: int, levels: list[float]
     ) -> list[SignalProposal]:
-        import math
-
-        if start_ms < 0 or epoch < 0 or len(levels) > self.policy.maximum_window_ms // 1000:
+        if (
+            start_ms < 0
+            or epoch < 0
+            or len(levels) > self.policy.maximum_window_ms // MILLISECONDS_PER_SECOND
+        ):
             raise ValueError("Invalid bounded audio batch")
         if not all(math.isfinite(value) and -200 <= value <= 20 for value in levels):
             raise ValueError("Invalid audio energy")
@@ -106,8 +116,6 @@ class RollingMomentDetector:
     def propose_chat(
         self, at_ms: int, recent_messages: int, baseline_messages_per_second: float
     ) -> SignalProposal | None:
-        import math
-
         if (
             at_ms < 0
             or recent_messages < 0

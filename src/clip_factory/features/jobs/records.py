@@ -9,7 +9,11 @@ ARTIFACT_PATTERN = re.compile(r"[0-9a-f]{64}")
 ADMISSION_LOCK = 73120302
 
 
-def event(
+def lock_admission(connection: Connection[Row]) -> None:
+    connection.execute("SELECT pg_advisory_xact_lock(%s)", (ADMISSION_LOCK,))
+
+
+def record_event(
     connection: Connection[Row], run_id: str | None, kind: str, data: Row | None = None
 ) -> None:
     connection.execute(

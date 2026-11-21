@@ -13,6 +13,7 @@ from filelock import FileLock
 from pydantic import BaseModel, ConfigDict, Field
 
 FRAME_SAMPLER_ID = "ffmpeg-observed-pts-v1"
+WHISPER_TRANSCRIBER_ID = "whisper-small-cpu-int8-v1"
 FRAME_TIME_BASE = re.compile(r"\[Parsed_showinfo_\d+ @ [^]]+\] config in time_base: (\d+)/(\d+)")
 FRAME_PRESENTATION_TIME = re.compile(r"\[Parsed_showinfo_\d+ @ [^]]+\] n:\s*0\s+pts:\s*(-?\d+)\s")
 

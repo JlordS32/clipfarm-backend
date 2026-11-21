@@ -3,11 +3,11 @@ import tempfile
 from pathlib import Path
 
 from clip_factory.features.processing import inspect_media
+from clip_factory.limits import SOURCE_WINDOW_MAX_MS
 
 from .contracts import MEDIA_TIMEOUT_SECONDS, CaptureError, ClosedSegment
 from .segments import contiguous_window
 
-MAXIMUM_WINDOW_MS = 120_000
 OUTPUT_DURATION_TOLERANCE_MS = 250
 
 
@@ -19,7 +19,7 @@ def materialize_window(
     *,
     executable: str = "ffmpeg",
 ) -> Path:
-    if start_ms < 0 or end_ms <= start_ms or end_ms - start_ms > MAXIMUM_WINDOW_MS:
+    if start_ms < 0 or end_ms <= start_ms or end_ms - start_ms > SOURCE_WINDOW_MAX_MS:
         raise ValueError("Materialized source must be a bounded valid window")
     chosen = contiguous_window(segments, start_ms, end_ms)
     if destination.exists():

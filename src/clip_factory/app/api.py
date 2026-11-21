@@ -1,3 +1,4 @@
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -20,6 +21,8 @@ from clip_factory.infrastructure.database import Database
 
 from .live_service import live_status
 from .live_settings import LiveSettings
+
+logger = logging.getLogger(__name__)
 
 
 def create_app(settings: ServiceSettings, database: Database | None = None) -> FastAPI:
@@ -63,6 +66,9 @@ def create_app(settings: ServiceSettings, database: Database | None = None) -> F
 
     @app.exception_handler(Exception)
     async def failure(request: Request, error: Exception) -> JSONResponse:
+        logger.error(
+            "Unhandled API error for %s %s", request.method, request.url.path, exc_info=error
+        )
         return JSONResponse({"detail": "Service unavailable"}, status_code=503)
 
     @app.get("/health/live")

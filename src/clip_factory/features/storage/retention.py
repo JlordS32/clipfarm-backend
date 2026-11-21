@@ -2,8 +2,6 @@ import time
 from dataclasses import dataclass
 from typing import Any
 
-from filelock import FileLock
-
 from clip_factory.infrastructure.database import Database
 
 from .artifacts import ARTIFACT_ID, FilesystemArtifactStore
@@ -30,7 +28,7 @@ def cleanup_artifacts(
         "artifacts": [],
         "orphan_candidates": [],
     }
-    with FileLock(str(store.root / ".storage.lock")):
+    with store.lock():
         with db.connection() as connection:
             # Keep registration/review changes outside the short retention transaction.
             connection.execute(
@@ -92,5 +90,6 @@ def cleanup_artifacts(
         if apply:
             for artifact_id in result["artifacts"]:
                 store.path_for(artifact_id).unlink(missing_ok=True)
+            store.invalidate_usage()
 
     return result

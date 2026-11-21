@@ -22,6 +22,7 @@ class FilesystemArtifactStore:
         self.root = root.expanduser().resolve()
         self.root.mkdir(parents=True, exist_ok=True)
         self.max_bytes = max_bytes
+        self._usage_path = self.root / ".usage"
 
     def path_for(self, artifact_id: str) -> Path:
         if not ARTIFACT_ID.fullmatch(artifact_id):
@@ -31,17 +32,49 @@ class FilesystemArtifactStore:
             raise ValueError("Artifact symlinks are not supported")
         return path
 
+    def lock(self) -> FileLock:
+        return FileLock(str(self.root / ".storage.lock"))
+
+    def invalidate_usage(self) -> None:
+        """Drop the cached byte count; callers must hold the storage lock."""
+        self._usage_path.unlink(missing_ok=True)
+
     def put_file(self, source: Path) -> str:
         if self.max_bytes is None:
-            return self._copy_file(source)
-        with FileLock(str(self.root / ".storage.lock")):
+            artifact_id = self._copy_file(source)
+            with self.lock():
+                self.invalidate_usage()
+            return artifact_id
+        with self.lock():
             with source.open("rb") as incoming:
                 digest = hashlib.file_digest(incoming, "sha256").hexdigest()
             if self.path_for(digest).is_file():
                 self.path_for(digest).touch()
                 return digest
-            used = sum(p.stat().st_size for p in self.root.iterdir() if p.is_file())
-            return self._copy_file(source, self.max_bytes - used)
+            used = self._read_usage()
+            artifact_id = self._copy_file(source, self.max_bytes - used)
+            self._write_usage(used + self.path_for(artifact_id).stat().st_size)
+            return artifact_id
+
+    def _read_usage(self) -> int:
+        try:
+            used = int(self._usage_path.read_text(encoding="ascii"))
+        except (FileNotFoundError, ValueError):
+            return self._scan_usage()
+        return used if used >= 0 else self._scan_usage()
+
+    def _scan_usage(self) -> int:
+        return sum(
+            path.stat().st_size
+            for path in self.root.iterdir()
+            if ARTIFACT_ID.fullmatch(path.name) and not path.is_symlink() and path.is_file()
+        )
+
+    def _write_usage(self, used: int) -> None:
+        # Replace atomically so a crash never leaves a truncated, understated count.
+        pending = self._usage_path.with_name(".usage.pending")
+        pending.write_text(str(used), encoding="ascii")
+        os.replace(pending, self._usage_path)
 
     def _copy_file(self, source: Path, remaining: int | None = None) -> str:
         temporary: Path | None = None

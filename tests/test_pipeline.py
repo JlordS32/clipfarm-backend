@@ -7,6 +7,7 @@ from unittest.mock import Mock, patch
 
 from clip_factory.app.editing import edit_until_review, render_preview
 from clip_factory.app.pipeline import run_pipeline
+from clip_factory.app.preparation import PreparedSource
 from clip_factory.features.detection import HeuristicDetector, ScoreRanker
 from clip_factory.features.editorial import Decision, EvidencePacket, PreviewAssessment
 from clip_factory.features.processing import FFmpegRenderer, Transcript, Word, validate_render
@@ -94,7 +95,12 @@ class PipelineTests(unittest.TestCase):
                 renderer = Mock()
                 renderer.render.return_value = video
                 with (
-                    patch("clip_factory.app.pipeline.prepare_packet", return_value=(packet, video)),
+                    patch(
+                        "clip_factory.app.pipeline.prepare_packet",
+                        return_value=PreparedSource(
+                            packet, video, transcriber.transcribe.return_value
+                        ),
+                    ),
                     patch("clip_factory.app.editing.validate_render"),
                     patch(
                         "clip_factory.app.editing.sample_frames",
@@ -114,6 +120,7 @@ class PipelineTests(unittest.TestCase):
                             agent,
                             renderer,
                             work / "runs",
+                            framing_estimator=Mock(),
                         ).read_text()
                     )
                 self.assertEqual(report["status"], "needs_review")
@@ -252,7 +259,12 @@ class PipelineTests(unittest.TestCase):
                 transcriber.transcribe.return_value = transcript
                 agent = StubAgent(disposition, preview)
                 with (
-                    patch("clip_factory.app.pipeline.prepare_packet", return_value=(packet, video)),
+                    patch(
+                        "clip_factory.app.pipeline.prepare_packet",
+                        return_value=PreparedSource(
+                            packet, video, transcriber.transcribe.return_value
+                        ),
+                    ),
                     patch("clip_factory.app.editing.sample_frames", return_value=[]),
                     patch("clip_factory.app.editing.validate_render"),
                 ):
@@ -265,6 +277,7 @@ class PipelineTests(unittest.TestCase):
                         agent,
                         renderer,
                         work / "runs",
+                        framing_estimator=Mock(),
                     )
                 result = json.loads(path.read_text())
                 self.assertEqual(renderer.render.call_count, renders)

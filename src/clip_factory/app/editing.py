@@ -8,6 +8,7 @@ from clip_factory.features.editorial import (
     PreviewAssessment,
     validate_decision,
 )
+from clip_factory.features.jobs import QueuePolicy
 from clip_factory.features.processing import (
     ClipRenderer,
     FramingPlan,
@@ -97,8 +98,11 @@ def edit_until_review(
     work: Path,
 ) -> dict[str, object]:
     result: dict[str, object] = {}
-    maximum_revisions = 2
-    maximum_calls = 3
+
+    # Offline runs honor the same editorial budgets as the durable service defaults.
+    policy = QueuePolicy()
+    maximum_revisions = policy.max_rerenders + 1
+    maximum_calls = policy.max_invocations_per_source
     evidence_catalog = {str(frame["id"]): dict(frame) for frame in packet.frames}
     result["evidence_catalog"] = evidence_catalog
     for revision in range(maximum_revisions):
@@ -124,29 +128,35 @@ def edit_until_review(
                     raise ValueError("Evidence identity changed between revisions")
                 evidence_catalog[identity] = dict(frame)
             assessment = agent.assess(preview, decision, str(work / "editorial"))
-            _validate_assessment(assessment, preview)
+            replacement = validate_assessment(assessment, preview)
         except (ValueError, OSError, RuntimeError, subprocess.SubprocessError) as error:
             result.update(status="needs_review", error=str(error))
             break
-        status = "ready_for_review" if assessment.outcome == "accept" else assessment.outcome
-        result.update(assessment=assessment.model_dump(), status=status)
-        if assessment.outcome != "revise":
+        result.update(assessment=assessment.model_dump(), status=assessment_disposition(assessment))
+        if replacement is None:
             break
         if revision == maximum_revisions - 1 or agent.calls >= maximum_calls:
             result["status"] = "needs_review"
             break
-        assert assessment.replacement is not None
-        decision = assessment.replacement
+        decision = replacement
         packet = preview
     return result
 
 
-def _validate_assessment(assessment: PreviewAssessment, packet: EvidencePacket) -> None:
+def validate_assessment(assessment: PreviewAssessment, packet: EvidencePacket) -> Decision | None:
+    """Validate a preview assessment and return its renderable replacement when revising."""
     if assessment.packet_id != packet.packet_id:
         raise ValueError("Preview assessment belongs to another source")
-    if assessment.outcome == "revise":
-        if assessment.replacement is None:
-            raise ValueError("Revision request requires a replacement edit")
-        validate_decision(assessment.replacement, packet)
-        if assessment.replacement.disposition != "keep":
-            raise ValueError("Replacement is not a renderable edit")
+    if assessment.outcome != "revise":
+        return None
+    replacement = assessment.replacement
+    if replacement is None:
+        raise ValueError("Revision request requires a replacement edit")
+    validate_decision(replacement, packet)
+    if replacement.disposition != "keep":
+        raise ValueError("Replacement is not a renderable edit")
+    return replacement
+
+
+def assessment_disposition(assessment: PreviewAssessment) -> str:
+    return "ready_for_review" if assessment.outcome == "accept" else assessment.outcome

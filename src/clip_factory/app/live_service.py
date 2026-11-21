@@ -8,7 +8,11 @@ from clip_factory.features.detection import LiveSignalRepository
 from clip_factory.features.imports import SourceRegistrar
 from clip_factory.features.jobs import JobQueue
 from clip_factory.features.storage import FilesystemArtifactStore
-from clip_factory.features.streamers import Streamers, validate_capture_lease
+from clip_factory.features.streamers import (
+    CaptureSessionLedger,
+    Streamers,
+    validate_capture_lease,
+)
 from clip_factory.infrastructure.database import Database
 
 from .live_materializer import materialize_session, prune_materialized_sources
@@ -23,7 +27,11 @@ MAXIMUM_RETIREMENTS_PER_TICK = 100
 
 def build_capture(database: Database, settings: LiveSettings) -> CaptureStore:
     return CaptureStore(
-        database, settings.capture_root, settings.capture_policy, validate_capture_lease
+        database,
+        settings.capture_root,
+        settings.capture_policy,
+        validate_capture_lease,
+        CaptureSessionLedger(),
     )
 
 
@@ -59,19 +67,19 @@ def process_live_once(
                     prune_materialized_sources(
                         service.work_root,
                         session["id"],
-                        {row["candidate_key"] for row in capture.pending_windows(session["id"])},
+                        {row["candidate_key"] for row in capture.windows.pending(session["id"])},
                     )
         except CaptureError:
             streamers.record_session_status(
                 session["id"], session["lease_token"], "candidate_processing_blocked"
             )
-    retired = capture.retired_sessions(settings.node_id, MAXIMUM_RETIREMENTS_PER_TICK)
+    retired = streamers.retired_sessions(settings.node_id, MAXIMUM_RETIREMENTS_PER_TICK)
     for session_id in retired:
-        capture.cleanup_retired(session_id)
+        capture.retention.cleanup_retired(session_id)
         prune_materialized_sources(
             service.work_root,
             session_id,
-            {row["candidate_key"] for row in capture.pending_windows(session_id)},
+            {row["candidate_key"] for row in capture.windows.pending(session_id)},
         )
     return {
         "processed_segments": detected,
@@ -86,7 +94,7 @@ def run_recorders(
     ensure_worker_containment()
     streamers = Streamers(database, settings.observer_policy)
     capture = build_capture(database, settings)
-    runner = RecorderRunner(streamers, capture, settings)
+    runner = RecorderRunner(streamers, capture, LiveSignalRepository(database), settings)
     stop = Event()
     started = time.monotonic()
     active: dict[str, Future[None]] = {}
@@ -115,6 +123,9 @@ def live_status(database: Database, settings: LiveSettings) -> dict[str, Any]:
     capture = build_capture(database, settings)
     repository = LiveSignalRepository(database)
     sessions = streamers.list_sessions()
+    session_ids = [session["id"] for session in sessions]
+    capture_status = capture.retention.status_many(session_ids)
+    detector_states = repository.get_many(session_ids)
     return {
         "capacity": {
             "recorder_slots": settings.observer_policy.recorder_capacity,
@@ -126,10 +137,10 @@ def live_status(database: Database, settings: LiveSettings) -> dict[str, Any]:
         "sessions": [
             {
                 **session,
-                "capture": capture.status(session["id"]),
+                "capture": capture_status[session["id"]],
                 "detector": (
                     state.model_dump(mode="json")
-                    if (state := repository.get(session["id"]))
+                    if (state := detector_states.get(session["id"]))
                     else None
                 ),
             }

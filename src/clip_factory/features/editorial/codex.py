@@ -10,6 +10,7 @@ from pydantic import BaseModel
 from .contracts import Decision, EvidencePacket, PreviewAssessment
 from .policy import RUNTIME_POLICY_VERSION, editorial_arguments, restricted_catalog
 from .runtime import (
+    EditorialBudgetExhausted,
     EditorialFailure,
     codex_command,
     execution_usage,
@@ -53,7 +54,7 @@ class CodexAgent:
         self, packet: EvidencePacket, task: str, schema: type[Response], directory: Path
     ) -> Response:
         if self.calls >= self.max_calls:
-            raise RuntimeError("Editorial invocation budget exhausted")
+            raise EditorialBudgetExhausted("Editorial invocation budget exhausted")
         try:
             prefix = codex_command()
             environment = subscription_environment()

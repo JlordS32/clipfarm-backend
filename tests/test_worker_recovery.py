@@ -12,18 +12,14 @@ from types import TracebackType
 from typing import Any, Self
 from uuid import uuid4
 
-import psycopg
-from psycopg import sql
-from psycopg.conninfo import make_conninfo
+from postgres_fixture import TEST_DSN_ENV, IsolatedSchema
 
 from clip_factory.app.process_tree import ProcessTree
 from clip_factory.app.stage_bootstrap import PID_FILENAME, READY_FILENAME
 from clip_factory.app.worker import stage_python
 from clip_factory.features.jobs import JobQueue, QueuePolicy
 from clip_factory.features.storage import FilesystemArtifactStore
-from clip_factory.infrastructure.database import Database
 
-TEST_DSN_ENV = "CLIPFARM_TEST_DATABASE_URL"
 READINESS_SECONDS = 15
 PROCESS_EXIT_SECONDS = 10
 RECLAIM_SECONDS = 8
@@ -302,19 +298,13 @@ class WorkerContainmentRecoveryTests(unittest.TestCase):
 class WorkerQueueCrashRecoveryTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
-        cls.base_dsn = os.environ[TEST_DSN_ENV]
-        cls.schema = "worker_recovery_" + uuid4().hex
-        with psycopg.connect(cls.base_dsn) as connection:
-            connection.execute(sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(cls.schema)))
-        cls.dsn = make_conninfo(cls.base_dsn, options=f"-csearch_path={cls.schema}")
-        cls.db = Database(cls.dsn)
-        cls.db.migrate()
+        cls.isolated = IsolatedSchema("worker_recovery")
+        cls.db = cls.isolated.db
+        cls.dsn = cls.isolated.dsn
 
     @classmethod
     def tearDownClass(cls) -> None:
-        cls.db.close()
-        with psycopg.connect(cls.base_dsn) as connection:
-            connection.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(cls.schema)))
+        cls.isolated.close()
 
     def test_hard_killed_worker_reclaims_controlled_stage_without_losing_source(self) -> None:
         # This injects a supervisor crash around a sleeping stage, not a codec/model run.

@@ -1,4 +1,3 @@
-import os
 import shutil
 import subprocess
 import tempfile
@@ -8,9 +7,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
 
-import psycopg
-from psycopg import sql
-from psycopg.conninfo import make_conninfo
+from postgres_fixture import IsolatedSchema, requires_postgres
 
 from clip_factory.app.process_tree import ProcessTree
 from clip_factory.features.capture import (
@@ -26,8 +23,11 @@ from clip_factory.features.capture import (
     materialize_window,
 )
 from clip_factory.features.processing import inspect_media
-from clip_factory.features.streamers import validate_capture_lease
-from clip_factory.infrastructure.database import Database
+from clip_factory.features.streamers import (
+    CaptureSessionLedger,
+    Streamers,
+    validate_capture_lease,
+)
 
 
 class CaptureContractsTests(unittest.TestCase):
@@ -222,22 +222,16 @@ class NativeCaptureTests(unittest.TestCase):
         self.assertFalse(recorder.running)
 
 
-@unittest.skipUnless(os.environ.get("CLIPFARM_TEST_DATABASE_URL"), "Requires disposable PostgreSQL")
+@requires_postgres
 class CaptureStoreTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
-        cls.dsn = os.environ["CLIPFARM_TEST_DATABASE_URL"]
-        cls.schema = "capture_test_" + uuid4().hex
-        with psycopg.connect(cls.dsn) as connection:
-            connection.execute(sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(cls.schema)))
-        cls.db = Database(make_conninfo(cls.dsn, options=f"-csearch_path={cls.schema}"))
-        cls.db.migrate()
+        cls.isolated = IsolatedSchema("capture_test")
+        cls.db = cls.isolated.db
 
     @classmethod
     def tearDownClass(cls) -> None:
-        cls.db.close()
-        with psycopg.connect(cls.dsn) as connection:
-            connection.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(cls.schema)))
+        cls.isolated.close()
 
     def setUp(self) -> None:
         self.scratch = tempfile.TemporaryDirectory()
@@ -261,7 +255,10 @@ class CaptureStoreTests(unittest.TestCase):
         self.policy = CapturePolicy(
             rolling_seconds=30, max_bytes=1024**2, max_segment_bytes=1024**2
         )
-        self.store = CaptureStore(self.db, self.root, self.policy, validate_capture_lease)
+        self.store = CaptureStore(
+            self.db, self.root, self.policy, validate_capture_lease, CaptureSessionLedger()
+        )
+        self.streamers = Streamers(self.db)
 
     def segment(
         self, sequence: int, *, epoch: int = 0, start_ms: int | None = None, size: int = 100
@@ -276,21 +273,21 @@ class CaptureStoreTests(unittest.TestCase):
 
     def test_future_postroll_pins_survive_cleanup_and_release_only_after_registration(self) -> None:
         first = self.segment(0)
-        self.store.append(first, self.token)
-        self.store.pin_window(self.session, "candidate", 0, 30000, self.token, {"signal": "test"})
+        self.store.segments.append(first, self.token)
+        self.store.windows.pin(self.session, "candidate", 0, 30000, self.token, {"signal": "test"})
         with self.assertRaises(WindowUnavailable):
-            self.store.window(self.session, "candidate")
+            self.store.windows.segments_for(self.session, "candidate")
         for index in range(1, 5):
-            self.store.append(self.segment(index), self.token)
-        self.store.cleanup(self.session, self.token)
+            self.store.segments.append(self.segment(index), self.token)
+        self.store.retention.cleanup(self.session, self.token)
         self.assertTrue(first.path.exists())
-        self.assertEqual(len(self.store.window(self.session, "candidate")), 2)
-        self.store.release_window(
+        self.assertEqual(len(self.store.windows.segments_for(self.session, "candidate")), 2)
+        self.store.windows.release(
             self.session, "candidate", self.token, source_id="immutable", run_id="run"
         )
-        self.store.cleanup(self.session, self.token)
+        self.store.retention.cleanup(self.session, self.token)
         self.assertFalse(first.path.exists())
-        self.assertEqual(len(self.store.pending_windows(self.session)), 0)
+        self.assertEqual(len(self.store.windows.pending(self.session)), 0)
 
     def test_analysis_pin_has_one_reserved_slot_beyond_candidate_capacity(self) -> None:
         bounded = CaptureStore(
@@ -298,23 +295,24 @@ class CaptureStoreTests(unittest.TestCase):
             self.root,
             self.policy.model_copy(update={"max_pending_windows": 1}),
             validate_capture_lease,
+            CaptureSessionLedger(),
         )
-        bounded.pin_window(self.session, "analysis-0-0", 0, 15000, self.token)
-        bounded.pin_window(self.session, "candidate", 0, 30000, self.token)
+        bounded.windows.pin(self.session, "analysis-0-0", 0, 15000, self.token)
+        bounded.windows.pin(self.session, "candidate", 0, 30000, self.token)
         with self.assertRaises(CapturePressure):
-            bounded.pin_window(self.session, "analysis-0-1", 15000, 30000, self.token)
+            bounded.windows.pin(self.session, "analysis-0-1", 15000, 30000, self.token)
         with self.assertRaises(CapturePressure):
-            bounded.pin_window(self.session, "other", 0, 30000, self.token)
+            bounded.windows.pin(self.session, "other", 0, 30000, self.token)
 
     def test_stale_lease_cannot_append_pin_release_or_cleanup(self) -> None:
         first = self.segment(0)
-        self.store.append(first, self.token)
-        self.store.pin_window(self.session, "candidate", 0, 15000, self.token)
+        self.store.segments.append(first, self.token)
+        self.store.windows.pin(self.session, "candidate", 0, 15000, self.token)
         for command in (
-            lambda: self.store.append(self.segment(1), "stale"),
-            lambda: self.store.pin_window(self.session, "other", 0, 15000, "stale"),
-            lambda: self.store.release_window(self.session, "candidate", "stale"),
-            lambda: self.store.cleanup(self.session, "stale"),
+            lambda: self.store.segments.append(self.segment(1), "stale"),
+            lambda: self.store.windows.pin(self.session, "other", 0, 15000, "stale"),
+            lambda: self.store.windows.release(self.session, "candidate", "stale"),
+            lambda: self.store.retention.cleanup(self.session, "stale"),
         ):
             with self.assertRaises(CaptureLeaseLost):
                 command()
@@ -322,48 +320,51 @@ class CaptureStoreTests(unittest.TestCase):
 
     def test_byte_pressure_never_evicts_pins_and_pending_capacity_is_bounded(self) -> None:
         for index in range(3):
-            self.store.append(self.segment(index, size=500000), self.token)
-        self.store.pin_window(self.session, "candidate", 0, 45000, self.token)
-        result = self.store.cleanup(self.session, self.token)
+            self.store.segments.append(self.segment(index, size=500000), self.token)
+        self.store.windows.pin(self.session, "candidate", 0, 45000, self.token)
+        result = self.store.retention.cleanup(self.session, self.token)
         self.assertTrue(result["pressure"])
-        self.assertEqual(len(self.store.list_segments(self.session)), 3)
+        self.assertEqual(len(self.store.segments.list_segments(self.session)), 3)
         bounded = CaptureStore(
             self.db,
             self.root,
             self.policy.model_copy(update={"max_pending_windows": 1}),
             validate_capture_lease,
+            CaptureSessionLedger(),
         )
         with self.assertRaises(CapturePressure):
-            bounded.pin_window(self.session, "other", 0, 15000, self.token)
-        self.store.release_window(
+            bounded.windows.pin(self.session, "other", 0, 15000, self.token)
+        self.store.windows.release(
             self.session, "candidate", self.token, state="missed", reason="capacity"
         )
-        self.assertFalse(self.store.cleanup(self.session, self.token)["pressure"])
+        self.assertFalse(self.store.retention.cleanup(self.session, self.token)["pressure"])
 
     def test_epoch_reset_and_gap_are_explicit_and_candidate_merge_is_bounded(self) -> None:
-        self.store.append(self.segment(0), self.token)
-        self.store.append(self.segment(0, epoch=1, start_ms=17000), self.token)
-        self.store.pin_window(self.session, "candidate", 10000, 30000, self.token)
+        self.store.segments.append(self.segment(0), self.token)
+        self.store.segments.append(self.segment(0, epoch=1, start_ms=17000), self.token)
+        self.store.windows.pin(self.session, "candidate", 10000, 30000, self.token)
         with self.assertRaises(WindowUnavailable):
-            self.store.window(self.session, "candidate")
+            self.store.windows.segments_for(self.session, "candidate")
         self.assertTrue(
-            self.store.extend_window(self.session, "candidate", 40000, self.token, {"merged": True})
+            self.store.windows.extend(
+                self.session, "candidate", 40000, self.token, {"merged": True}
+            )
         )
-        self.assertEqual(self.store.pending_windows(self.session)[0]["end_ms"], 40000)
+        self.assertEqual(self.store.windows.pending(self.session)[0]["end_ms"], 40000)
         with self.assertRaises(ValueError):
-            self.store.extend_window(self.session, "candidate", 150000, self.token)
+            self.store.windows.extend(self.session, "candidate", 150000, self.token)
         with self.assertRaises(ValueError):
-            self.store.append(self.segment(1, epoch=1, start_ms=10000), self.token)
+            self.store.segments.append(self.segment(1, epoch=1, start_ms=10000), self.token)
 
     def test_expired_postroll_is_visible_and_unpins_input(self) -> None:
         for index in range(5):
-            self.store.append(self.segment(index), self.token)
-        self.store.pin_window(self.session, "candidate", 0, 30000, self.token)
+            self.store.segments.append(self.segment(index), self.token)
+        self.store.windows.pin(self.session, "candidate", 0, 30000, self.token)
         with self.db.connection() as connection:
             connection.execute("UPDATE capture_windows SET updated_at=now()-interval '1 day'")
-        result = self.store.cleanup(self.session, self.token)
+        result = self.store.retention.cleanup(self.session, self.token)
         self.assertEqual(result["expired_windows"], 1)
-        self.assertFalse(self.store.list_segments(self.session)[0].start_ms == 0)
+        self.assertFalse(self.store.segments.list_segments(self.session)[0].start_ms == 0)
         with self.db.connection() as connection:
             row = connection.execute("SELECT state,reason FROM capture_windows").fetchone()
         self.assertEqual(row["state"], "expired")
@@ -371,39 +372,39 @@ class CaptureStoreTests(unittest.TestCase):
 
     def test_materializer_renewal_protects_nearly_expired_window(self) -> None:
         for index in range(5):
-            self.store.append(self.segment(index), self.token)
-        self.store.pin_window(self.session, "candidate", 0, 30000, self.token)
+            self.store.segments.append(self.segment(index), self.token)
+        self.store.windows.pin(self.session, "candidate", 0, 30000, self.token)
         with self.db.connection() as connection:
             connection.execute("UPDATE capture_windows SET updated_at=now()-interval '1 day'")
-        self.assertTrue(self.store.renew_window(self.session, "candidate", self.token))
-        self.store.cleanup(self.session, self.token)
-        self.assertEqual(len(self.store.window(self.session, "candidate")), 2)
+        self.assertTrue(self.store.windows.renew(self.session, "candidate", self.token))
+        self.store.retention.cleanup(self.session, self.token)
+        self.assertEqual(len(self.store.windows.segments_for(self.session, "candidate")), 2)
 
     def test_retired_cleanup_preserves_pins_then_reclaims_all_raw_and_orphaned_media(self) -> None:
         first = self.segment(0)
-        self.store.append(first, self.token)
-        self.store.append(self.segment(1), self.token)
+        self.store.segments.append(first, self.token)
+        self.store.segments.append(self.segment(1), self.token)
         orphan = self.segment(2)
-        self.store.pin_window(self.session, "pending", 0, 15000, self.token)
-        self.assertFalse(self.store.cleanup_retired(self.session)["retired"])
+        self.store.windows.pin(self.session, "pending", 0, 15000, self.token)
+        self.assertFalse(self.store.retention.cleanup_retired(self.session)["retired"])
         with self.db.connection() as connection:
             connection.execute(
                 "UPDATE capture_sessions SET state='ended',lease_until=NULL WHERE id=%s",
                 (self.session,),
             )
-        result = self.store.cleanup_retired(self.session)
+        result = self.store.retention.cleanup_retired(self.session)
         self.assertTrue(result["retired"])
         self.assertEqual(result["removed_segments"], 1)
         self.assertTrue(first.path.exists())
         self.assertFalse(orphan.path.exists())
-        self.assertEqual(self.store.retired_sessions("node"), [self.session])
-        self.assertEqual(self.store.retired_sessions("different-node"), [])
+        self.assertEqual(self.streamers.retired_sessions("node"), [self.session])
+        self.assertEqual(self.streamers.retired_sessions("different-node"), [])
         with self.db.connection() as connection:
             connection.execute("UPDATE capture_windows SET created_at=now()-interval '1 day'")
-        self.assertEqual(self.store.cleanup_retired(self.session)["expired_windows"], 1)
-        self.assertEqual(self.store.list_segments(self.session), [])
+        self.assertEqual(self.store.retention.cleanup_retired(self.session)["expired_windows"], 1)
+        self.assertEqual(self.store.segments.list_segments(self.session), [])
         self.assertFalse(first.path.exists())
-        self.assertEqual(self.store.retired_sessions("node"), [])
+        self.assertEqual(self.streamers.retired_sessions("node"), [])
 
     def test_retired_session_without_registered_media_is_cleaned_once(self) -> None:
         orphan = self.segment(0)
@@ -412,27 +413,27 @@ class CaptureStoreTests(unittest.TestCase):
                 "UPDATE capture_sessions SET state='ended',lease_until=NULL WHERE id=%s",
                 (self.session,),
             )
-        self.assertEqual(self.store.retired_sessions("node", limit=1), [self.session])
-        self.store.cleanup_retired(self.session)
+        self.assertEqual(self.streamers.retired_sessions("node", limit=1), [self.session])
+        self.store.retention.cleanup_retired(self.session)
         self.assertFalse(orphan.path.exists())
-        self.assertEqual(self.store.retired_sessions("node"), [])
+        self.assertEqual(self.streamers.retired_sessions("node"), [])
         with self.assertRaises(ValueError):
-            self.store.retired_sessions("node", limit=0)
+            self.streamers.retired_sessions("node", limit=0)
 
     def test_reconnect_orphan_cleanup_preserves_registered_and_current_epoch_files(self) -> None:
         registered = self.segment(0)
-        self.store.append(registered, self.token)
+        self.store.segments.append(registered, self.token)
         orphan = self.segment(1, size=1024**2 + 1)
         current = self.segment(0, epoch=1, start_ms=17000, size=100)
         with self.db.connection() as connection:
             connection.execute("UPDATE capture_sessions SET epoch=1 WHERE id=%s", (self.session,))
-        result = self.store.cleanup_orphans(self.session, 1, self.token)
+        result = self.store.retention.cleanup_orphans(self.session, 1, self.token)
         self.assertEqual(result["removed_orphans"], 1)
         self.assertFalse(orphan.path.exists())
         self.assertTrue(registered.path.exists())
         self.assertTrue(current.path.exists())
         self.assertEqual(result["physical_bytes"], 200)
         with self.assertRaises(CaptureLeaseLost):
-            self.store.cleanup_orphans(self.session, 1, "stale")
+            self.store.retention.cleanup_orphans(self.session, 1, "stale")
         with self.assertRaises(ValueError):
-            self.store.cleanup_orphans(self.session, 0, self.token)
+            self.store.retention.cleanup_orphans(self.session, 0, self.token)

@@ -24,7 +24,13 @@ from clip_factory.features.imports import (
     import_source,
     pipeline_snapshot,
 )
-from clip_factory.features.processing import FFmpegRenderer, Transcript, Word, validate_render
+from clip_factory.features.processing import (
+    WHISPER_TRANSCRIBER_ID,
+    FFmpegRenderer,
+    Transcript,
+    Word,
+    validate_render,
+)
 from clip_factory.features.storage import FilesystemArtifactStore
 
 TEST_CONFIG = ComponentConfig("test-proposals-v1", "test-reverse-v1")
@@ -93,6 +99,7 @@ def fixture_registry() -> ComponentRegistry:
     return ComponentRegistry(
         detectors={**DEFAULT_REGISTRY.detectors, TEST_CONFIG.detector_id: FixtureDetector},
         rankers={**DEFAULT_REGISTRY.rankers, TEST_CONFIG.ranker_id: ReverseRanker},
+        transcribers={WHISPER_TRANSCRIBER_ID: FixtureTranscriber},
     )
 
 
@@ -157,6 +164,7 @@ class ComponentSubstitutionTests(unittest.TestCase):
                 FixtureAgent(),
                 FFmpegRenderer(),
                 self.root / "runs",
+                framing_estimator=resolved.framing_estimator,
                 component_ids=resolved.config.snapshot(),
             ).read_text()
         )
@@ -218,6 +226,7 @@ class ComponentSubstitutionTests(unittest.TestCase):
                         agent,
                         renderer,
                         self.root / "invalid-runs",
+                        framing_estimator=resolved.framing_estimator,
                     ).read_text()
                 )
                 self.assertEqual(report["status"], "needs_review")
@@ -236,7 +245,8 @@ class ComponentSubstitutionTests(unittest.TestCase):
             self.store,
             self.root / "work",
             storage_limit_bytes=10000000,
-            **TEST_CONFIG.snapshot(),
+            detector_id=TEST_CONFIG.detector_id,
+            ranker_id=TEST_CONFIG.ranker_id,
         ).submit_file(self.source, self.credit, "configured-model", "test-key")
         self.assertEqual(submitted["snapshot"]["detector_id"], TEST_CONFIG.detector_id)
         snapshot = pipeline_snapshot("configured-model", **TEST_CONFIG.snapshot())
@@ -250,10 +260,7 @@ class ComponentSubstitutionTests(unittest.TestCase):
         workspace.mkdir()
         settings = ServiceSettings(database_url="unused", artifact_root=self.store.root)
         self.assertNotEqual(settings.detector_id, TEST_CONFIG.detector_id)
-        with (
-            patch("clip_factory.app.components.DEFAULT_REGISTRY", fixture_registry()),
-            patch("clip_factory.app.stages.WhisperTranscriber", return_value=FixtureTranscriber()),
-        ):
+        with patch("clip_factory.app.components.DEFAULT_REGISTRY", fixture_registry()):
             result = StageActions(queue, settings, claim, workspace).execute()
         self.assertEqual(result["next_stage"], "select")
         self.assertEqual([c["candidate_id"] for c in result["result"]["candidates"]], ["1", "0"])

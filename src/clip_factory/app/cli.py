@@ -7,7 +7,12 @@ from pathlib import Path
 from clip_factory.features.imports import SourceCredit, import_source
 from clip_factory.features.storage import FilesystemArtifactStore
 
-from .components import ComponentConfig, resolve_components, validate_component_config
+from .components import (
+    ComponentConfig,
+    create_agent,
+    resolve_components,
+    validate_component_config,
+)
 
 
 def main() -> None:
@@ -47,19 +52,20 @@ def main() -> None:
         parser.exit(status=1, message=f"Import failed: {error}\n")
     if args.make_clip:
         from clip_factory.app.pipeline import run_pipeline
-        from clip_factory.features.editorial import CodexAgent
-        from clip_factory.features.processing import FFmpegRenderer, WhisperTranscriber
+        from clip_factory.features.jobs import QueuePolicy
 
+        max_calls = QueuePolicy().max_invocations_per_source
         components = resolve_components(component_config)
         report = run_pipeline(
             source_id,
             store,
-            WhisperTranscriber(),
+            components.transcriber,
             components.detector,
             components.ranker,
-            CodexAgent(args.model),
-            FFmpegRenderer(),
+            create_agent(component_config, args.model, max_calls=max_calls),
+            components.renderer,
             args.work,
+            framing_estimator=components.framing_estimator,
             component_ids=components.config.snapshot(),
         )
         print(report)

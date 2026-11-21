@@ -3,12 +3,40 @@ import subprocess
 import sys
 from pathlib import Path
 
-from clip_factory.features.editorial import EditorialFailure
-from clip_factory.features.jobs import JobQueue
+from clip_factory.features.editorial import (
+    EditorialBudgetExhausted,
+    EditorialDisabled,
+    EditorialFailure,
+    reported_failure,
+)
+from clip_factory.features.jobs import InvocationBudgetExhausted, JobQueue, ModelAccountUnavailable
 from clip_factory.infrastructure.database import Database
 
 from .settings import ServiceSettings
 from .stages import StageActions
+
+MODEL_STAGES = frozenset({"select", "assess"})
+
+
+def failure_state(error: Exception, stage: str, workspace: Path) -> str:
+    blocking_errors = (
+        EditorialDisabled,
+        EditorialBudgetExhausted,
+        InvocationBudgetExhausted,
+        ModelAccountUnavailable,
+    )
+    state = "retry"
+    if isinstance(error, EditorialFailure):
+        state = error.state
+    elif isinstance(error, blocking_errors):
+        state = "blocked"
+    elif isinstance(error, ValueError) and stage not in MODEL_STAGES:
+        state = "failed"
+
+    # Provider-reported quota, auth and model errors outrank the local classification.
+    for events in workspace.glob("events-*.jsonl"):
+        state = reported_failure(events) or state
+    return state
 
 
 def main() -> None:
@@ -19,31 +47,7 @@ def main() -> None:
     try:
         outcome = StageActions(JobQueue(database), settings, claim, claim_file.parent).execute()
     except (ValueError, RuntimeError, OSError, subprocess.SubprocessError) as error:
-        state: str = error.state if isinstance(error, EditorialFailure) else "retry"
-        message = str(error)
-        if isinstance(error, ValueError):
-            state = "failed" if claim["stage"] not in {"select", "assess"} else "retry"
-        if any(
-            word in message.lower()
-            for word in ["budget", "disabled", "blocked", "model is not supported"]
-        ):
-            state = "blocked"
-        if "auth_required" in message:
-            state = "auth_required"
-        for events in claim_file.parent.glob("events-*.jsonl"):
-            for line in events.read_text(encoding="utf-8").splitlines():
-                try:
-                    event = json.loads(line)
-                except json.JSONDecodeError:
-                    continue
-                if event.get("type") in {"error", "turn.failed"}:
-                    text = json.dumps(event).lower()
-                    if "usage_limit_reached" in text or "quota_exceeded" in text:
-                        state = "waiting_quota"
-                    elif "unauthorized" in text or "authentication_error" in text:
-                        state = "auth_required"
-                    elif "model_not_found" in text:
-                        state = "blocked"
+        state = failure_state(error, claim["stage"], claim_file.parent)
         outcome = {
             "failure": {
                 "state": state,
@@ -53,7 +57,7 @@ def main() -> None:
                     "ambiguous": error.ambiguous
                     if isinstance(error, EditorialFailure)
                     else isinstance(error, subprocess.TimeoutExpired)
-                    and claim["stage"] in {"select", "assess"},
+                    and claim["stage"] in MODEL_STAGES,
                 },
             }
         }

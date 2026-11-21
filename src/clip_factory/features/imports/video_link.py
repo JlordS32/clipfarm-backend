@@ -5,10 +5,10 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from clip_factory.features.jobs import JobQueue
 from clip_factory.features.providers import canonical_recording_url
+from clip_factory.limits import SOURCE_WINDOW_MAX_MS
 
 from .submission import pipeline_snapshot
 
-MAXIMUM_WINDOW_MS = 120_000
 MAXIMUM_OFFSET_MS = 7 * 24 * 60 * 60 * 1000
 
 
@@ -27,7 +27,7 @@ class VideoLinkImport(BaseModel):
 
     @model_validator(mode="after")
     def bounded_window(self) -> Self:
-        if self.end_ms is not None and not 0 < self.end_ms - self.start_ms <= MAXIMUM_WINDOW_MS:
+        if self.end_ms is not None and not 0 < self.end_ms - self.start_ms <= SOURCE_WINDOW_MAX_MS:
             raise ValueError("Select a window of at most 120 seconds")
         return self
 

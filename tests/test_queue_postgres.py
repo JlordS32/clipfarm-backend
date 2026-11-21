@@ -1,38 +1,27 @@
-import os
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 from uuid import uuid4
 
-import psycopg
-from psycopg import sql
-from psycopg.conninfo import make_conninfo
+from postgres_fixture import IsolatedSchema, requires_postgres
 
 from clip_factory.features.clips import ClipReviews
 from clip_factory.features.jobs import JobQueue, QueuePolicy
-from clip_factory.infrastructure.database import Database
 
-TEST_DSN_ENV = "CLIPFARM_TEST_DATABASE_URL"
 SOURCE_ARTIFACT = {"id": "a" * 64, "size_bytes": 10, "kind": "source"}
 CLIP_ARTIFACT = {"id": "b" * 64, "size_bytes": 20, "kind": "clip"}
 
 
-@unittest.skipUnless(os.environ.get(TEST_DSN_ENV), "Requires an explicit disposable PostgreSQL DSN")
+@requires_postgres
 class PostgresQueueTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
-        cls.dsn = os.environ[TEST_DSN_ENV]
-        cls.schema = "queue_test_" + uuid4().hex
-        with psycopg.connect(cls.dsn) as connection:
-            connection.execute(sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(cls.schema)))
-        cls.db = Database(make_conninfo(cls.dsn, options=f"-csearch_path={cls.schema}"))
-        cls.db.migrate()
+        cls.isolated = IsolatedSchema("queue_test")
+        cls.db = cls.isolated.db
 
     @classmethod
     def tearDownClass(cls) -> None:
-        cls.db.close()
-        with psycopg.connect(cls.dsn) as connection:
-            connection.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(cls.schema)))
+        cls.isolated.close()
 
     def setUp(self) -> None:
         with self.db.connection() as connection:

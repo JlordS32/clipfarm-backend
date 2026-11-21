@@ -1,5 +1,7 @@
+import re
 from dataclasses import dataclass
 from datetime import datetime
+from enum import StrEnum
 from pathlib import Path
 from typing import Protocol
 from urllib.parse import urlsplit
@@ -7,7 +9,10 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from clip_factory.limits import SOURCE_WINDOW_MAX_MS
+
 MILLISECONDS_PER_SECOND = 1000
+SOURCE_WINDOW_MAX_SECONDS = SOURCE_WINDOW_MAX_MS // MILLISECONDS_PER_SECOND
 SEGMENT_GAP_TOLERANCE_MS = 250
 MEDIA_TIMEOUT_SECONDS = 60
 
@@ -20,7 +25,9 @@ class CapturePolicy(BaseModel):
     max_bytes: int = Field(default=2 * 1024**3, ge=1024**2)
     max_segment_bytes: int = Field(default=256 * 1024**2, ge=1024**2)
     max_pending_windows: int = Field(default=25, ge=1, le=1000)
-    max_window_seconds: int = Field(default=120, ge=1, le=120)
+    max_window_seconds: int = Field(
+        default=SOURCE_WINDOW_MAX_SECONDS, ge=1, le=SOURCE_WINDOW_MAX_SECONDS
+    )
     window_max_age_seconds: int = Field(default=900, ge=30, le=86400)
     shutdown_seconds: int = Field(default=10, ge=1, le=30)
 
@@ -29,6 +36,26 @@ class CapturePolicy(BaseModel):
         if self.max_segment_bytes > self.max_bytes:
             raise ValueError("Segment budget must not exceed capture budget")
         return self
+
+
+class CandidateKind(StrEnum):
+    """Pinned window purpose, encoded as the candidate key prefix (no schema column exists)."""
+
+    SIGNAL = "signal"
+    ANALYSIS = "analysis"
+
+    @property
+    def prefix(self) -> str:
+        return f"{self.value}-"
+
+    def key(self, epoch: int, position: int) -> str:
+        return f"{self.prefix}{epoch}-{position}"
+
+    def owns(self, candidate_key: str) -> bool:
+        return candidate_key.startswith(self.prefix)
+
+    def is_generated_key(self, candidate_key: str) -> bool:
+        return re.fullmatch(rf"{self.prefix}[0-9]+-[0-9]+", candidate_key) is not None
 
 
 def session_key(value: str) -> str:

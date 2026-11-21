@@ -2,7 +2,12 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
-from clip_factory.features.editorial import CodexAgent, Decision, validate_decision
+from clip_factory.features.editorial import (
+    Decision,
+    EditorialAgent,
+    EditorialDisabled,
+    validate_decision,
+)
 from clip_factory.features.imports import (
     CaptureSourceContext,
     SourceCredit,
@@ -11,17 +16,18 @@ from clip_factory.features.imports import (
     import_source,
     pipeline_snapshot,
 )
-from clip_factory.features.jobs import JobQueue
-from clip_factory.features.processing import (
-    FFmpegRenderer,
-    Transcript,
-    WhisperTranscriber,
-    validate_render,
-)
+from clip_factory.features.jobs import InvocationBudgetExhausted, JobQueue
+from clip_factory.features.processing import Transcript, validate_render
 from clip_factory.features.storage import FilesystemArtifactStore
 
-from .components import ComponentConfig, resolve_components, validate_component_config
-from .editing import render_preview
+from .components import (
+    ComponentConfig,
+    create_agent,
+    create_renderer,
+    resolve_components,
+    validate_component_config,
+)
+from .editing import assessment_disposition, render_preview, validate_assessment
 from .preparation import prepare_packet
 from .settings import ServiceSettings
 from .stage_artifacts import StageArtifacts
@@ -42,9 +48,9 @@ class StageActions:
 
     def execute(self) -> dict[str, Any]:
         snapshot = self.claim["snapshot"]
-        components = ComponentConfig.from_snapshot(snapshot)
-        validate_component_config(components)
-        if snapshot != pipeline_snapshot(snapshot["model"], **components.snapshot()):
+        self.components = ComponentConfig.from_snapshot(snapshot)
+        validate_component_config(self.components)
+        if snapshot != pipeline_snapshot(snapshot["model"], **self.components.snapshot()):
             raise ValueError("Installed pipeline differs from the submitted configuration snapshot")
         actions = {
             "prepare": self.prepare,
@@ -92,41 +98,43 @@ class StageActions:
                 "kind": "json",
             }
         )
-        transcriber = WhisperTranscriber()
-        components = resolve_components(ComponentConfig.from_snapshot(self.claim["snapshot"]))
-        packet, source = prepare_packet(
-            source_id, store, transcriber, components.detector, components.ranker, self.workspace
+        components = resolve_components(self.components)
+        prepared = prepare_packet(
+            source_id,
+            store,
+            components.transcriber,
+            components.detector,
+            components.ranker,
+            self.workspace,
+            framing_estimator=components.framing_estimator,
         )
-        transcript = transcriber.transcribe(source, self.workspace.parent / "transcripts")
         result: dict[str, Any] = {
-            "packet_artifact_id": self.artifacts.persist_packet(packet, "packet.json"),
+            "packet_artifact_id": self.artifacts.persist_packet(prepared.packet, "packet.json"),
             "transcript_artifact_id": self.artifacts.json(
-                transcript.model_dump(), "transcript.json"
+                prepared.transcript.model_dump(), "transcript.json"
             ),
             "prepared_source_id": source_id,
-            "candidates": packet.candidates,
+            "candidates": prepared.packet.candidates,
         }
         if fetched:
             result["fetched_source"] = fetched
         return result, "select"
 
-    def _agent(self) -> CodexAgent:
+    def _agent(self) -> EditorialAgent:
         if not self.settings.editorial_enabled:
-            raise RuntimeError(
+            raise EditorialDisabled(
                 "editorial_disabled: validate the P0 runtime before enabling unattended calls"
             )
         self.queue.reserve_invocation(
             self.claim["id"], self.claim["lease_token"], str(self.workspace)
         )
-        return CodexAgent(self.claim["snapshot"]["model"], max_calls=1)
+        return create_agent(self.components, self.claim["snapshot"]["model"], max_calls=1)
 
     def select(self) -> tuple[dict[str, Any], str | None]:
         packet = self.artifacts.packet(self.context["packet_artifact_id"])
         try:
             agent = self._agent()
-        except RuntimeError as error:
-            if "budget exhausted" not in str(error):
-                raise
+        except InvocationBudgetExhausted:
             return {
                 "disposition": "needs_review",
                 "editorial_notice": "invocation_budget_exhausted",
@@ -136,7 +144,7 @@ class StageActions:
         return {
             "decision": decision.model_dump(),
             "decision_artifact_id": self.artifacts.json(decision.model_dump(), "decision.json"),
-            "editorial_execution": agent.executions,
+            "editorial_execution": getattr(agent, "executions", []),
             "disposition": decision.disposition,
         }, "render" if decision.disposition == "keep" else None
 
@@ -155,7 +163,7 @@ class StageActions:
             transcript,
             decision,
             packet,
-            FFmpegRenderer(),
+            create_renderer(self.components),
             self.workspace / f"revision-{self.claim['revision']}",
         )
         technical = validate_render(clip, decision.end_ms - decision.start_ms)
@@ -171,9 +179,7 @@ class StageActions:
         decision = Decision.model_validate(self.context["decision"])
         try:
             agent = self._agent()
-        except RuntimeError as error:
-            if "budget exhausted" not in str(error):
-                raise
+        except InvocationBudgetExhausted:
             return {
                 "disposition": "needs_review",
                 "assessment": {
@@ -184,22 +190,13 @@ class StageActions:
                 },
             }, None
         assessment = agent.assess(packet, decision, str(self.workspace))
-        if assessment.packet_id != packet.packet_id:
-            raise ValueError("Assessment source mismatch")
+        replacement = validate_assessment(assessment, packet)
         result: dict[str, Any] = {
             "assessment": assessment.model_dump(),
-            "editorial_execution": agent.executions,
-            "disposition": "ready_for_review"
-            if assessment.outcome == "accept"
-            else assessment.outcome,
+            "editorial_execution": getattr(agent, "executions", []),
+            "disposition": assessment_disposition(assessment),
         }
-        if assessment.outcome == "revise":
-            replacement = assessment.replacement
-            if replacement is None:
-                raise ValueError("Revision requires a replacement edit")
-            validate_decision(replacement, packet)
-            if replacement.disposition != "keep":
-                raise ValueError("Replacement must be renderable")
+        if replacement is not None:
             if self.queue.reserve_rerender(self.claim["id"], self.claim["lease_token"]):
                 result["decision"] = replacement.model_dump()
                 return result, "render"

@@ -1,20 +1,18 @@
-from __future__ import annotations
-
 from collections.abc import Callable
-from typing import TYPE_CHECKING
 from uuid import uuid4
 
 from psycopg import Connection
 from psycopg.types.json import Jsonb
 
-from .records import ADMISSION_LOCK, ARTIFACT_PATTERN, Row, event
+from clip_factory.infrastructure.database import Database
 
-if TYPE_CHECKING:
-    from .queue import JobQueue
+from .policy import QueuePolicy
+from .records import ARTIFACT_PATTERN, Row, lock_admission, record_event
 
 
 def submit(
-    queue: JobQueue,
+    db: Database,
+    policy: QueuePolicy,
     source_id: str,
     source_metadata: Row,
     snapshot: Row,
@@ -25,8 +23,8 @@ def submit(
 ) -> Row:
     if not all((source_id, stream_key, idempotency_key)):
         raise ValueError("Source, stream and idempotency key are required")
-    with queue.db.connection() as connection:
-        connection.execute("SELECT pg_advisory_xact_lock(%s)", (ADMISSION_LOCK,))
+    with db.connection() as connection:
+        lock_admission(connection)
         if admission_guard is not None:
             admission_guard(connection)
         previous = connection.execute(
@@ -56,10 +54,7 @@ def submit(
             (stream_key,),
         ).fetchone()
         assert counts is not None
-        if (
-            counts["total"] >= queue.policy.max_backlog
-            or counts["stream"] >= queue.policy.max_stream_backlog
-        ):
+        if counts["total"] >= policy.max_backlog or counts["stream"] >= policy.max_stream_backlog:
             raise ValueError("Queue admission capacity reached")
         connection.execute(
             "INSERT INTO streams(stream_key) VALUES(%s) ON CONFLICT DO NOTHING", (stream_key,)
@@ -76,7 +71,7 @@ def submit(
                 stream_key,
             ),
         )
-        queue._artifacts(connection, run_id, source_metadata.get("artifacts", []), "source")
+        register_artifacts(connection, run_id, source_metadata.get("artifacts", []), "source")
         connection.execute(
             "INSERT INTO submission_commands(idempotency_key,run_id) VALUES(%s,%s)",
             (idempotency_key, run_id),
@@ -84,14 +79,14 @@ def submit(
         connection.execute(
             "INSERT INTO jobs(run_id,stage,revision) VALUES(%s,'prepare',0)", (run_id,)
         )
-        event(connection, run_id, "submitted")
+        record_event(connection, run_id, "submitted")
         row = connection.execute("SELECT * FROM runs WHERE id=%s", (run_id,)).fetchone()
         assert row is not None
         return row
 
 
-def _artifacts(
-    queue: JobQueue, connection: Connection[Row], run_id: str, artifacts: list[Row], purpose: str
+def register_artifacts(
+    connection: Connection[Row], run_id: str, artifacts: list[Row], purpose: str
 ) -> None:
     for artifact in artifacts:
         if (

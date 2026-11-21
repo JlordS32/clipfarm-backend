@@ -4,9 +4,10 @@ from urllib.parse import urlsplit
 
 from clip_factory.features.processing import inspect_media
 from clip_factory.features.providers import resolve_recording
+from clip_factory.limits import SOURCE_WINDOW_MAX_MS
 
 from .sources import SourceCredit
-from .video_link import MAXIMUM_WINDOW_MS, VideoLinkImport
+from .video_link import VideoLinkImport
 
 DOWNLOAD_TIMEOUT_SECONDS = 180
 READ_TIMEOUT_US = 10_000_000
@@ -93,7 +94,7 @@ def fetch_video_window(
     recording = resolve_recording(request.url)
     end_ms = request.end_ms
     if end_ms is None:
-        end_ms = min(recording.duration_ms, request.start_ms + MAXIMUM_WINDOW_MS)
+        end_ms = min(recording.duration_ms, request.start_ms + SOURCE_WINDOW_MAX_MS)
     if not request.start_ms < end_ms <= recording.duration_ms:
         raise ValueError("Requested window is outside the recording")
     duration_ms = end_ms - request.start_ms
@@ -101,7 +102,7 @@ def fetch_video_window(
         recording.media.video_url,
         recording.media.audio_url,
         request.start_ms,
-        min(duration_ms, MAXIMUM_WINDOW_MS - CONTAINER_PADDING_MS),
+        min(duration_ms, SOURCE_WINDOW_MAX_MS - CONTAINER_PADDING_MS),
         destination,
         byte_limit,
     )
@@ -110,7 +111,7 @@ def fetch_video_window(
     media = inspect_media(destination)
     if (
         not media.has_audio
-        or media.duration_ms > MAXIMUM_WINDOW_MS
+        or media.duration_ms > SOURCE_WINDOW_MAX_MS
         or abs(media.duration_ms - duration_ms) > DURATION_TOLERANCE_MS
     ):
         raise ValueError("Retrieved media does not match the requested window")

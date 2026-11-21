@@ -5,10 +5,8 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
-import psycopg
 from fastapi.testclient import TestClient
-from psycopg import sql
-from psycopg.conninfo import make_conninfo
+from postgres_fixture import IsolatedSchema, requires_postgres
 
 from clip_factory.app.api import create_app
 from clip_factory.app.settings import ServiceSettings
@@ -19,9 +17,7 @@ from clip_factory.features.storage import (
     RetentionPolicy,
     cleanup_artifacts,
 )
-from clip_factory.infrastructure.database import Database
 
-TEST_DSN_ENV = "CLIPFARM_TEST_DATABASE_URL"
 OWNER_TOKEN = "acceptance-owner-token-" * 2
 ACCOUNT_WAIT_STATES = ("waiting_quota", "auth_required", "blocked")
 EXHAUSTED_SOURCE_ATTEMPTS = 3
@@ -29,23 +25,17 @@ EXTENDED_STAGE_ATTEMPTS = 5
 STORE_LIMIT_BYTES = 1_000_000
 
 
-@unittest.skipUnless(os.getenv(TEST_DSN_ENV), "Requires disposable PostgreSQL")
+@requires_postgres
 class PostgresAcceptanceTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
-        cls.base_dsn = os.environ[TEST_DSN_ENV]
-        cls.schema = "acceptance_test_" + uuid4().hex
-        with psycopg.connect(cls.base_dsn) as connection:
-            connection.execute(sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(cls.schema)))
-        cls.dsn = make_conninfo(cls.base_dsn, options=f"-csearch_path={cls.schema}")
-        cls.db = Database(cls.dsn)
-        cls.db.migrate()
+        cls.isolated = IsolatedSchema("acceptance_test")
+        cls.db = cls.isolated.db
+        cls.dsn = cls.isolated.dsn
 
     @classmethod
     def tearDownClass(cls) -> None:
-        cls.db.close()
-        with psycopg.connect(cls.base_dsn) as connection:
-            connection.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(cls.schema)))
+        cls.isolated.close()
 
     def setUp(self) -> None:
         with self.db.connection() as connection:

@@ -5,17 +5,20 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-from clip_factory.features.editorial import CodexAgent
 from clip_factory.features.evaluation import EvaluationCase, evaluate_manifest, load_manifest
 from clip_factory.features.imports import SourceCredit, import_source
-from clip_factory.features.processing import FFmpegRenderer, WhisperTranscriber
 from clip_factory.features.storage import FilesystemArtifactStore
+from clip_factory.limits import SOURCE_WINDOW_MAX_MS
 
-from .components import ComponentConfig, resolve_components, validate_component_config
+from .components import (
+    ComponentConfig,
+    create_agent,
+    resolve_components,
+    validate_component_config,
+)
 from .pipeline import run_pipeline
 
 SOURCE_DURATION_TOLERANCE_MS = 150
-MAXIMUM_SOURCE_DURATION_MS = 120000
 ARTIFACT_STORAGE_LIMIT_BYTES = 5 * 1024 * 1024 * 1024
 MAXIMUM_CASE_INVOCATIONS = 3
 
@@ -51,7 +54,7 @@ class PipelineCaseRunner:
             if (
                 not isinstance(actual_duration, int)
                 or isinstance(actual_duration, bool)
-                or not 0 < actual_duration <= MAXIMUM_SOURCE_DURATION_MS
+                or not 0 < actual_duration <= SOURCE_WINDOW_MAX_MS
                 or abs(actual_duration - case.duration_ms) > SOURCE_DURATION_TOLERANCE_MS
             ):
                 raise ValueError(
@@ -82,12 +85,13 @@ class PipelineCaseRunner:
         return run_pipeline(
             source_id,
             store,
-            WhisperTranscriber(),
+            components.transcriber,
             components.detector,
             components.ranker,
-            CodexAgent(self.model, max_calls=max_invocations),
-            FFmpegRenderer(),
+            create_agent(self.config, self.model, max_calls=max_invocations),
+            components.renderer,
             work_root,
+            framing_estimator=components.framing_estimator,
             component_ids=components.config.snapshot(),
         )
 

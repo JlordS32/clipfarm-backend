@@ -19,6 +19,14 @@ class LiveSignalRepository:
             ).fetchone()
         return LiveSignalState.model_validate(row["state"]) if row else None
 
+    def get_many(self, session_ids: list[str]) -> dict[str, LiveSignalState]:
+        with self.db.connection() as connection:
+            rows = connection.execute(
+                "SELECT session_id,state FROM live_signal_state WHERE session_id=ANY(%s)",
+                (session_ids,),
+            ).fetchall()
+        return {row["session_id"]: LiveSignalState.model_validate(row["state"]) for row in rows}
+
     @contextmanager
     def locked(self, session_id: str) -> Iterator[LiveSignalState | None]:
         with self.db.connection() as connection:

@@ -59,17 +59,24 @@ class RecorderHarness:
         self.streamers.next_epoch.side_effect = range(1, 20)
         self.streamers.close_session.side_effect = lambda *args: self.stop.set()
         self.capture = MagicMock()
-        self.capture.cleanup.return_value = {"pressure": False}
-        self.capture.cleanup_orphans.return_value = {"pressure": False, "physical_bytes": 0}
+        self.capture.retention.cleanup.return_value = {"pressure": False}
+        self.capture.retention.cleanup_orphans.return_value = {
+            "pressure": False,
+            "physical_bytes": 0,
+        }
         self.segments: list[Any] = []
         self.pending: list[dict[str, Any]] = []
-        self.capture.list_segments.side_effect = lambda _: self.segments[:]
-        self.capture.latest_end_ms.side_effect = lambda _: max(
+        self.capture.segments.list_segments.side_effect = lambda _: self.segments[:]
+        self.capture.segments.latest_end_ms.side_effect = lambda _: max(
             (segment.end_ms for segment in self.segments), default=0
         )
-        self.capture.pending_windows.side_effect = lambda _: self.pending[:]
-        self.capture.append.side_effect = lambda segment, _: self.segments.append(segment)
-        self.capture.release_window.side_effect = self.release
+        self.capture.windows.pending.side_effect = lambda *_: self.pending[:]
+        self.capture.segments.append.side_effect = lambda segment, _: self.segments.append(segment)
+        self.capture.windows.release.side_effect = self.release
+        self.signals = MagicMock()
+        self.signals.get.side_effect = lambda _: SimpleNamespace(
+            processed_end_ms=self.capture.segments.latest_end_ms(self.session_id)
+        )
         self.provider = MagicMock()
         self.provider.resolve.side_effect = [
             SimpleNamespace(
@@ -84,7 +91,11 @@ class RecorderHarness:
             capture_policy=CapturePolicy(segment_seconds=1, max_window_seconds=max_window_seconds),
         )
         self.runner = RecorderRunner(
-            self.streamers, self.capture, self.settings, provider_factory=lambda _: self.provider
+            self.streamers,
+            self.capture,
+            self.signals,
+            self.settings,
+            provider_factory=lambda _: self.provider,
         )
         self.recorders: list[MagicMock] = []
         self.inputs: list[Any] = []
@@ -113,11 +124,7 @@ class RecorderHarness:
                 "clip_factory.app.live_recorder.time.monotonic", side_effect=lambda: self.stop.now
             ),
             patch("clip_factory.app.live_recorder.FFmpegRecorder", side_effect=self.factory),
-            patch("clip_factory.app.live_recorder.LiveSignalRepository") as repository,
         ):
-            repository.return_value.get.side_effect = lambda _: SimpleNamespace(
-                processed_end_ms=self.capture.latest_end_ms(self.session_id)
-            )
             self.runner.run(self.session, self.stop)  # type: ignore[arg-type]
 
 
@@ -138,7 +145,7 @@ class LiveRecorderTests(unittest.TestCase):
             harness.segments.append(segment)
 
         harness.streamers.heartbeat_session.side_effect = heartbeat
-        harness.capture.append.side_effect = append
+        harness.capture.segments.append.side_effect = append
         # A closed tail may appear during shutdown, but the database fence rejects it.
         original_factory = harness.factory
 
@@ -177,7 +184,7 @@ class LiveRecorderTests(unittest.TestCase):
             return {"pressure": False, "physical_bytes": 0}
 
         harness.on_poll = poll
-        harness.capture.cleanup_orphans.side_effect = cleanup
+        harness.capture.retention.cleanup_orphans.side_effect = cleanup
         harness.run()
         self.assertEqual(len(harness.recorders), 2)
         self.assertLess(harness.order.index("stop-0"), harness.order.index("cleanup-1"))
@@ -219,7 +226,7 @@ class LiveRecorderTests(unittest.TestCase):
                 harness.stop.set()
             return []
 
-        harness.capture.cleanup.side_effect = cleanup
+        harness.capture.retention.cleanup.side_effect = cleanup
         harness.factory = factory  # type: ignore[method-assign]
         harness.on_poll = poll
         harness.run()
@@ -227,7 +234,9 @@ class LiveRecorderTests(unittest.TestCase):
         self.assertEqual(started_epochs, [0, 1])
         self.assertEqual(harness.provider.resolve.call_count, 2)
         harness.recorders[0].stop.assert_called_once()
-        harness.capture.cleanup_orphans.assert_any_call(harness.session_id, 1, harness.token)
+        harness.capture.retention.cleanup_orphans.assert_any_call(
+            harness.session_id, 1, harness.token
+        )
         harness.streamers.next_epoch.assert_called_once_with(harness.session_id, harness.token)
         self.assertNotIn(
             "media_resolution_retry",
@@ -254,7 +263,9 @@ class LiveRecorderTests(unittest.TestCase):
                 "https://example.com/epoch-1?signature=private",
             ],
         )
-        harness.capture.cleanup_orphans.assert_any_call(harness.session_id, 1, harness.token)
+        harness.capture.retention.cleanup_orphans.assert_any_call(
+            harness.session_id, 1, harness.token
+        )
         self.assertIn(
             "transport_reconnect",
             [call.args[2] for call in harness.streamers.record_session_status.call_args_list],
@@ -283,7 +294,7 @@ class LiveRecorderTests(unittest.TestCase):
         harness.run()
         self.assertEqual(poll_count, 2)
         harness.recorders[0].stop.assert_called_once()
-        harness.capture.release_window.assert_not_called()
+        harness.capture.windows.release.assert_not_called()
         harness.streamers.close_session.assert_called_once()
 
     def test_unavailable_final_postroll_is_marked_missed_instead_of_materialized(self) -> None:
@@ -298,7 +309,7 @@ class LiveRecorderTests(unittest.TestCase):
 
         harness.on_poll = poll
         harness.run()
-        harness.capture.release_window.assert_called_once_with(
+        harness.capture.windows.release.assert_called_once_with(
             harness.session_id,
             "signal-test",
             harness.token,

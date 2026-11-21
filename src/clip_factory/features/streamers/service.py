@@ -9,6 +9,7 @@ from . import leadership, sessions, watches
 from .contracts import Observation, ObserverPolicy, WatchConfig
 
 Row = dict[str, Any]
+DEFAULT_RETIRED_BATCH_SIZE = 100
 
 
 class Streamers:
@@ -55,6 +56,9 @@ class Streamers:
 
     def next_epoch(self, session_id: str, token: str) -> int | None:
         return sessions.next_epoch(self.db, session_id, token)
+
+    def retired_sessions(self, node_id: str, limit: int = DEFAULT_RETIRED_BATCH_SIZE) -> list[str]:
+        return sessions.retired_sessions(self.db, node_id, limit)
 
     def session_active(self, session_id: str, node_id: str, token: str) -> bool:
         with self.db.connection() as connection:

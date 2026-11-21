@@ -15,7 +15,7 @@ MIGRATION_LOCK_ID = 73120301
 MIGRATIONS = tuple(
     resource.read_text(encoding="utf-8")
     for resource in sorted(
-        files("clip_factory").joinpath("features", "jobs", "migrations").iterdir(),
+        files("clip_factory").joinpath("infrastructure", "migrations").iterdir(),
         key=lambda item: item.name,
     )
     if resource.name.endswith(".sql")

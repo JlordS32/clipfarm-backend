@@ -1,4 +1,3 @@
-import re
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -7,6 +6,7 @@ from uuid import UUID
 from psycopg import Connection
 
 from clip_factory.features.capture import (
+    CandidateKind,
     CaptureError,
     CaptureLeaseLost,
     CaptureStore,
@@ -17,7 +17,6 @@ from clip_factory.features.imports import CaptureSourceContext, SourceCredit, So
 from clip_factory.features.processing import inspect_media
 from clip_factory.features.streamers import validate_capture_lease
 
-CANDIDATE_KEY = re.compile(r"signal-[0-9]+-[0-9]+")
 SOURCE_DURATION_TOLERANCE_MS = 250
 
 
@@ -29,7 +28,10 @@ def prune_materialized_sources(work_root: Path, session_id: str, pending_keys: s
     if session_root.is_symlink() or session_root.resolve().parent != root:
         raise ValueError("Materialization cache is outside its managed root")
     for directory in session_root.iterdir():
-        if not CANDIDATE_KEY.fullmatch(directory.name) or directory.name in pending_keys:
+        if (
+            not CandidateKind.SIGNAL.is_generated_key(directory.name)
+            or directory.name in pending_keys
+        ):
             continue
         if not directory.is_dir() or directory.is_symlink():
             continue
@@ -60,18 +62,18 @@ def materialize_session(
             raise CaptureLeaseLost("Recorder lost ownership before source registration")
 
     submitted = 0
-    latest = capture.latest_end_ms(session_id)
-    for candidate in capture.pending_windows(session_id):
+    latest = capture.segments.latest_end_ms(session_id)
+    for candidate in capture.windows.pending(session_id):
         key = candidate["candidate_key"]
-        if not CANDIDATE_KEY.fullmatch(key):
+        if not CandidateKind.SIGNAL.is_generated_key(key):
             continue
         if latest < candidate["end_ms"]:
             continue
         try:
-            capture.renew_window(session_id, key, token)
-            segments = capture.window(session_id, key)
+            capture.windows.renew(session_id, key, token)
+            segments = capture.windows.segments_for(session_id, key)
         except WindowUnavailable:
-            capture.release_window(
+            capture.windows.release(
                 session_id, key, token, state="missed", reason="source_gap_or_expired"
             )
             continue
@@ -110,7 +112,7 @@ def materialize_session(
                 capture_context=context,
                 admission_guard=admission_guard,
             )
-            capture.release_window(
+            capture.windows.release(
                 session_id, key, token, source_id=str(run["source_id"]), run_id=str(run["id"])
             )
             destination.unlink(missing_ok=True)
@@ -120,16 +122,16 @@ def materialize_session(
         except ValueError:
             # Queue/storage pressure retains the pinned source for a bounded retry.
             evidence = {**candidate["evidence"], "admission_state": "waiting_capacity"}
-            capture.extend_window(session_id, key, candidate["end_ms"], token, evidence)
+            capture.windows.extend(session_id, key, candidate["end_ms"], token, evidence)
             if (
                 datetime.now(UTC) - candidate["created_at"]
             ).total_seconds() > capture.policy.window_max_age_seconds:
-                capture.release_window(
+                capture.windows.release(
                     session_id, key, token, state="expired", reason="admission_timeout"
                 )
                 destination.unlink(missing_ok=True)
         except (OSError, CaptureError):
-            capture.release_window(
+            capture.windows.release(
                 session_id, key, token, state="missed", reason="source_materialization_failed"
             )
             destination.unlink(missing_ok=True)

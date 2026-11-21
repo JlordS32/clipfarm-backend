@@ -4,13 +4,10 @@ from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
 from uuid import uuid4
 
-import psycopg
-from psycopg import sql
-from psycopg.conninfo import make_conninfo
+from postgres_fixture import IsolatedSchema, requires_postgres
 
 from clip_factory.app.settings import ServiceSettings
 from clip_factory.features.jobs import JobQueue, QueuePolicy
-from clip_factory.infrastructure.database import Database
 
 
 class ResourcePolicyTests(unittest.TestCase):
@@ -34,22 +31,16 @@ class ResourcePolicyTests(unittest.TestCase):
         )
 
 
-@unittest.skipUnless(os.getenv("CLIPFARM_TEST_DATABASE_URL"), "Dedicated PostgreSQL required")
+@requires_postgres
 class ResourceAdmissionTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
-        cls.base = os.environ["CLIPFARM_TEST_DATABASE_URL"]
-        cls.schema = "resource_test_" + uuid4().hex
-        with psycopg.connect(cls.base) as connection:
-            connection.execute(sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(cls.schema)))
-        cls.db = Database(make_conninfo(cls.base, options=f"-csearch_path={cls.schema}"))
-        cls.db.migrate()
+        cls.isolated = IsolatedSchema("resource_test")
+        cls.db = cls.isolated.db
 
     @classmethod
     def tearDownClass(cls) -> None:
-        cls.db.close()
-        with psycopg.connect(cls.base) as connection:
-            connection.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(cls.schema)))
+        cls.isolated.close()
 
     def setUp(self) -> None:
         with self.db.connection() as connection:

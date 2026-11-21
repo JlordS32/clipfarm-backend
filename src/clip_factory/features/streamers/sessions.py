@@ -162,3 +162,17 @@ def next_epoch(database: Database, session_id: str, token: str) -> int | None:
         ).fetchone()
         assert row is not None
         return int(row["epoch"])
+
+
+def retired_sessions(database: Database, node_id: str, limit: int) -> list[str]:
+    maximum_batch_size = 1000
+    if not node_id or not 1 <= limit <= maximum_batch_size:
+        raise ValueError("Retired cleanup requires a node and bounded batch size")
+    with database.connection() as connection:
+        rows = connection.execute(
+            "SELECT id FROM capture_sessions WHERE node_id=%s AND state='ended' "
+            "AND raw_cleanup_at IS NULL AND (lease_until IS NULL OR lease_until<=clock_timestamp()) "
+            "ORDER BY ended_at NULLS FIRST,created_at,id LIMIT %s",
+            (node_id, limit),
+        ).fetchall()
+    return [row["id"] for row in rows]

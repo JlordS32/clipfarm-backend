@@ -1,18 +1,16 @@
-from __future__ import annotations
-
-from typing import TYPE_CHECKING
-
 from psycopg.types.json import Jsonb
 
-from .policy import STAGES, WAIT_STATES
-from .records import ADMISSION_LOCK, Row, event
+from clip_factory.infrastructure.database import Database
 
-if TYPE_CHECKING:
-    from .queue import JobQueue
+from .leases import owned
+from .policy import STAGES, WAIT_STATES, QueuePolicy
+from .records import Row, lock_admission, record_event
+from .submission import register_artifacts
 
 
 def fail(
-    queue: JobQueue,
+    db: Database,
+    policy: QueuePolicy,
     job_id: int,
     token: str,
     state: str,
@@ -22,16 +20,16 @@ def fail(
     allowed = WAIT_STATES | {"failed", "retry", "queued", "cancelled"}
     if state not in allowed:
         raise ValueError("Invalid failure state")
-    delay = queue.policy.retry_seconds if retry_seconds is None else retry_seconds
+    delay = policy.retry_seconds if retry_seconds is None else retry_seconds
     if delay < 0:
         raise ValueError("Retry delay must be nonnegative")
-    with queue.db.connection() as connection:
-        connection.execute("SELECT pg_advisory_xact_lock(%s)", (ADMISSION_LOCK,))
-        job = queue._owned(connection, job_id, token)
+    with db.connection() as connection:
+        lock_admission(connection)
+        job = owned(connection, job_id, token)
         if job is None:
             return False
         status = "queued" if state in {"retry", "queued"} else state
-        if status == "queued" and job["attempts"] >= queue.policy.max_attempts:
+        if status == "queued" and job["attempts"] >= policy.max_attempts:
             status = "failed"
         ambiguous = error.get("ambiguous") is True
         if ambiguous:
@@ -54,13 +52,16 @@ def fail(
                 "UPDATE account_state SET state=%s,reason=%s,updated_at=now() WHERE id=1",
                 (status, "ambiguous_invocation" if ambiguous else status),
             )
-        event(connection, job["run_id"], "failed", {"stage": job["stage"], "state": status})
+        record_event(connection, job["run_id"], "failed", {"stage": job["stage"], "state": status})
         return True
 
 
-def cancel(queue: JobQueue, run_id: str) -> Row:
-    with queue.db.connection() as connection:
-        connection.execute("SELECT pg_advisory_xact_lock(%s)", (ADMISSION_LOCK,))
+def cancel(db: Database, run_id: str) -> Row:
+    with db.connection() as connection:
+        lock_admission(connection)
+
+        # Jobs are locked before their run, matching lease outcomes that skip the admission lock.
+        connection.execute("SELECT id FROM jobs WHERE run_id=%s ORDER BY id FOR UPDATE", (run_id,))
         run = connection.execute("SELECT * FROM runs WHERE id=%s FOR UPDATE", (run_id,)).fetchone()
         if run is None:
             raise LookupError("Run not found")
@@ -82,13 +83,13 @@ def cancel(queue: JobQueue, run_id: str) -> Row:
             "UPDATE runs SET state='cancelled',updated_at=now() WHERE id=%s RETURNING *", (run_id,)
         ).fetchone()
         assert row is not None
-        event(connection, run_id, "cancelled")
+        record_event(connection, run_id, "cancelled")
         return row
 
 
-def retry(queue: JobQueue, run_id: str) -> Row:
-    with queue.db.connection() as connection:
-        connection.execute("SELECT pg_advisory_xact_lock(%s)", (ADMISSION_LOCK,))
+def retry(db: Database, policy: QueuePolicy, run_id: str) -> Row:
+    with db.connection() as connection:
+        lock_admission(connection)
         run = connection.execute("SELECT * FROM runs WHERE id=%s FOR UPDATE", (run_id,)).fetchone()
         if run is None:
             raise LookupError("Run not found")
@@ -105,7 +106,7 @@ def retry(queue: JobQueue, run_id: str) -> Row:
         ).fetchone()
         if job is None:
             raise ValueError("Run has no retryable stage")
-        if job["attempts"] >= queue.policy.max_attempts:
+        if job["attempts"] >= policy.max_attempts:
             raise ValueError("Stage attempt budget exhausted")
         connection.execute(
             "UPDATE jobs SET status='queued',available_at=now(),error=NULL WHERE id=%s",
@@ -115,12 +116,12 @@ def retry(queue: JobQueue, run_id: str) -> Row:
             "UPDATE runs SET state='queued',updated_at=now() WHERE id=%s RETURNING *", (run_id,)
         ).fetchone()
         assert row is not None
-        event(connection, run_id, "retried")
+        record_event(connection, run_id, "retried")
         return row
 
 
 def complete(
-    queue: JobQueue,
+    db: Database,
     job_id: int,
     token: str,
     result: Row,
@@ -129,8 +130,10 @@ def complete(
 ) -> bool:
     if next_stage is not None and next_stage not in STAGES:
         raise ValueError("Invalid successor stage")
-    with queue.db.connection() as connection:
-        job = queue._owned(connection, job_id, token)
+    # Completion only releases capacity and queues work that claim re-checks under the
+    # admission lock, so the job and run row locks are enough to fence it.
+    with db.connection() as connection:
+        job = owned(connection, job_id, token)
         if job is None:
             return False
         run_id = job["run_id"]
@@ -140,7 +143,7 @@ def complete(
             ).fetchone()
             if rerenders is None or rerenders["rerenders"] <= job["revision"]:
                 raise ValueError("A rerender must have a durable budget reservation")
-        queue._artifacts(connection, run_id, artifacts, job["stage"])
+        register_artifacts(connection, run_id, artifacts, job["stage"])
         if job["stage"] == "prepare" and "fetched_source" in result:
             connection.execute(
                 "UPDATE runs SET source_metadata=source_metadata || %s WHERE id=%s",
@@ -195,5 +198,7 @@ def complete(
                 "INSERT INTO jobs(run_id,stage,revision) VALUES(%s,%s,%s)",
                 (run_id, next_stage, revision_number),
             )
-        event(connection, run_id, "completed", {"stage": job["stage"], "next_stage": next_stage})
+        record_event(
+            connection, run_id, "completed", {"stage": job["stage"], "next_stage": next_stage}
+        )
         return True

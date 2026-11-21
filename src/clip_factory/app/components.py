@@ -1,5 +1,5 @@
 from collections.abc import Callable, Mapping
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field, fields
 from types import MappingProxyType
 
 from clip_factory.features.detection import (
@@ -10,29 +10,64 @@ from clip_factory.features.detection import (
     MomentDetector,
     ScoreRanker,
 )
+from clip_factory.features.editorial import RUNTIME_POLICY_VERSION, CodexAgent, EditorialAgent
+from clip_factory.features.processing import (
+    FFMPEG_RENDERER_ID,
+    FRAMING_ESTIMATOR_ID,
+    WHISPER_TRANSCRIBER_ID,
+    ClipRenderer,
+    FFmpegRenderer,
+    FramingEstimator,
+    HaarConsensusFramingEstimator,
+    Transcriber,
+    WhisperTranscriber,
+)
+
+AgentFactory = Callable[[str, int], EditorialAgent]
 
 
 @dataclass(frozen=True)
 class ComponentConfig:
     detector_id: str = DEFAULT_DETECTOR_ID
     ranker_id: str = DEFAULT_RANKER_ID
+    transcriber_id: str = WHISPER_TRANSCRIBER_ID
+    renderer_id: str = FFMPEG_RENDERER_ID
+    framing_estimator_id: str = FRAMING_ESTIMATOR_ID
+    editorial_runtime: str = RUNTIME_POLICY_VERSION
 
     def snapshot(self) -> dict[str, str]:
         return asdict(self)
 
     @classmethod
     def from_snapshot(cls, snapshot: Mapping[str, object]) -> "ComponentConfig":
-        detector_id = snapshot.get("detector_id")
-        ranker_id = snapshot.get("ranker_id")
-        if not isinstance(detector_id, str) or not isinstance(ranker_id, str):
-            raise TypeError("Pipeline snapshot requires detector and ranker identifiers")
-        return cls(detector_id=detector_id, ranker_id=ranker_id)
+        identifiers = {item.name: snapshot.get(item.name) for item in fields(cls)}
+        if not all(isinstance(value, str) for value in identifiers.values()):
+            raise TypeError("Pipeline snapshot requires every component identifier")
+        return cls(**{name: str(value) for name, value in identifiers.items()})
+
+
+def _codex_agent(model: str, max_calls: int) -> EditorialAgent:
+    return CodexAgent(model, max_calls=max_calls)
 
 
 @dataclass(frozen=True)
 class ComponentRegistry:
     detectors: Mapping[str, Callable[[], MomentDetector]]
     rankers: Mapping[str, Callable[[], CandidateRanker]]
+    transcribers: Mapping[str, Callable[[], Transcriber]] = field(
+        default_factory=lambda: MappingProxyType({WHISPER_TRANSCRIBER_ID: WhisperTranscriber})
+    )
+    renderers: Mapping[str, Callable[[], ClipRenderer]] = field(
+        default_factory=lambda: MappingProxyType({FFMPEG_RENDERER_ID: FFmpegRenderer})
+    )
+    framing_estimators: Mapping[str, Callable[[], FramingEstimator]] = field(
+        default_factory=lambda: MappingProxyType(
+            {FRAMING_ESTIMATOR_ID: HaarConsensusFramingEstimator}
+        )
+    )
+    agents: Mapping[str, AgentFactory] = field(
+        default_factory=lambda: MappingProxyType({RUNTIME_POLICY_VERSION: _codex_agent})
+    )
 
 
 @dataclass(frozen=True)
@@ -40,6 +75,9 @@ class ResolvedComponents:
     config: ComponentConfig
     detector: MomentDetector
     ranker: CandidateRanker
+    transcriber: Transcriber
+    framing_estimator: FramingEstimator
+    renderer: ClipRenderer
 
 
 DEFAULT_REGISTRY = ComponentRegistry(
@@ -48,21 +86,54 @@ DEFAULT_REGISTRY = ComponentRegistry(
 )
 
 
+def _factory[Factory](factories: Mapping[str, Factory], component_id: str) -> Factory:
+    if component_id not in factories:
+        raise ValueError(f"Unsupported pipeline component: {component_id}")
+    return factories[component_id]
+
+
+def _registry(registry: ComponentRegistry | None) -> ComponentRegistry:
+    return DEFAULT_REGISTRY if registry is None else registry
+
+
 def validate_component_config(
     config: ComponentConfig, registry: ComponentRegistry | None = None
 ) -> None:
-    selected = DEFAULT_REGISTRY if registry is None else registry
-    if config.detector_id not in selected.detectors:
-        raise ValueError(f"Unsupported pipeline component: {config.detector_id}")
-    if config.ranker_id not in selected.rankers:
-        raise ValueError(f"Unsupported pipeline component: {config.ranker_id}")
+    selected = _registry(registry)
+    _factory(selected.detectors, config.detector_id)
+    _factory(selected.rankers, config.ranker_id)
+    _factory(selected.transcribers, config.transcriber_id)
+    _factory(selected.renderers, config.renderer_id)
+    _factory(selected.framing_estimators, config.framing_estimator_id)
+    _factory(selected.agents, config.editorial_runtime)
 
 
 def resolve_components(
     config: ComponentConfig, registry: ComponentRegistry | None = None
 ) -> ResolvedComponents:
-    selected = DEFAULT_REGISTRY if registry is None else registry
+    selected = _registry(registry)
     validate_component_config(config, selected)
-    detector_factory = selected.detectors[config.detector_id]
-    ranker_factory = selected.rankers[config.ranker_id]
-    return ResolvedComponents(config, detector_factory(), ranker_factory())
+    return ResolvedComponents(
+        config,
+        selected.detectors[config.detector_id](),
+        selected.rankers[config.ranker_id](),
+        selected.transcribers[config.transcriber_id](),
+        selected.framing_estimators[config.framing_estimator_id](),
+        selected.renderers[config.renderer_id](),
+    )
+
+
+def create_renderer(
+    config: ComponentConfig, registry: ComponentRegistry | None = None
+) -> ClipRenderer:
+    return _factory(_registry(registry).renderers, config.renderer_id)()
+
+
+def create_agent(
+    config: ComponentConfig,
+    model: str,
+    *,
+    max_calls: int,
+    registry: ComponentRegistry | None = None,
+) -> EditorialAgent:
+    return _factory(_registry(registry).agents, config.editorial_runtime)(model, max_calls)

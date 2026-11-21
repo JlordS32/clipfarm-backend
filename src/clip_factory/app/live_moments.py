@@ -4,7 +4,7 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
-from clip_factory.features.capture import CaptureStore, WindowUnavailable
+from clip_factory.features.capture import CandidateKind, CaptureStore, WindowUnavailable
 from clip_factory.features.detection import (
     LiveMomentDetector,
     LiveSignalPolicy,
@@ -27,11 +27,7 @@ def _admit_proposal(
 ) -> None:
     session_id, token = session["id"], session["lease_token"]
     evidence = {"latest_signal": asdict(proposal), "epoch": state.epoch, "policy": asdict(policy)}
-    pending = [
-        row
-        for row in capture.pending_windows(session_id)
-        if row["candidate_key"].startswith("signal-")
-    ]
+    pending = capture.windows.pending(session_id, CandidateKind.SIGNAL)
     extendable = any(
         row["candidate_key"] == state.active_key and "admission_state" not in row["evidence"]
         for row in pending
@@ -41,7 +37,7 @@ def _admit_proposal(
         and extendable
         and proposal.start_ms <= state.active_end_ms
         and proposal.end_ms - state.active_start_ms <= policy.maximum_window_ms
-        and capture.extend_window(
+        and capture.windows.extend(
             session_id, state.active_key, max(state.active_end_ms, proposal.end_ms), token, evidence
         )
     ):
@@ -56,8 +52,8 @@ def _admit_proposal(
     if len(pending) >= policy.maximum_pending:
         state.last_issue = "candidate_capacity_reached"
         return
-    key = f"signal-{state.epoch}-{proposal.at_ms}"
-    capture.pin_window(session_id, key, proposal.start_ms, proposal.end_ms, token, evidence)
+    key = CandidateKind.SIGNAL.key(state.epoch, proposal.at_ms)
+    capture.windows.pin(session_id, key, proposal.start_ms, proposal.end_ms, token, evidence)
     state.active_key = key
     state.active_start_ms = proposal.start_ms
     state.active_end_ms = proposal.end_ms
@@ -81,7 +77,7 @@ def detect_session(
     with repository.locked(session_id) as state:
         if state is None:
             return 0
-        for segment in capture.list_segments(session_id):
+        for segment in capture.segments.list_segments(session_id):
             if segment.end_ms <= state.processed_end_ms:
                 continue
             if processed >= SEGMENTS_PER_TICK:
@@ -97,8 +93,8 @@ def detect_session(
                 state.audio_baseline = []
                 state.last_issue = "candidate_admission_paused"
                 continue
-            key = f"analysis-{segment.epoch}-{segment.sequence}"
-            capture.pin_window(session_id, key, segment.start_ms, segment.end_ms, token)
+            key = CandidateKind.ANALYSIS.key(segment.epoch, segment.sequence)
+            capture.windows.pin(session_id, key, segment.start_ms, segment.end_ms, token)
             try:
                 with tempfile.TemporaryDirectory(dir=work_root, prefix="live-energy-") as scratch:
                     levels = audio_energy(segment.path, Path(scratch))
@@ -114,5 +110,5 @@ def detect_session(
                 state.audio_baseline = []
                 processed += 1
             finally:
-                capture.release_window(session_id, key, token, state="discarded")
+                capture.windows.release(session_id, key, token, state="discarded")
     return processed
