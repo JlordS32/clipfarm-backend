@@ -174,7 +174,7 @@ Send `POST /v1/clips/{run_id}/edits` with an `Idempotency-Key` of 1-200 characte
 | Field | Behavior |
 |---|---|
 | `start_ms`, `end_ms` | Trim in integer milliseconds relative to the retained source window. Omitted endpoints keep the base edit's values. |
-| `layout` | `blur`, `fill`, or `react` when the source has usable framing evidence. |
+| `layout` | `blur` (darkened blurred backdrop, gameplay raised) or `fill` (centre crop); `react` (facecam over the full scene) or `stack` (facecam, white title band, filled gameplay) when the source has usable framing evidence. |
 | `caption` | Replace the post caption. An empty string clears it. |
 | `captions` | Replace burned-in cues with an ordered array of up to 500 non-overlapping `{start_ms,end_ms,text}` entries in source-window coordinates. An empty array removes timed captions. |
 | `notes` | Up to 2,000 characters of owner feedback stored with the request. A notes-only edit produces a new version with the same edit settings. |

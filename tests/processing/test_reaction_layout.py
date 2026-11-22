@@ -102,6 +102,32 @@ class ReactionLayoutTests(unittest.TestCase):
         self.assertGreater(int(camera[2]), int(camera[0]) + 100)
         self.assertGreater(int(gameplay[0]), int(gameplay[2]) + 100)
 
+    def test_stacked_layout_puts_camera_title_band_and_filled_gameplay_in_order(self) -> None:
+        clip = FFmpegRenderer().render(
+            self.source,
+            self.transcript,
+            0,
+            2000,
+            "",
+            "stack",
+            self.root / "stack",
+            framing=self.plan,
+        )
+        validate_render(clip, 2000)
+        image = self.root / "stack.png"
+        subprocess.run(
+            ["ffmpeg", "-v", "error", "-ss", "0.5", "-i", str(clip), "-frames:v", "1", str(image)],
+            check=True,
+            capture_output=True,
+            timeout=30,
+        )
+        pixels = cv2.imread(str(image))
+        self.assertIsNotNone(pixels)
+        camera, band, gameplay = pixels[350, 540], pixels[790, 540], pixels[1500, 540]
+        self.assertGreater(int(camera[2]), int(camera[0]) + 100)
+        self.assertTrue(all(int(channel) > 230 for channel in band))
+        self.assertGreater(int(gameplay[0]), int(gameplay[2]) + 100)
+
     def test_native_reaction_layout_rejects_a_different_source(self) -> None:
         invalid = self.plan.model_copy(update={"source_digest": "a" * 64})
         with self.assertRaisesRegex(ValueError, "does not match"):

@@ -40,7 +40,7 @@ def render_clip(
     framing: FramingPlan | None = None,
 ) -> Path:
     directory.mkdir(parents=True, exist_ok=True)
-    extra = {"framing": framing} if decision.layout == "react" else {}
+    extra = {"framing": framing} if decision.layout in {"react", "stack"} else {}
     clip = renderer.render(
         source,
         transcript,

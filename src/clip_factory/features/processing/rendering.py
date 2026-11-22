@@ -2,38 +2,13 @@ import subprocess
 from pathlib import Path
 from typing import Protocol
 
+from .captions import build_captions
 from .evidence import Transcript
 from .framing import FramingPlan
 from .inspection import MediaInfo, inspect_media
-from .layouts import TARGET_HEIGHT, TARGET_WIDTH, render_filter
+from .layouts import LAYOUTS, TARGET_HEIGHT, TARGET_WIDTH, render_filter
 
 FFMPEG_RENDERER_ID = "ffmpeg-v1"
-CAPTION_HEADER = """[Script Info]
-ScriptType: v4.00+
-PlayResX: 1080
-PlayResY: 1920
-[V4+ Styles]
-Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Word,Arial,56,&H00FFFFFF,&H000000FF,&H00000000,&H80000000,1,0,0,0,100,100,0,0,1,3,0,2,70,70,220,1
-Style: Title,Arial,62,&H00FFFFFF,&H000000FF,&H00000000,&H80000000,1,0,0,0,100,100,0,0,1,3,0,8,70,70,150,1
-[Events]
-Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
-"""
-
-
-def caption_time(milliseconds: int) -> str:
-    centiseconds = milliseconds // 10
-    return f"{centiseconds // 360000}:{centiseconds // 6000 % 60:02}:{centiseconds // 100 % 60:02}.{centiseconds % 100:02}"
-
-
-def caption_text(text: str) -> str:
-    return (
-        text.replace("\\", "／")
-        .replace("{", "(")
-        .replace("}", ")")
-        .replace("\n", " ")
-        .replace("\r", " ")
-    )
 
 
 class ClipRenderer(Protocol):
@@ -64,22 +39,13 @@ class FFmpegRenderer:
         *,
         framing: FramingPlan | None = None,
     ) -> Path:
-        if layout not in {"blur", "fill", "react"} or not 0 <= start_ms < end_ms:
+        if layout not in LAYOUTS or not 0 <= start_ms < end_ms:
             raise ValueError("Unsupported render specification")
         directory.mkdir(parents=True, exist_ok=True)
         duration = end_ms - start_ms
-        lines = [
-            CAPTION_HEADER,
-            f"Dialogue: 0,0:00:00.00,{caption_time(duration)},Title,,0,0,0,,{caption_text(title)}\n",
-        ]
-        for word in transcript.words:
-            start = max(0, word.start_ms - start_ms)
-            end = min(duration, word.end_ms - start_ms)
-            if end > start:
-                lines.append(
-                    f"Dialogue: 0,{caption_time(start)},{caption_time(end)},Word,,0,0,0,,{caption_text(word.text)}\n"
-                )
-        (directory / "captions.ass").write_text("".join(lines), encoding="utf-8")
+        (directory / "captions.ass").write_text(
+            build_captions(transcript.words, start_ms, end_ms, title, layout), encoding="utf-8"
+        )
         output = directory / "clip.mp4"
         filters = render_filter(layout, source, framing)
         subprocess.run(

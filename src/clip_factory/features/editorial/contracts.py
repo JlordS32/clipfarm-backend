@@ -51,7 +51,7 @@ class Decision(BaseModel):
     end_ms: int = Field(ge=0)
     title: str = Field(max_length=100)
     caption: str = Field(max_length=1000)
-    layout: Literal["blur", "fill", "react"]
+    layout: Literal["blur", "fill", "react", "stack"]
     evidence_ids: list[str]
     concerns: list[str]
 
@@ -72,7 +72,7 @@ def validate_decision(
     valid = {str(item["id"]) for item in [*packet.transcript, *packet.frames]}
     if not set(decision.evidence_ids).issubset(valid):
         raise ValueError("Unknown evidence reference")
-    if decision.layout == "react" and decision.disposition == "keep":
+    if decision.layout in {"react", "stack"} and decision.disposition == "keep":
         packet = EvidencePacket.model_validate(packet.model_dump())
         if packet.framing is None or not packet.framing.supported:
             raise ValueError("Reaction layout has no supported webcam proposal")

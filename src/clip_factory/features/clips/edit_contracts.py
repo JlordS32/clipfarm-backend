@@ -12,7 +12,7 @@ MAX_NOTES_CHARACTERS = 2000
 MAX_EDIT_KEY_CHARACTERS = 200
 MINIMUM_CUE_MS = 10
 
-Layout = Literal["blur", "fill", "react"]
+Layout = Literal["blur", "fill", "react", "stack"]
 
 
 class CaptionCue(BaseModel):
@@ -61,7 +61,7 @@ class ClipEditCommand(BaseModel):
 
 def allowed_layouts(packet: EvidencePacket) -> tuple[Layout, ...]:
     return (
-        ("blur", "fill", "react")
+        ("blur", "fill", "react", "stack")
         if packet.framing and packet.framing.supported
         else (
             "blur",

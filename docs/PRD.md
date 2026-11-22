@@ -47,7 +47,7 @@ The initial user is one owner operating the service locally, configuring channel
 | FR-06 | Propose moments with replaceable algorithms | Implemented initial audio-change detector and saved-source heuristics; persistent bounded live state; semantic/ML improvements remain future work |
 | FR-07 | Treat unavailable signals honestly | Implemented; anonymous YouTube chat reports unavailable. Continuous authenticated chat ingestion is not implemented |
 | FR-08 | Use AI for bounded editorial selection and preview | Implemented subscription-authenticated Codex adapter; keep/reject/review, validated edit proposals, at most three source invocations and one automatic rerender |
-| FR-09 | Render reviewable vertical outputs | Implemented native 1080x1920 rendering, captions, technical checks and conservative source-bound framing; uncertain webcam evidence preserves the scene |
+| FR-09 | Render reviewable vertical outputs | Implemented native 1080x1920 rendering in four layouts (blur, fill, react, stack), grouped word-highlight captions, technical checks and conservative source-bound framing; uncertain webcam evidence preserves the scene |
 | FR-10 | Persist durable processing and recover bounded failures | Implemented PostgreSQL jobs, attempts, fencing, ambiguity accounting and native fault tests; long-duration unattended acceptance deferred |
 | FR-11 | Review exact revisions through a private API | Implemented bearer boundary, registered artifact playback and revision-checked review |
 | FR-12 | Provide local operational controls | Implemented watch/candidate pause, run cancel/retry, account status and explicit recovery commands |
