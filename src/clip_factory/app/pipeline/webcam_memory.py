@@ -1,6 +1,12 @@
 import json
 
-from clip_factory.features.processing import FRAMING_ESTIMATOR_ID, FramingPlan, NormalizedRectangle
+from clip_factory.features.processing import (
+    FRAMING_ESTIMATOR_ID,
+    FramingPlan,
+    NormalizedRectangle,
+    RecordingBoxOrigin,
+)
+from clip_factory.features.scans import recording_webcam_box, remember_detected_webcam_box
 from clip_factory.features.storage import ArtifactStore
 from clip_factory.infrastructure.database import Database
 
@@ -57,3 +63,15 @@ def remembered_webcam_boxes(
         if len(boxes) == REMEMBERED_BOXES:
             break
     return boxes
+
+
+def recording_box(
+    db: Database, run_id: str
+) -> tuple[NormalizedRectangle, RecordingBoxOrigin] | None:
+    with db.connection() as connection:
+        return recording_webcam_box(connection, run_id)
+
+
+def remember_recording_box(db: Database, run_id: str, box: NormalizedRectangle) -> None:
+    with db.connection() as connection:
+        remember_detected_webcam_box(connection, run_id, box)

@@ -261,6 +261,7 @@ class ComponentSubstitutionTests(unittest.TestCase):
             "context": {},
             "snapshot": snapshot,
             "stage": "prepare",
+            "run_id": "run-1",
             "source_metadata": submitted["metadata"],
         }
         workspace = self.root / "attempt"
@@ -270,6 +271,7 @@ class ComponentSubstitutionTests(unittest.TestCase):
         with (
             patch("clip_factory.app.components.DEFAULT_REGISTRY", fixture_registry()),
             patch("clip_factory.app.pipeline.stages.remembered_webcam_boxes", return_value=[]),
+            patch("clip_factory.app.pipeline.stages.recording_box", return_value=None),
         ):
             result = StageActions(queue, settings, claim, workspace).execute()
         self.assertEqual(result["next_stage"], "select")

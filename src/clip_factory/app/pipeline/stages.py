@@ -17,13 +17,18 @@ from clip_factory.app.pipeline.editing import (
     validate_assessment,
 )
 from clip_factory.app.pipeline.preparation import prepare_packet
-from clip_factory.app.pipeline.webcam_memory import remembered_webcam_boxes
+from clip_factory.app.pipeline.webcam_memory import (
+    recording_box,
+    remember_recording_box,
+    remembered_webcam_boxes,
+)
 from clip_factory.app.settings import ServiceSettings
 from clip_factory.features.editorial import (
     Decision,
     EditorialAgent,
     EditorialDisabled,
     validate_decision,
+    with_recording_box,
 )
 from clip_factory.features.imports import (
     CaptureSourceContext,
@@ -35,6 +40,7 @@ from clip_factory.features.imports import (
 )
 from clip_factory.features.jobs import InvocationBudgetExhausted, JobQueue
 from clip_factory.features.processing import (
+    FRAMING_ESTIMATOR_ID,
     Transcript,
     WebcamBoxFramingEstimator,
     Word,
@@ -109,6 +115,7 @@ class StageActions:
             }
         )
         components = resolve_components(self.components)
+        webcam_box = recording_box(self.queue.db, self.claim["run_id"])
         prepared = prepare_packet(
             source_id,
             store,
@@ -121,7 +128,17 @@ class StageActions:
             known_webcam_boxes=remembered_webcam_boxes(self.queue.db, store, credit.creator)
             if isinstance(components.framing_estimator, WebcamBoxFramingEstimator)
             else (),
+            recording_box=webcam_box,
         )
+        # The first webcam box the current estimator finds becomes the recording's box for all its clips.
+        framing = prepared.packet.framing
+        if (
+            webcam_box is None
+            and framing is not None
+            and framing.webcam_rect is not None
+            and framing.producer == FRAMING_ESTIMATOR_ID
+        ):
+            remember_recording_box(self.queue.db, self.claim["run_id"], framing.webcam_rect)
         result: dict[str, Any] = {
             "packet_artifact_id": self.artifacts.persist_packet(prepared.packet, "packet.json"),
             "transcript_artifact_id": self.artifacts.json(
@@ -191,7 +208,10 @@ class StageActions:
         }, "assess"
 
     def render_owner_edit(self) -> dict[str, Any]:
-        packet = self.artifacts.packet(self.context["packet_artifact_id"])
+        packet = with_recording_box(
+            self.artifacts.packet(self.context["packet_artifact_id"]),
+            *(recording_box(self.queue.db, self.claim["run_id"]) or (None, None)),
+        )
         decision = Decision.model_validate(self.claim["owner_edit_decision"])
         validate_decision(decision, packet)
         transcript = Transcript.model_validate(

@@ -26,6 +26,8 @@ Preparation samples at most 12 frames. The CPU OpenCV Haar adapter looks for a s
 
 On the 12 most recent development sources, v3 supported 9 (Kai Cenat, IShowSpeed and Typical Gamer cams, including an empty-chair clip through memory), with every crop on the cam; one Kai Cenat crop was slightly tighter than the cam. Three clips from one older SpeedUniverse stream fall back: the face is found, but growing never reaches a clean box there, so no box is remembered for that layout yet.
 
+**Recording webcam box (23 November 2026).** A streamer's cam does not move within a stream, so the box is found once per recording and applied to every clip of it. The first v3 box found for any clip becomes the recording's `detected` box; when detection never finds one, the owner draws it on the recording page and it is stored as `owner`. Clips prepared afterwards skip estimation and use the recording's box (`recording-webcam-box-v1`, evidence `recording_box` on every sampled frame). Clips prepared earlier get it in their edit inputs and next edit render; an owner's box replaces a clip's own, and a detected box fills in only where the clip found none. Clips imported outside a recording keep per-clip estimation with the creator's remembered boxes.
+
 
 A supported plan carries source digest/dimensions, normalized rectangle, producer, policy evidence and reasons. Preparation validates it before publishing packets. Its IDs/timestamps must match an immutable source-frame reference catalog, which is preserved when preview attachments are filtered. The editorial agent may choose react only with supported, matching evidence; it cannot invent coordinates or filter expressions.
 

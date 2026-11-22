@@ -8,6 +8,7 @@ from .contracts import (
     validate_decision,
 )
 from .policy import RUNTIME_POLICY_VERSION
+from .recording_box import with_recording_box
 from .runtime import (
     EditorialBudgetExhausted,
     EditorialDisabled,
@@ -28,4 +29,5 @@ __all__ = [
     "SourceFrameReference",
     "reported_failure",
     "validate_decision",
+    "with_recording_box",
 ]

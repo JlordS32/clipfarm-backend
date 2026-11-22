@@ -16,6 +16,7 @@ from .detector import HaarFaceDetector
 from .estimator import HaarConsensusFramingEstimator
 from .legacy_estimator import LEGACY_FRAMING_ESTIMATOR_ID, LegacyHaarConsensusFramingEstimator
 from .policy import DEFAULT_FRAMING_POLICY, FramingPolicy
+from .recording_box import RECORDING_BOX_PRODUCER, RecordingBoxOrigin, recording_box_plan
 
 FRAMING_PRODUCER = FRAMING_ESTIMATOR_ID
 
@@ -26,6 +27,7 @@ __all__ = [
     "FRAMING_PRODUCER",
     "LEGACY_FRAMING_ESTIMATOR_ID",
     "PERSISTENT_EDGE_ESTIMATOR_ID",
+    "RECORDING_BOX_PRODUCER",
     "FaceDetectionUnavailable",
     "FaceDetections",
     "FaceDetector",
@@ -38,5 +40,7 @@ __all__ = [
     "LegacyHaarConsensusFramingEstimator",
     "NormalizedRectangle",
     "PixelRectangle",
+    "RecordingBoxOrigin",
     "WebcamBoxFramingEstimator",
+    "recording_box_plan",
 ]

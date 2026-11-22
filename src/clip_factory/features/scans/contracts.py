@@ -4,6 +4,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from clip_factory.features.detection import LIVE_SIGNAL_PRODUCER, LiveSignalPolicy
+from clip_factory.features.processing import NormalizedRectangle
 from clip_factory.features.providers import canonical_recording_url
 
 ScanState = Literal[
@@ -82,6 +83,22 @@ class RenameCommand(BaseModel):
     @classmethod
     def trimmed_name(cls, value: str | None) -> str | None:
         return _trimmed(value)
+
+
+class WebcamBoxCommand(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    # The owner's webcam box for every clip of the recording, normalized to the video frame. Null clears it, so the
+    # next clip's detection can fill it again.
+    box: NormalizedRectangle | None
+
+    @field_validator("box")
+    @classmethod
+    def visible_box(cls, value: NormalizedRectangle | None) -> NormalizedRectangle | None:
+        smallest_side = 0.03
+        if value is not None and (value.width < smallest_side or value.height < smallest_side):
+            raise ValueError("Webcam box is too small")
+        return value
 
 
 def _trimmed(value: str | None) -> str | None:

@@ -6,6 +6,7 @@ from psycopg import Connection
 from psycopg.types.json import Jsonb
 
 from clip_factory.features.jobs import record_event
+from clip_factory.features.processing import NormalizedRectangle
 from clip_factory.infrastructure.database import Database
 
 from .contracts import (
@@ -289,6 +290,14 @@ class ScanStore:
                     "SELECT * FROM scan_candidates WHERE scan_id=%s ORDER BY start_ms,id",
                     (scan_id,),
                 ).fetchall()
+                # The newest clip's source video is the footage the owner draws the webcam box on.
+                preview = connection.execute(
+                    "SELECT r.source_metadata->>'media_artifact_id' AS media FROM scan_candidates c "
+                    "JOIN runs r ON r.id=c.run_id WHERE c.scan_id=%s AND r.deleted_at IS NULL "
+                    "AND r.source_metadata ? 'media_artifact_id' ORDER BY r.created_at DESC LIMIT 1",
+                    (scan_id,),
+                ).fetchone()
+                scan["webcam_preview_artifact_id"] = preview["media"] if preview else None
         return scan
 
     def list_scans(self, limit: int = DEFAULT_PAGE_SIZE, before: str | None = None) -> list[Row]:
@@ -309,6 +318,21 @@ class ScanStore:
                 "UPDATE recording_scans SET name=%s,updated_at=now() "
                 "WHERE id=%s AND deleted_at IS NULL RETURNING *",
                 (name, scan_id),
+            ).fetchone()
+        if scan is None:
+            raise LookupError("Scan not found")
+        return scan
+
+    def set_webcam_box(self, scan_id: str, box: NormalizedRectangle | None) -> Row:
+        with self.db.connection() as connection:
+            scan = connection.execute(
+                "UPDATE recording_scans SET webcam_box=%s,webcam_box_origin=%s,updated_at=now() "
+                "WHERE id=%s AND deleted_at IS NULL RETURNING *",
+                (
+                    Jsonb(box.model_dump()) if box is not None else None,
+                    "owner" if box is not None else None,
+                    scan_id,
+                ),
             ).fetchone()
         if scan is None:
             raise LookupError("Scan not found")

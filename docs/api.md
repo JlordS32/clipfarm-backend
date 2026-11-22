@@ -31,6 +31,7 @@ All successful responses are 200 unless specified.
 | POST   | `/v1/scans/{scan_id}/picks`     | Per-candidate pick results                                                            |
 | POST   | `/v1/scans/{scan_id}/name`      | Renamed scan                                                                          |
 | POST   | `/v1/scans/{scan_id}/cancel`    | Updated scan                                                                          |
+| POST | `/v1/scans/{scan_id}/webcam` | Scan with the owner's webcam box set or cleared |
 | GET    | `/v1/processes`                 | Scanner and worker heartbeats and online counts                                      |
 | GET    | `/v1/settings`                  | Effective operational settings and a read-only environment summary                    |
 | POST   | `/v1/settings`                  | Save changed operational settings; returns the same shape as GET                      |
@@ -112,6 +113,8 @@ Each candidate has `id`, `start_ms`/`end_ms` (original recording timestamps of a
 | `unknown` | No such candidate in this scan |
 
 Each pick creates one manual video-link run for the candidate window, with `source_metadata.origin` recording `scan_id`, `candidate_id` and `anchor_ms`. Editorial chooses the final cut within the window and can reject or request review as for any manual clip; the result stays attached to the candidate through `run_id`. Repeated or concurrent picks of one candidate return the same run. Zero picks create zero runs. Retry a failed run with `/v1/jobs/{run_id}/retry`. `POST /v1/scans/{scan_id}/name` accepts `{"name": "..."}` (at most 120 characters; blank or null clears it) and returns the scan; 404 for an unknown scan. `POST /v1/scans/{scan_id}/cancel` stops a queued or running scan and returns the scan; repeating it is harmless.
+
+Every clip of a recording shares one webcam box, because a streamer's cam does not move within a stream. `GET /v1/scans/{scan_id}` returns `webcam_box` (normalized `{x, y, width, height}` or null), `webcam_box_origin` (`detected`, `owner` or null) and `webcam_preview_artifact_id`, the newest clip's source video to draw the box on (fetch it from `/v1/artifacts/{id}`; null before any clip has been prepared). The first box the framing estimator finds for one of the recording's clips is kept as `detected`. `POST /v1/scans/{scan_id}/webcam` accepts `{"box": {"x": 0, "y": 0.4, "width": 0.23, "height": 0.24}}` to set the owner's box, which detection never replaces, or `{"box": null}` to clear it; each side must be at least 0.03 and the box must lie inside the frame (422 otherwise, 404 for an unknown scan). Clips prepared later use the recording's box directly. Existing clips use it in `GET /v1/clips/{run_id}/edits` (`allowed_layouts` gains `react` and `stack`) and in their next edit render: the owner's box replaces a clip's own, while a detected box only fills in for clips that found none.
 
 ## Processes
 

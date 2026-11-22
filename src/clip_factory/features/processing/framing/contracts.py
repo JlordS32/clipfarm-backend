@@ -12,8 +12,15 @@ PERSISTENT_EDGE_ESTIMATOR_ID: Final = "opencv-haar-persistent-edge-v2"
 CONFIDENCE_MEANING = "heuristic temporal face-region agreement; not webcam probability"
 SOURCE_DIGEST = re.compile(r"[0-9a-f]{64}")
 # `webcam_border` (v3) means the webcam overlay's border is visible in the frame, with or without the streamer's face.
+# `recording_box` means the frame uses the webcam box set once for its recording, detected earlier or drawn by the owner.
 FaceObservation = Literal[
-    "single_edge_face", "webcam_border", "no_face", "ambiguous", "unsupported", "unreadable"
+    "single_edge_face",
+    "webcam_border",
+    "recording_box",
+    "no_face",
+    "ambiguous",
+    "unsupported",
+    "unreadable",
 ]
 MINIMUM_FRAMING_SAMPLES = 4
 MINIMUM_FRAMING_CONFIDENCE = 0.7
@@ -123,7 +130,7 @@ class FramingPlan(BaseModel):
         eligible = [
             item
             for item in self.evidence
-            if item.observation == "webcam_border"
+            if item.observation in ("webcam_border", "recording_box")
             or (item.observation == "single_edge_face" and item.face is not None)
         ]
         if self.support_count > len(eligible):

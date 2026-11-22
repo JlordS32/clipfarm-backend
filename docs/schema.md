@@ -24,6 +24,7 @@ Current PostgreSQL schema, 21 November 2026, after migrations 001-010. This docu
 | 11 | `011_clip_edit_requests.sql` | Owner edit records tied to a base revision and render job |
 | 12 | `012_owner_deletion.sql` | Soft deletion markers and linked-run lookup index |
 | 13 | `013_dashboard_changes.sql` | Transactional dashboard change feed with commit-ordered cursors |
+| 14 | `014_recording_webcam_box.sql` | Webcam box shared by every clip of a recording |
 
 ## Ownership
 
@@ -313,6 +314,8 @@ One owner-requested scan of a public YouTube recording or Twitch VOD. The scanne
 | `url` | text | Canonical recording URL |
 | `model` | text | Editorial model used for every production run picked from this scan |
 | `name` | text, null, 1-120 characters | Owner-given name; null falls back to the creator |
+| `webcam_box` | jsonb, null | Normalized `{x, y, width, height}` webcam box for every clip of this recording; webcams do not move within a stream |
+| `webcam_box_origin` | text, null, check | `detected` (first clip whose v3 estimate found the box) or `owner` (drawn by the owner; detection never overwrites it); null exactly when `webcam_box` is null |
 | `state` | text, check | `queued`, `scanning`, `ready` (full coverage, candidates found), `no_candidates` (full coverage, none found), `partial` (some coverage missing), `failed` (no usable coverage), `cancelled` |
 | `reason` | text, null | `recording_unavailable`, `media_unavailable`, `scan_time_limit`, `recording_length_limit`, `coverage_gaps`, `owner_cancelled` |
 | `creator`, `duration_ms` | text, bigint; null | From the provider when the scan starts |

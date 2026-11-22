@@ -10,6 +10,7 @@ from .contracts import (
     PickCommand,
     RenameCommand,
     ScanRequest,
+    WebcamBoxCommand,
 )
 from .service import ScanService
 
@@ -50,6 +51,10 @@ def register_scan_routes(app: FastAPI, scans: ScanService, sanitize: Callable[[A
     @app.post("/v1/scans/{scan_id}/name")
     def rename_scan(scan_id: str, command: RenameCommand) -> Any:
         return sanitize(scans.rename(scan_id, command.name))
+
+    @app.post("/v1/scans/{scan_id}/webcam")
+    def set_webcam_box(scan_id: str, command: WebcamBoxCommand) -> Any:
+        return sanitize(scans.set_webcam_box(scan_id, command.box))
 
     @app.post("/v1/scans/{scan_id}/picks")
     def pick_candidates(scan_id: str, command: PickCommand) -> Any:

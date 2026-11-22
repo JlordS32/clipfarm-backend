@@ -3,7 +3,7 @@ from typing import Any
 from psycopg import Connection
 from psycopg.types.json import Jsonb
 
-from clip_factory.features.editorial import Decision, EvidencePacket
+from clip_factory.features.editorial import Decision, EvidencePacket, with_recording_box
 from clip_factory.features.jobs import (
     QueuePolicy,
     ensure_submission_capacity,
@@ -11,6 +11,7 @@ from clip_factory.features.jobs import (
     record_event,
 )
 from clip_factory.features.processing import Transcript
+from clip_factory.features.scans import recording_webcam_box
 from clip_factory.features.storage import ArtifactStore
 from clip_factory.infrastructure.database import Database
 
@@ -167,7 +168,9 @@ class ClipEdits:
             raise ValueError("Clip source or prepared evidence is unavailable") from None
         if packet.source_digest != media_id or transcript.source_digest != media_id:
             raise ValueError("Clip source or prepared evidence is unavailable")
-        return packet, transcript
+        # Clips prepared before their recording's webcam box was found or drawn still get the facecam layouts.
+        box = recording_webcam_box(connection, run["id"])
+        return with_recording_box(packet, *(box or (None, None))), transcript
 
 
 def _revision_captions(connection: Connection[Row], run: Row) -> list[dict[str, Any]] | None:

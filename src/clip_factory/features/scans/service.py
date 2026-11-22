@@ -3,6 +3,7 @@ from typing import Any
 
 from clip_factory.features.imports import VideoLinkImport, submit_video_link
 from clip_factory.features.jobs import JobQueue, QueueCapacityReached
+from clip_factory.features.processing import NormalizedRectangle
 
 from .contracts import DEFAULT_PAGE_SIZE, ScanPolicy, ScanRequest
 from .store import ScanStore
@@ -42,6 +43,9 @@ class ScanService:
 
     def rename(self, scan_id: str, name: str | None) -> Row:
         return self.store.rename(scan_id, name)
+
+    def set_webcam_box(self, scan_id: str, box: NormalizedRectangle | None) -> Row:
+        return self.store.set_webcam_box(scan_id, box)
 
     def get(self, scan_id: str) -> Row | None:
         scan = self.store.get(scan_id)

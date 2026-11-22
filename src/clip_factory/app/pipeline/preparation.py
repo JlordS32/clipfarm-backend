@@ -14,10 +14,12 @@ from clip_factory.features.processing import (
     FramingEstimator,
     FramingPlan,
     NormalizedRectangle,
+    RecordingBoxOrigin,
     Transcriber,
     Transcript,
     WebcamBoxFramingEstimator,
     audio_energy,
+    recording_box_plan,
     sample_frames,
 )
 from clip_factory.features.storage import ArtifactStore
@@ -41,6 +43,7 @@ def prepare_packet(
     *,
     framing_estimator: FramingEstimator,
     known_webcam_boxes: Sequence[NormalizedRectangle] = (),
+    recording_box: tuple[NormalizedRectangle, RecordingBoxOrigin] | None = None,
 ) -> PreparedSource:
     manifest = json.loads(store.path_for(source_id).read_text(encoding="utf-8"))
     source = store.path_for(manifest["media_artifact_id"])
@@ -58,8 +61,19 @@ def prepare_packet(
     validate_ranking(proposals, candidates)
     frames = sample_frames(source, work / "source-frames", duration)
     dimensions = (int(manifest["media"]["width"]), int(manifest["media"]["height"]))
-    # Estimators that remember a creator's webcam box take the earlier boxes; older estimators ignore them.
-    framing = (
+    # A webcam box already set for the recording frames every clip of it, since the cam does not move; otherwise
+    # estimate. Estimators that remember a creator's webcam box take the earlier boxes; older estimators ignore them.
+    recorded = (
+        recording_box_plan(
+            transcript.source_digest,
+            *dimensions,
+            [(str(item["id"]), int(str(item["timestamp_ms"]))) for item in frames],
+            *recording_box,
+        )
+        if recording_box is not None
+        else None
+    )
+    framing = recorded or (
         framing_estimator.estimate_with_hints(
             frames, transcript.source_digest, *dimensions, known_webcam_boxes
         )
