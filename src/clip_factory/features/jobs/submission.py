@@ -33,6 +33,8 @@ def submit(
             (idempotency_key,),
         ).fetchone()
         if previous:
+            if previous["deleted_at"] is not None or previous["clip_deleted_at"] is not None:
+                raise ValueError("Idempotency key belongs to removed work")
             if (
                 previous["source_id"] != source_id
                 or previous["snapshot"] != snapshot
@@ -41,7 +43,8 @@ def submit(
                 raise ValueError("Idempotency key already belongs to a different command")
             return previous
         previous = connection.execute(
-            "SELECT * FROM runs WHERE source_id=%s AND snapshot=%s AND stream_key=%s",
+            "SELECT * FROM runs WHERE source_id=%s AND snapshot=%s AND stream_key=%s "
+            "AND deleted_at IS NULL AND clip_deleted_at IS NULL",
             (source_id, Jsonb(snapshot), stream_key),
         ).fetchone()
         if previous:
@@ -50,13 +53,7 @@ def submit(
                 (idempotency_key, previous["id"]),
             )
             return previous
-        counts = connection.execute(
-            "SELECT count(*) AS total, count(*) FILTER(WHERE stream_key=%s) AS stream FROM runs WHERE state NOT IN ('succeeded','failed','cancelled','expired')",
-            (stream_key,),
-        ).fetchone()
-        assert counts is not None
-        if counts["total"] >= policy.max_backlog or counts["stream"] >= policy.max_stream_backlog:
-            raise QueueCapacityReached("Queue admission capacity reached")
+        ensure_submission_capacity(connection, policy, stream_key)
         connection.execute(
             "INSERT INTO streams(stream_key) VALUES(%s) ON CONFLICT DO NOTHING", (stream_key,)
         )
@@ -84,6 +81,19 @@ def submit(
         row = connection.execute("SELECT * FROM runs WHERE id=%s", (run_id,)).fetchone()
         assert row is not None
         return row
+
+
+def ensure_submission_capacity(
+    connection: Connection[Row], policy: QueuePolicy, stream_key: str
+) -> None:
+    counts = connection.execute(
+        "SELECT count(*) AS total, count(*) FILTER(WHERE stream_key=%s) AS stream "
+        "FROM runs WHERE state NOT IN ('succeeded','failed','cancelled','expired')",
+        (stream_key,),
+    ).fetchone()
+    assert counts is not None
+    if counts["total"] >= policy.max_backlog or counts["stream"] >= policy.max_stream_backlog:
+        raise QueueCapacityReached("Queue admission capacity reached")
 
 
 def register_artifacts(

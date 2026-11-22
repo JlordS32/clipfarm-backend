@@ -1,6 +1,8 @@
 import hashlib
-from typing import Self
+from collections.abc import Callable
+from typing import Any, Self
 
+from psycopg import Connection
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from clip_factory.features.jobs import JobQueue
@@ -43,6 +45,7 @@ def submit_video_link(
     detector_id: str,
     ranker_id: str,
     origin: dict[str, object] | None = None,
+    admission_guard: Callable[[Connection[dict[str, Any]]], None] | None = None,
 ) -> dict[str, object]:
     if not key.strip():
         raise ValueError("An idempotency key is required")
@@ -56,4 +59,5 @@ def submit_video_link(
         pipeline_snapshot(request.model, detector_id=detector_id, ranker_id=ranker_id),
         request.url,
         key,
+        admission_guard=admission_guard,
     )

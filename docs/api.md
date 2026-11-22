@@ -41,8 +41,16 @@ All successful responses are 200 unless specified.
 | GET    | `/v1/clips`                     | Current rendered revision summaries                                                   |
 | GET    | `/v1/clips/{run_id}`            | Current revision pointers, all revisions and reviews                                  |
 | POST   | `/v1/clips/{run_id}/reviews`    | Created review record                                                                 |
+| GET | `/v1/clips/{run_id}/edits` | Current edit inputs and recent edit requests |
+| POST | `/v1/clips/{run_id}/edits` | 202 for a queued or previously submitted owner edit |
 | GET    | `/v1/artifacts/{artifact_id}`   | Registered artifact bytes; supports Range                                             |
 | GET    | `/v1/events`                    | Event array                                                                           |
+| GET | `/v1/events/stream` | Authenticated SSE change notifications and replay |
+| GET | `/v1/quality` | Recording scan pick rate, approval rate and clips per recording |
+| GET | `/v1/storage` | Artifact bytes used, limit and remaining allowance |
+| DELETE | `/v1/clips/{run_id}` | Remove rendered clip versions and release their artifact references |
+| DELETE | `/v1/jobs/{run_id}` | Remove a terminal run and release its artifact references |
+| DELETE | `/v1/scans/{scan_id}` | Remove a terminal recording scan and its exclusively linked production runs |
 | GET    | `/v1/agent/status`              | Account admission state and editorial switch                                          |
 | POST   | `/v1/operations/resume-account` | Updated account state                                                                 |
 | GET    | `/v1/watches`                   | Configured watch array                                                                |
@@ -151,11 +159,29 @@ Cancel/retry POSTs have no body. Cancel is harmless for already cancelled or suc
 }
 ```
 
-Allowed actions are `approve`, `reject`, `changes_requested`; extra request fields are rejected. Review requires a succeeded run and the exact current revision. A stale revision returns 409. The response is the review row: `id`, `run_id`, `revision_id`, `action`, `created_at`. Approval sets `approved_revision_id`; rejection/change requests clear it. A change request records feedback state, not a new edit command. Review POSTs do not accept an idempotency key and repeated submissions append review records. There is no publishing endpoint.
+Allowed actions are `approve`, `reject`, `changes_requested`; extra request fields are rejected. Review requires a succeeded run and the exact current revision. A stale revision returns 409. The response is the review row: `id`, `run_id`, `revision_id`, `action`, `created_at`. Approval sets `approved_revision_id`; rejection/change requests clear it. A change request updates feedback state. Use the edit endpoint below to produce a revision. Review POSTs do not accept an idempotency key and repeated submissions append review records. There is no publishing endpoint.
 
 `GET /v1/artifacts/{artifact_id}` serves only registered, nondeleted artifacts still present in storage. Video artifacts use `video/mp4` with inline disposition; other kinds use `application/octet-stream` as attachments. HTTP Range requests can return 206 with `Content-Range`; invalid ranges can return 416.
 
 Playback also requires the bearer header. A plain `<video src>` cannot add that header: the frontend needs an authenticated fetch/blob or a same-origin authenticated proxy, with Range handling appropriate for playback. Do not append the bearer token to the URL.
+
+### Request changes and render a new version
+
+Use `GET /v1/clips/{run_id}/edits` to populate the edit form. It returns `current_revision_id`, `can_edit`, `source_duration_ms`, `allowed_layouts`, `current_decision`, timed `captions`, and up to 25 recent requests. When prepared source files are unavailable, it returns `can_edit: false`, `reason: "source_unavailable"` and the request history. The existing `changes_requested` review continues to record a decision. Use the edit endpoint to produce a revision.
+
+Send `POST /v1/clips/{run_id}/edits` with an `Idempotency-Key` of 1-200 characters and the opened `expected_revision_id`. Supply at least one of the following fields.
+
+| Field | Behavior |
+|---|---|
+| `start_ms`, `end_ms` | Trim in integer milliseconds relative to the retained source window. Omitted endpoints keep the base edit's values. |
+| `layout` | `blur`, `fill`, or `react` when the source has usable framing evidence. |
+| `caption` | Replace the post caption. An empty string clears it. |
+| `captions` | Replace burned-in cues with an ordered array of up to 500 non-overlapping `{start_ms,end_ms,text}` entries in source-window coordinates. An empty array removes timed captions. |
+| `notes` | Up to 2,000 characters of owner feedback stored with the request. A notes-only edit produces a new version with the same edit settings. |
+
+The response includes the edit request ID, `base_revision_id`, `job_id`, target revision number, state, attempts and `published_revision_id` when available. Poll the edit/job snapshot or refresh it on a stream change. A stale revision, concurrent edit, invalid trim, or different edit under the same key can return 409.
+
+The worker validates and renders the requested settings without a model call. The prior video remains available while rendering or if the edit fails. On success the new version becomes current and requires its own approval. Earlier versions and their review records remain in history.
 
 ## Dashboard quality figures
 
@@ -179,7 +205,27 @@ Rates are fractions. Each division returns `null` when its denominator is zero. 
 
 The jobs cursor compares timestamps strictly. Runs with identical timestamps at a page boundary can be skipped; the current API has no composite cursor. Watches are bounded by configured watch capacity and have no pagination. Live status returns at most 100 recent sessions, without a history cursor.
 
-Events contain `id`, nullable `run_id`, `kind`, `data`, `created_at`. They are polled JSON, not SSE/WebSockets or a forward subscription. `before` reads older events. Events describe durable run/review/account operations; use live status for provider/capture state.
+Events contain `id`, nullable `run_id`, `kind`, `data`, `created_at`. This history route reads older events using `before`.
+
+### Dashboard change stream
+
+`GET /v1/events/stream` returns `text/event-stream` with the usual owner bearer header. Use an authenticated streaming fetch or a proxy that supplies the header and forwards frames as they arrive.
+
+1. Open a fresh stream and wait for `event: ready`. It contains the starting cursor. Load the snapshots for the current screen while buffering any change frames that arrive.
+2. Apply `event: change` frames as invalidation signals and refresh the affected data. The payload contains `kind` and may include `run_id`, `scan_id`, `candidate_id` or `event_id`.
+3. Keep the last processed SSE `id`. Reconnect with that value in `Last-Event-ID` or `?after=`. The header takes precedence when both are supplied.
+
+The SSE cursor is separate from the activity event ID. Committed job, review, settings and deletion events, scan progress, and candidate selection/admission changes drive the stream. Idle connections send a comment heartbeat about every 15 seconds and rotate after about 60 seconds. Discard the cursor and fetch fresh snapshots after a database reset. Process heartbeats and live-capture observations continue to use their status snapshots.
+
+## Storage and deletion
+
+`GET /v1/storage` returns `used_bytes`, `limit_bytes` and `available_bytes` for the artifact store. The usage includes physically retained artifacts and excludes database files, raw capture, model caches and work directories.
+
+- Delete a clip to remove its rendered versions from the library while keeping the input and run history.
+- Delete a standalone run to remove the run and release all its artifact references. Delete a recording scan to remove it and its exclusively linked runs. A shared run owned by another recording or a standalone import remains available when its recording is deleted.
+- Deletion requires terminal work with no reserved or ambiguous invocation. Cancel active work or reconcile outstanding invocations before retrying a 409. Repeating a successful deletion is safe.
+
+Deletion returns `deleted`, the relevant ID, and `reclaimed_bytes`, `reclaimed_artifacts` and `deferred_artifacts`. Recording deletion also returns `run_ids`. Shared artifacts are preserved. If reclaiming bytes must wait for a publisher or an open file handle, the item is hidden immediately and its unreferenced files can be reclaimed by running `clipfarm cleanup --apply`. A run retained after clip deletion exposes `clip_deleted_at`. Picking a recording candidate that points to a deleted run returns `status: "deleted"` for that candidate. Review and scan history stay available for aggregate figures.
 
 ## Account operations
 

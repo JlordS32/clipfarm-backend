@@ -21,6 +21,9 @@ Current PostgreSQL schema, 21 November 2026, after migrations 001-010. This docu
 | 8       | `008_app_settings.sql`        | Owner-editable operational settings                                                 |
 | 9       | `009_process_heartbeats.sql`  | Scanner and worker heartbeats                                                       |
 | 10      | `010_recording_names.sql`     | Owner-given recording names                                                         |
+| 11 | `011_clip_edit_requests.sql` | Owner edit records tied to a base revision and render job |
+| 12 | `012_owner_deletion.sql` | Soft deletion markers and linked-run lookup index |
+| 13 | `013_dashboard_changes.sql` | Transactional dashboard change feed with commit-ordered cursors |
 
 ## Ownership
 
@@ -375,6 +378,16 @@ One row per running scanner or worker process, written every 10 seconds from a b
 | `started_at`, `last_seen_at` | timestamptz | Online while `last_seen_at` is within 30 seconds |
 
 A clean stop deletes the row; rows silent for 24 hours are pruned when status is read.
+
+## Owner edits and deletion
+
+`clip_edit_requests` stores an identity ID, `run_id`, `base_revision_id`, unique `job_id`, `idempotency_key`, requested `changes` JSON, the validated `edit_decision` JSON, optional replacement `captions` JSON and `created_at`. The idempotency key is unique per run. The render output becomes a normal row in `clip_revisions`. The base revision and review records remain intact.
+
+`recording_scans.deleted_at` and `runs.deleted_at` hide removed entities from active reads. `runs.clip_deleted_at` hides rendered versions while keeping the run and input. Deletion detaches artifact references and tombstones files with no remaining references. Files may be removed later when writes are no longer in flight. `scan_candidates_run_idx` supports linked-run lookup.
+
+## Dashboard changes
+
+`dashboard_changes` stores a numeric `cursor` primary key and a small `payload` JSON envelope. Deferred triggers mirror committed activity, scan progress and pick changes. A transaction-scoped advisory lock serializes cursor assignment so a reconnect cannot miss a lower cursor from a later commit. No connection is reserved for the lifetime of a subscriber. Quality figures aggregate scan, candidate, clip revision and owner review records directly.
 
 ## Shared value sets
 

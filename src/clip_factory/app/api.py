@@ -17,13 +17,14 @@ from clip_factory.features.api import (
     public_data,
     register_routes,
 )
-from clip_factory.features.clips import ClipReviews
+from clip_factory.features.clips import ClipReviews, register_edit_routes
+from clip_factory.features.events import register_event_stream_routes
 from clip_factory.features.jobs import JobQueue
 from clip_factory.features.processes import HeartbeatStore, register_process_routes
 from clip_factory.features.quality import register_quality_routes
 from clip_factory.features.scans import register_scan_routes
 from clip_factory.features.settings import SettingsStore, register_settings_routes
-from clip_factory.features.storage import FilesystemArtifactStore
+from clip_factory.features.storage import FilesystemArtifactStore, register_storage_routes
 from clip_factory.features.streamers import Streamers, register_stream_routes
 from clip_factory.infrastructure.database import Database
 
@@ -110,6 +111,9 @@ def create_app(settings: ServiceSettings, database: Database | None = None) -> F
         public_data,
     )
     register_process_routes(app, HeartbeatStore(db), public_data)
+    register_edit_routes(app, db, store, queue.policy, public_data)
+    register_event_stream_routes(app, db)
+    register_storage_routes(app, db, store)
     register_quality_routes(app, db)
     register_settings_routes(
         app,

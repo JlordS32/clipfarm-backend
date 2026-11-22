@@ -69,6 +69,8 @@ class ScanStore:
             if inserted is not None and scan is not None:
                 record_event(connection, None, "scan_created", _scan_event(scan))
         assert scan is not None
+        if scan["deleted_at"] is not None:
+            raise ValueError("Idempotency key belongs to a removed recording")
         if (scan["url"], scan["model"]) != (request.url, request.model):
             raise ValueError("Idempotency key already belongs to a different scan")
         return scan
@@ -265,12 +267,13 @@ class ScanStore:
             scan = connection.execute(
                 "UPDATE recording_scans SET state='cancelled',reason='owner_cancelled',"
                 "lease_token=NULL,lease_until=NULL,open_candidate_id=NULL,finished_at=now(),"
-                "updated_at=now() WHERE id=%s AND state IN ('queued','scanning') RETURNING *",
+                "updated_at=now() WHERE id=%s AND deleted_at IS NULL "
+                "AND state IN ('queued','scanning') RETURNING *",
                 (scan_id,),
             ).fetchone()
             if scan is None:
                 scan = connection.execute(
-                    "SELECT * FROM recording_scans WHERE id=%s", (scan_id,)
+                    "SELECT * FROM recording_scans WHERE id=%s AND deleted_at IS NULL", (scan_id,)
                 ).fetchone()
         if scan is None:
             raise LookupError("Scan not found")
@@ -279,7 +282,7 @@ class ScanStore:
     def get(self, scan_id: str) -> Row | None:
         with self.db.connection() as connection:
             scan = connection.execute(
-                "SELECT * FROM recording_scans WHERE id=%s", (scan_id,)
+                "SELECT * FROM recording_scans WHERE id=%s AND deleted_at IS NULL", (scan_id,)
             ).fetchone()
             if scan is not None:
                 scan["candidates"] = connection.execute(
@@ -295,7 +298,7 @@ class ScanStore:
                 "s.scan_end_ms,s.scanned_through_ms,s.max_candidates,s.suppressed_candidates,"
                 "s.created_at,s.updated_at,s.finished_at,(SELECT count(*) FROM scan_candidates c "
                 "WHERE c.scan_id=s.id) AS candidate_count FROM recording_scans s "
-                "WHERE (%s::timestamptz IS NULL OR s.created_at<%s::timestamptz) "
+                "WHERE s.deleted_at IS NULL AND (%s::timestamptz IS NULL OR s.created_at<%s::timestamptz) "
                 "ORDER BY s.created_at DESC,s.id DESC LIMIT %s",
                 (before, before, max(1, min(limit, MAXIMUM_PAGE_SIZE))),
             ).fetchall()
@@ -303,7 +306,8 @@ class ScanStore:
     def rename(self, scan_id: str, name: str | None) -> Row:
         with self.db.connection() as connection:
             scan = connection.execute(
-                "UPDATE recording_scans SET name=%s,updated_at=now() WHERE id=%s RETURNING *",
+                "UPDATE recording_scans SET name=%s,updated_at=now() "
+                "WHERE id=%s AND deleted_at IS NULL RETURNING *",
                 (name, scan_id),
             ).fetchone()
         if scan is None:
@@ -312,29 +316,35 @@ class ScanStore:
 
     def request_picks(self, scan_id: str, candidate_ids: list[int]) -> list[Row]:
         with self.db.connection() as connection:
-            if (
-                connection.execute(
-                    "SELECT 1 FROM recording_scans WHERE id=%s", (scan_id,)
-                ).fetchone()
-                is None
-            ):
-                raise LookupError("Scan not found")
+            self.ensure_pickable(connection, scan_id)
             connection.execute(
                 "UPDATE scan_candidates SET state='requested',reason=NULL,picked_at=now(),"
                 "updated_at=now() WHERE scan_id=%s AND id=ANY(%s) AND state='available'",
                 (scan_id, candidate_ids),
             )
             return connection.execute(
-                "SELECT c.*,s.url,s.model FROM scan_candidates c JOIN recording_scans s "
-                "ON s.id=c.scan_id WHERE c.scan_id=%s AND c.id=ANY(%s) ORDER BY c.id",
+                "SELECT c.*,s.url,s.model,r.deleted_at AS run_deleted_at "
+                "FROM scan_candidates c JOIN recording_scans s ON s.id=c.scan_id "
+                "LEFT JOIN runs r ON r.id=c.run_id "
+                "WHERE c.scan_id=%s AND c.id=ANY(%s) ORDER BY c.id",
                 (scan_id, candidate_ids),
             ).fetchall()
+
+    @staticmethod
+    def ensure_pickable(connection: Connection[Row], scan_id: str) -> None:
+        scan = connection.execute(
+            "SELECT 1 FROM recording_scans WHERE id=%s AND deleted_at IS NULL FOR NO KEY UPDATE",
+            (scan_id,),
+        ).fetchone()
+        if scan is None:
+            raise LookupError("Scan not found")
 
     def waiting_picks(self, limit: int) -> list[Row]:
         with self.db.connection() as connection:
             return connection.execute(
                 "SELECT c.*,s.url,s.model FROM scan_candidates c JOIN recording_scans s "
-                "ON s.id=c.scan_id WHERE c.state='requested' ORDER BY c.picked_at,c.id LIMIT %s",
+                "ON s.id=c.scan_id WHERE s.deleted_at IS NULL AND c.state='requested' "
+                "ORDER BY c.picked_at,c.id LIMIT %s",
                 (limit,),
             ).fetchall()
 

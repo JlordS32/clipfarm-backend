@@ -27,11 +27,11 @@ def render_preview(
     renderer: ClipRenderer,
     directory: Path,
 ) -> tuple[Path, EvidencePacket]:
-    clip = _render_clip(source, transcript, decision, renderer, directory, packet.framing)
+    clip = render_clip(source, transcript, decision, renderer, directory, packet.framing)
     return clip, _preview_packet(clip, decision, packet, directory)
 
 
-def _render_clip(
+def render_clip(
     source: Path,
     transcript: Transcript,
     decision: Decision,
@@ -108,7 +108,7 @@ def edit_until_review(
     for revision in range(maximum_revisions):
         try:
             directory = work / f"revision-{revision}"
-            clip = _render_clip(source, transcript, decision, renderer, directory, packet.framing)
+            clip = render_clip(source, transcript, decision, renderer, directory, packet.framing)
             result.update(
                 clip_artifact_id=store.put_file(clip),
                 decision=decision.model_dump(),

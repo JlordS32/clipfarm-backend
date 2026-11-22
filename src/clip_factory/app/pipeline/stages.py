@@ -12,6 +12,7 @@ from clip_factory.app.components import (
 from clip_factory.app.pipeline.artifacts import StageArtifacts
 from clip_factory.app.pipeline.editing import (
     assessment_disposition,
+    render_clip,
     render_preview,
     validate_assessment,
 )
@@ -32,7 +33,7 @@ from clip_factory.features.imports import (
     pipeline_snapshot,
 )
 from clip_factory.features.jobs import InvocationBudgetExhausted, JobQueue
-from clip_factory.features.processing import Transcript, validate_render
+from clip_factory.features.processing import Transcript, Word, validate_render
 from clip_factory.features.storage import FilesystemArtifactStore
 
 
@@ -151,7 +152,9 @@ class StageActions:
             "disposition": decision.disposition,
         }, "render" if decision.disposition == "keep" else None
 
-    def render(self) -> tuple[dict[str, Any], str]:
+    def render(self) -> tuple[dict[str, Any], str | None]:
+        if self.claim.get("owner_edit_decision") is not None:
+            return self.render_owner_edit(), None
         packet = self.artifacts.packet(
             self.context.get("preview_packet_artifact_id", self.context["packet_artifact_id"])
         )
@@ -176,6 +179,34 @@ class StageActions:
             "decision": decision.model_dump(),
             "preview_packet_artifact_id": self.artifacts.persist_packet(preview, "preview.json"),
         }, "assess"
+
+    def render_owner_edit(self) -> dict[str, Any]:
+        packet = self.artifacts.packet(self.context["packet_artifact_id"])
+        decision = Decision.model_validate(self.claim["owner_edit_decision"])
+        validate_decision(decision, packet)
+        transcript = Transcript.model_validate(
+            self.artifacts.load(self.context["transcript_artifact_id"])
+        )
+        if (captions := self.claim["owner_edit_captions"]) is not None:
+            transcript = transcript.model_copy(
+                update={"words": [Word.model_validate(cue) for cue in captions]}
+            )
+        source = self.artifacts.store.path_for(self.claim["source_metadata"]["media_artifact_id"])
+        clip = render_clip(
+            source,
+            transcript,
+            decision,
+            create_renderer(self.components),
+            self.workspace / f"revision-{self.claim['revision']}",
+            packet.framing,
+        )
+        technical = validate_render(clip, decision.end_ms - decision.start_ms)
+        return {
+            "clip_artifact_id": self.artifacts.put(clip, "video"),
+            "technical": technical.__dict__,
+            "decision": decision.model_dump(),
+            "disposition": "ready_for_review",
+        }
 
     def assess(self) -> tuple[dict[str, Any], str | None]:
         packet = self.artifacts.packet(self.context["preview_packet_artifact_id"])

@@ -42,7 +42,9 @@ def recover(connection: Connection[Row], policy: QueuePolicy, observed_at: datet
             )
         record_event(connection, job["run_id"], "lease_expired", {"state": state})
     aged = connection.execute(
-        "UPDATE runs SET state='expired',updated_at=now() WHERE state IN ('queued','waiting_quota','auth_required','blocked') AND NOT EXISTS (SELECT 1 FROM invocations i JOIN jobs j ON j.id=i.job_id WHERE j.run_id=runs.id AND i.state IN ('reserved','ambiguous')) AND created_at<clock_timestamp()-(%s * interval '1 second') RETURNING id",
+        "UPDATE runs SET state='expired',updated_at=now() WHERE state IN ('queued','waiting_quota','auth_required','blocked') AND NOT EXISTS (SELECT 1 FROM invocations i JOIN jobs j ON j.id=i.job_id WHERE j.run_id=runs.id AND i.state IN ('reserved','ambiguous')) "
+        "AND COALESCE((SELECT max(e.created_at) FROM clip_edit_requests e WHERE e.run_id=runs.id), "
+        "created_at)<clock_timestamp()-(%s * interval '1 second') RETURNING id",
         (policy.max_age_seconds,),
     ).fetchall()
     for run in aged:
@@ -66,9 +68,11 @@ def claim(db: Database, policy: QueuePolicy, worker_id: str) -> Row | None:
         media_stages = eligible_media_stages(connection, policy, observed_at)
 
         job = connection.execute(
-            "SELECT j.*,r.source_id,r.source_metadata,r.snapshot,r.context,r.stream_key "
+            "SELECT j.*,r.source_id,r.source_metadata,r.snapshot,r.context,r.stream_key,"
+            "e.edit_decision AS owner_edit_decision,e.captions AS owner_edit_captions "
             "FROM jobs j JOIN runs r ON r.id=j.run_id "
             "JOIN streams s ON s.stream_key=r.stream_key "
+            "LEFT JOIN clip_edit_requests e ON e.job_id=j.id "
             "WHERE j.status='queued' AND j.available_at<=now() AND r.state='queued' "
             "AND (j.stage=ANY(%s::text[]) OR (j.stage IN ('select','assess') "
             "AND (SELECT state FROM account_state WHERE id=1)='ready' "

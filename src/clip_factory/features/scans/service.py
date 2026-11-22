@@ -61,6 +61,8 @@ class ScanService:
             row = rows.get(candidate_id)
             if row is None:
                 results.append({"candidate_id": candidate_id, "status": "unknown"})
+            elif row["run_deleted_at"] is not None:
+                results.append({"candidate_id": candidate_id, "status": "deleted"})
             elif row["state"] == "queued":
                 results.append(
                     {"candidate_id": candidate_id, "status": "existing", "run_id": row["run_id"]}
@@ -96,7 +98,10 @@ class ScanService:
                 detector_id=self.detector_id,
                 ranker_id=self.ranker_id,
                 origin=origin,
+                admission_guard=lambda conn: self.store.ensure_pickable(conn, candidate["scan_id"]),
             )
+        except LookupError:
+            return {"candidate_id": candidate_id, "status": "deleted"}
         except QueueCapacityReached:
             self.store.mark_waiting(candidate_id, "queue_capacity")
             return {"candidate_id": candidate_id, "status": "waiting", "reason": "queue_capacity"}

@@ -18,7 +18,8 @@ class ClipReviews:
                 "SELECT r.id AS run_id,r.state,r.disposition,r.current_revision_id,"
                 "r.approved_revision_id,c.artifact_id,c.decision,c.technical,c.assessment,c.created_at "
                 "FROM runs r JOIN clip_revisions c ON c.id=r.current_revision_id "
-                "WHERE (%s::bigint IS NULL OR c.id<%s) ORDER BY c.id DESC LIMIT %s",
+                "WHERE r.deleted_at IS NULL AND r.clip_deleted_at IS NULL "
+                "AND (%s::bigint IS NULL OR c.id<%s) ORDER BY c.id DESC LIMIT %s",
                 (before, before, max(1, min(limit, MAX_PAGE_SIZE))),
             ).fetchall()
 
@@ -26,7 +27,8 @@ class ClipReviews:
         with self.db.connection() as connection:
             run = connection.execute(
                 "SELECT id AS run_id,state,disposition,current_revision_id,approved_revision_id "
-                "FROM runs WHERE id=%s AND current_revision_id IS NOT NULL",
+                "FROM runs WHERE id=%s AND current_revision_id IS NOT NULL "
+                "AND deleted_at IS NULL AND clip_deleted_at IS NULL",
                 (run_id,),
             ).fetchone()
             if run:
@@ -45,7 +47,8 @@ class ClipReviews:
             raise ValueError("Invalid review action")
         with self.db.connection() as connection:
             run = connection.execute(
-                "SELECT * FROM runs WHERE id=%s FOR UPDATE",
+                "SELECT * FROM runs WHERE id=%s AND deleted_at IS NULL "
+                "AND clip_deleted_at IS NULL FOR UPDATE",
                 (run_id,),
             ).fetchone()
             if run is None:

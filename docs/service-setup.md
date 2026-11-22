@@ -94,7 +94,7 @@ clipfarm cleanup
 clipfarm cleanup --apply
 ```
 
-The policy expires terminal unapproved run artifacts after seven days. Active runs, approved revisions and unresolved invocation records protect their references. Database tombstones precede physical deletion. Unknown files are preserved by default and reported as orphan candidates; the additional --include-orphans option opts into deleting eligible unknown files older than one day. Inspect the dry run first, especially when the same store contains offline P2 artifacts. Attempt scratch directories and logs are not automatically pruned; monitor the work root separately. The 5 GiB quota covers artifact storage, not scratch/model caches or PostgreSQL.
+The policy expires terminal unapproved run artifacts after seven days. Active runs, approved revisions and unresolved invocation records protect their references. Database tombstones precede physical deletion. Owner deletions with deferred files can reclaim them on a later cleanup run once publishers or file handles release them. Unknown files are preserved by default and reported as orphan candidates; the additional --include-orphans option opts into deleting eligible unknown files older than one day. Inspect the dry run first, especially when the same store contains offline P2 artifacts. Attempt scratch directories and logs are not automatically pruned; monitor the work root separately. The 5 GiB quota covers artifact storage, not scratch/model caches or PostgreSQL.
 
 ## Start the factory
 

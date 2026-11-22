@@ -23,6 +23,7 @@ class FilesystemArtifactStore:
         self.root.mkdir(parents=True, exist_ok=True)
         self.max_bytes = max_bytes
         self._usage_path = self.root / ".usage"
+        self._lock = FileLock(str(self.root / ".storage.lock"))
 
     def path_for(self, artifact_id: str) -> Path:
         if not ARTIFACT_ID.fullmatch(artifact_id):
@@ -33,7 +34,11 @@ class FilesystemArtifactStore:
         return path
 
     def lock(self) -> FileLock:
-        return FileLock(str(self.root / ".storage.lock"))
+        return self._lock
+
+    def used_bytes(self) -> int:
+        with self.lock():
+            return self._read_usage()
 
     def invalidate_usage(self) -> None:
         """Drop the cached byte count; callers must hold the storage lock."""

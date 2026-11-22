@@ -6,7 +6,8 @@ from .errors import (
 )
 from .policy import QueuePolicy
 from .queue import JobQueue
-from .records import record_event
+from .records import lock_admission, record_event
+from .submission import ensure_submission_capacity
 
 __all__ = [
     "InvocationBudgetExhausted",
@@ -15,5 +16,7 @@ __all__ = [
     "ModelAccountUnavailable",
     "QueueCapacityReached",
     "QueuePolicy",
+    "ensure_submission_capacity",
+    "lock_admission",
     "record_event",
 ]

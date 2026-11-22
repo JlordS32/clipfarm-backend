@@ -1,5 +1,7 @@
 # Project documentation
 
+Recent backend work is covered by the [owner workflow plan](owner-workflow-plan.md) and [implementation log](log/README.md).
+
 Active documentation describes the current local backend and the next separately delegated frontend. Historical plans, research and dated test records are in [archive](archive/README.md).
 
 | Document | Use it for |

@@ -55,8 +55,12 @@ The initial user is one owner operating the service locally, configuring channel
 | FR-14 | Provide an owner frontend over existing commands/state | Next workstream, delegated separately; see requirements below and [API](api.md) |
 | FR-15 | Scan a pasted recording for candidate moments | Implemented; resumable audio-only chunk scans of public YouTube recordings and Twitch VODs, recall-oriented audio-change detection with merged, non-overlapping windows, coverage intervals and gap reasons, and distinct ready, no-candidate, partial, failed and cancelled outcomes. Bounded by recording length, scan time, consecutive failures, concurrent scans and `CLIPFARM_MANUAL_MAX_CLIPS`. Real-network smoke scan of a 52-minute recording completed in 29 seconds |
 | FR-16 | Produce only owner-picked moments | Implemented; no production run or model call before a pick, one run per picked candidate with retry-safe identity, waiting picks admitted when queue capacity frees, and failed or rejected production kept attached to its candidate. Editorial refines the cut within the picked window and may reject or request review |
+| FR-17 | Request changes and render a new version | Owner can submit trim, layout, captions and notes against a specific revision. The prior version stays playable until replacement succeeds. |
+| FR-18 | Delete recordings and clips and inspect storage | Expose the artifact quota and remove items with protection for active work and shared files. |
+| FR-19 | Receive live updates on the dashboard | Authenticated SSE delivers replayable change signals for jobs, scans, reviews and storage. |
+| FR-20 | Display owner workflow metrics | Return pick rate, approval rate and clips per recording, with counts and explicit denominators. |
 
-Source windows are bounded to 120 seconds; final clip policy defaults to a 60-second maximum. Shorter useful edits are preferred when the setup/payoff remains intact. These technical bounds do not establish editorial quality, virality or earning potential.
+Source windows are bounded to 120 seconds. Final clip policy defaults to a 60-second maximum. Shorter useful edits are preferred when the setup/payoff remains intact. These technical bounds do not establish editorial quality, virality or earning potential.
 
 ## Frontend requirements for the next workstream
 

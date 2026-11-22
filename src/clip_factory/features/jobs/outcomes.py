@@ -62,7 +62,9 @@ def cancel(db: Database, run_id: str) -> Row:
 
         # Jobs are locked before their run, matching lease outcomes that skip the admission lock.
         connection.execute("SELECT id FROM jobs WHERE run_id=%s ORDER BY id FOR UPDATE", (run_id,))
-        run = connection.execute("SELECT * FROM runs WHERE id=%s FOR UPDATE", (run_id,)).fetchone()
+        run = connection.execute(
+            "SELECT * FROM runs WHERE id=%s AND deleted_at IS NULL FOR UPDATE", (run_id,)
+        ).fetchone()
         if run is None:
             raise LookupError("Run not found")
         if run["state"] in {"cancelled", "succeeded"}:
@@ -90,9 +92,13 @@ def cancel(db: Database, run_id: str) -> Row:
 def retry(db: Database, policy: QueuePolicy, run_id: str) -> Row:
     with db.connection() as connection:
         lock_admission(connection)
-        run = connection.execute("SELECT * FROM runs WHERE id=%s FOR UPDATE", (run_id,)).fetchone()
+        run = connection.execute(
+            "SELECT * FROM runs WHERE id=%s AND deleted_at IS NULL FOR UPDATE", (run_id,)
+        ).fetchone()
         if run is None:
             raise LookupError("Run not found")
+        if run["clip_deleted_at"] is not None:
+            raise ValueError("A removed clip cannot be retried")
         if run["state"] not in {"failed", "blocked", "waiting_quota", "auth_required"}:
             raise ValueError("Run is not retryable")
         if connection.execute(

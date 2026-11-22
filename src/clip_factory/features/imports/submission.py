@@ -139,30 +139,31 @@ class SourceRegistrar:
                     output.write(chunk)
             if size == 0:
                 raise ValueError("Source is empty")
-            media_id = self.store.put_file(source)
-            manifest: dict[str, object] = {
-                "schema_version": 1,
-                "media_artifact_id": media_id,
-                "credit": asdict(credit),
-            }
-            if capture_context is not None:
-                manifest["capture_context"] = capture_context.model_dump(mode="json")
-            path = Path(temporary) / "source.json"
-            path.write_text(json.dumps(manifest, sort_keys=True) + "\n", encoding="utf-8")
-            source_id = self.store.put_file(path)
-        manifest["artifacts"] = [
-            {"id": media_id, "size_bytes": size, "kind": "source"},
-            {
-                "id": source_id,
-                "size_bytes": self.store.path_for(source_id).stat().st_size,
-                "kind": "json",
-            },
-        ]
-        return self.queue.submit(
-            source_id,
-            manifest,
-            snapshot,
-            credit.creator.casefold(),
-            idempotency_key,
-            admission_guard=admission_guard,
-        )
+            with self.store.lock():
+                media_id = self.store.put_file(source)
+                manifest: dict[str, object] = {
+                    "schema_version": 1,
+                    "media_artifact_id": media_id,
+                    "credit": asdict(credit),
+                }
+                if capture_context is not None:
+                    manifest["capture_context"] = capture_context.model_dump(mode="json")
+                path = Path(temporary) / "source.json"
+                path.write_text(json.dumps(manifest, sort_keys=True) + "\n", encoding="utf-8")
+                source_id = self.store.put_file(path)
+                manifest["artifacts"] = [
+                    {"id": media_id, "size_bytes": size, "kind": "source"},
+                    {
+                        "id": source_id,
+                        "size_bytes": self.store.path_for(source_id).stat().st_size,
+                        "kind": "json",
+                    },
+                ]
+                return self.queue.submit(
+                    source_id,
+                    manifest,
+                    snapshot,
+                    credit.creator.casefold(),
+                    idempotency_key,
+                    admission_guard=admission_guard,
+                )

@@ -5,7 +5,9 @@ from .records import ARTIFACT_PATTERN, Row
 
 def get_run(db: Database, run_id: str) -> Row | None:
     with db.connection() as connection:
-        run = connection.execute("SELECT * FROM runs WHERE id=%s", (run_id,)).fetchone()
+        run = connection.execute(
+            "SELECT * FROM runs WHERE id=%s AND deleted_at IS NULL", (run_id,)
+        ).fetchone()
         if run:
             run["jobs"] = connection.execute(
                 "SELECT id,stage,revision,status,attempts,available_at,lease_until,error,created_at FROM jobs WHERE run_id=%s ORDER BY id",
@@ -23,7 +25,8 @@ def run_summaries(db: Database, run_ids: list[str]) -> list[Row]:
     with db.connection() as connection:
         return connection.execute(
             "SELECT id,state,disposition,revision,current_revision_id,approved_revision_id,"
-            "created_at,updated_at FROM runs WHERE id=ANY(%s) ORDER BY created_at,id",
+            "clip_deleted_at,created_at,updated_at FROM runs "
+            "WHERE id=ANY(%s) AND deleted_at IS NULL ORDER BY created_at,id",
             (run_ids,),
         ).fetchall()
 
@@ -31,7 +34,9 @@ def run_summaries(db: Database, run_ids: list[str]) -> list[Row]:
 def list_runs(db: Database, limit: int = 50, before: str | None = None) -> list[Row]:
     with db.connection() as connection:
         return connection.execute(
-            "SELECT * FROM runs WHERE (%s::timestamptz IS NULL OR created_at<%s::timestamptz) ORDER BY created_at DESC,id DESC LIMIT %s",
+            "SELECT * FROM runs WHERE deleted_at IS NULL "
+            "AND (%s::timestamptz IS NULL OR created_at<%s::timestamptz) "
+            "ORDER BY created_at DESC,id DESC LIMIT %s",
             (before, before, max(1, min(limit, 100))),
         ).fetchall()
 
