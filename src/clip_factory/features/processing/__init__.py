@@ -12,10 +12,12 @@ from .framing import (
     DEFAULT_FRAMING_POLICY,
     FRAMING_ESTIMATOR_ID,
     FRAMING_PRODUCER,
+    LEGACY_FRAMING_ESTIMATOR_ID,
     FramingEstimator,
     FramingEvidence,
     FramingPlan,
     HaarConsensusFramingEstimator,
+    LegacyHaarConsensusFramingEstimator,
     NormalizedRectangle,
 )
 from .inspection import MediaInfo, inspect_media
@@ -27,6 +29,7 @@ __all__ = [
     "FRAME_SAMPLER_ID",
     "FRAMING_ESTIMATOR_ID",
     "FRAMING_PRODUCER",
+    "LEGACY_FRAMING_ESTIMATOR_ID",
     "WHISPER_TRANSCRIBER_ID",
     "ClipRenderer",
     "FFmpegRenderer",
@@ -34,6 +37,7 @@ __all__ = [
     "FramingEvidence",
     "FramingPlan",
     "HaarConsensusFramingEstimator",
+    "LegacyHaarConsensusFramingEstimator",
     "MediaInfo",
     "NormalizedRectangle",
     "Transcriber",

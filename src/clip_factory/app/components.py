@@ -14,11 +14,13 @@ from clip_factory.features.editorial import RUNTIME_POLICY_VERSION, CodexAgent, 
 from clip_factory.features.processing import (
     FFMPEG_RENDERER_ID,
     FRAMING_ESTIMATOR_ID,
+    LEGACY_FRAMING_ESTIMATOR_ID,
     WHISPER_TRANSCRIBER_ID,
     ClipRenderer,
     FFmpegRenderer,
     FramingEstimator,
     HaarConsensusFramingEstimator,
+    LegacyHaarConsensusFramingEstimator,
     Transcriber,
     WhisperTranscriber,
 )
@@ -62,7 +64,11 @@ class ComponentRegistry:
     )
     framing_estimators: Mapping[str, Callable[[], FramingEstimator]] = field(
         default_factory=lambda: MappingProxyType(
-            {FRAMING_ESTIMATOR_ID: HaarConsensusFramingEstimator}
+            {
+                FRAMING_ESTIMATOR_ID: HaarConsensusFramingEstimator,
+                # Jobs stamped with v1 before the v2 upgrade still run with the estimator they were submitted with.
+                LEGACY_FRAMING_ESTIMATOR_ID: LegacyHaarConsensusFramingEstimator,
+            }
         )
     )
     agents: Mapping[str, AgentFactory] = field(

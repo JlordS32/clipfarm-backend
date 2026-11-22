@@ -12,6 +12,7 @@ from .contracts import (
 )
 from .detector import HaarFaceDetector
 from .estimator import HaarConsensusFramingEstimator
+from .legacy_estimator import LEGACY_FRAMING_ESTIMATOR_ID, LegacyHaarConsensusFramingEstimator
 from .policy import DEFAULT_FRAMING_POLICY, FramingPolicy
 
 FRAMING_PRODUCER = FRAMING_ESTIMATOR_ID
@@ -21,6 +22,7 @@ __all__ = [
     "DEFAULT_FRAMING_POLICY",
     "FRAMING_ESTIMATOR_ID",
     "FRAMING_PRODUCER",
+    "LEGACY_FRAMING_ESTIMATOR_ID",
     "FaceDetectionUnavailable",
     "FaceDetections",
     "FaceDetector",
@@ -30,6 +32,7 @@ __all__ = [
     "FramingPolicy",
     "HaarConsensusFramingEstimator",
     "HaarFaceDetector",
+    "LegacyHaarConsensusFramingEstimator",
     "NormalizedRectangle",
     "PixelRectangle",
 ]
