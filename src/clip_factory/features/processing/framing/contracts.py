@@ -5,11 +5,16 @@ from typing import Final, Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+# v3 finds the webcam overlay box itself (YuNet face seed, static straight borders, remembered per streamer).
+FRAMING_ESTIMATOR_ID: Final = "opencv-yunet-webcam-box-v3"
 # v2 picks the webcam as the edge face that persists across frames instead of requiring exactly one face each.
-FRAMING_ESTIMATOR_ID: Final = "opencv-haar-persistent-edge-v2"
+PERSISTENT_EDGE_ESTIMATOR_ID: Final = "opencv-haar-persistent-edge-v2"
 CONFIDENCE_MEANING = "heuristic temporal face-region agreement; not webcam probability"
 SOURCE_DIGEST = re.compile(r"[0-9a-f]{64}")
-FaceObservation = Literal["single_edge_face", "no_face", "ambiguous", "unsupported", "unreadable"]
+# `webcam_border` (v3) means the webcam overlay's border is visible in the frame, with or without the streamer's face.
+FaceObservation = Literal[
+    "single_edge_face", "webcam_border", "no_face", "ambiguous", "unsupported", "unreadable"
+]
 MINIMUM_FRAMING_SAMPLES = 4
 MINIMUM_FRAMING_CONFIDENCE = 0.7
 MINIMUM_FRAMING_SUPPORT = 0.8
@@ -118,7 +123,8 @@ class FramingPlan(BaseModel):
         eligible = [
             item
             for item in self.evidence
-            if item.observation == "single_edge_face" and item.face is not None
+            if item.observation == "webcam_border"
+            or (item.observation == "single_edge_face" and item.face is not None)
         ]
         if self.support_count > len(eligible):
             raise ValueError("Framing support cannot exceed eligible face observations")

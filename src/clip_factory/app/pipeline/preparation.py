@@ -1,4 +1,5 @@
 import json
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -12,8 +13,10 @@ from clip_factory.features.editorial import EvidencePacket, SourceFrameReference
 from clip_factory.features.processing import (
     FramingEstimator,
     FramingPlan,
+    NormalizedRectangle,
     Transcriber,
     Transcript,
+    WebcamBoxFramingEstimator,
     audio_energy,
     sample_frames,
 )
@@ -37,6 +40,7 @@ def prepare_packet(
     work: Path,
     *,
     framing_estimator: FramingEstimator,
+    known_webcam_boxes: Sequence[NormalizedRectangle] = (),
 ) -> PreparedSource:
     manifest = json.loads(store.path_for(source_id).read_text(encoding="utf-8"))
     source = store.path_for(manifest["media_artifact_id"])
@@ -53,11 +57,14 @@ def prepare_packet(
     candidates = ranker.rank(list(proposals))
     validate_ranking(proposals, candidates)
     frames = sample_frames(source, work / "source-frames", duration)
-    framing = framing_estimator.estimate(
-        frames,
-        transcript.source_digest,
-        int(manifest["media"]["width"]),
-        int(manifest["media"]["height"]),
+    dimensions = (int(manifest["media"]["width"]), int(manifest["media"]["height"]))
+    # Estimators that remember a creator's webcam box take the earlier boxes; older estimators ignore them.
+    framing = (
+        framing_estimator.estimate_with_hints(
+            frames, transcript.source_digest, *dimensions, known_webcam_boxes
+        )
+        if isinstance(framing_estimator, WebcamBoxFramingEstimator)
+        else framing_estimator.estimate(frames, transcript.source_digest, *dimensions)
     )
     framing = FramingPlan.model_validate(framing.model_dump())
     if framing.source_digest != transcript.source_digest or (

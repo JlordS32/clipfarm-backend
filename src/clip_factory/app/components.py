@@ -15,6 +15,7 @@ from clip_factory.features.processing import (
     FFMPEG_RENDERER_ID,
     FRAMING_ESTIMATOR_ID,
     LEGACY_FRAMING_ESTIMATOR_ID,
+    PERSISTENT_EDGE_ESTIMATOR_ID,
     WHISPER_TRANSCRIBER_ID,
     ClipRenderer,
     FFmpegRenderer,
@@ -22,6 +23,7 @@ from clip_factory.features.processing import (
     HaarConsensusFramingEstimator,
     LegacyHaarConsensusFramingEstimator,
     Transcriber,
+    WebcamBoxFramingEstimator,
     WhisperTranscriber,
 )
 
@@ -65,8 +67,9 @@ class ComponentRegistry:
     framing_estimators: Mapping[str, Callable[[], FramingEstimator]] = field(
         default_factory=lambda: MappingProxyType(
             {
-                FRAMING_ESTIMATOR_ID: HaarConsensusFramingEstimator,
-                # Jobs stamped with v1 before the v2 upgrade still run with the estimator they were submitted with.
+                FRAMING_ESTIMATOR_ID: WebcamBoxFramingEstimator,
+                PERSISTENT_EDGE_ESTIMATOR_ID: HaarConsensusFramingEstimator,
+                # Jobs run with the estimator recorded in their snapshot, so earlier versions stay registered.
                 LEGACY_FRAMING_ESTIMATOR_ID: LegacyHaarConsensusFramingEstimator,
             }
         )

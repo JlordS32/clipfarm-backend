@@ -1,6 +1,8 @@
+from .box_estimator import WebcamBoxFramingEstimator
 from .contracts import (
     CONFIDENCE_MEANING,
     FRAMING_ESTIMATOR_ID,
+    PERSISTENT_EDGE_ESTIMATOR_ID,
     FaceDetections,
     FaceDetectionUnavailable,
     FaceDetector,
@@ -23,6 +25,7 @@ __all__ = [
     "FRAMING_ESTIMATOR_ID",
     "FRAMING_PRODUCER",
     "LEGACY_FRAMING_ESTIMATOR_ID",
+    "PERSISTENT_EDGE_ESTIMATOR_ID",
     "FaceDetectionUnavailable",
     "FaceDetections",
     "FaceDetector",
@@ -35,4 +38,5 @@ __all__ = [
     "LegacyHaarConsensusFramingEstimator",
     "NormalizedRectangle",
     "PixelRectangle",
+    "WebcamBoxFramingEstimator",
 ]

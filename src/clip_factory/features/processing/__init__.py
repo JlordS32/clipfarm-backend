@@ -13,12 +13,14 @@ from .framing import (
     FRAMING_ESTIMATOR_ID,
     FRAMING_PRODUCER,
     LEGACY_FRAMING_ESTIMATOR_ID,
+    PERSISTENT_EDGE_ESTIMATOR_ID,
     FramingEstimator,
     FramingEvidence,
     FramingPlan,
     HaarConsensusFramingEstimator,
     LegacyHaarConsensusFramingEstimator,
     NormalizedRectangle,
+    WebcamBoxFramingEstimator,
 )
 from .inspection import MediaInfo, inspect_media
 from .rendering import FFMPEG_RENDERER_ID, ClipRenderer, FFmpegRenderer, validate_render
@@ -30,6 +32,7 @@ __all__ = [
     "FRAMING_ESTIMATOR_ID",
     "FRAMING_PRODUCER",
     "LEGACY_FRAMING_ESTIMATOR_ID",
+    "PERSISTENT_EDGE_ESTIMATOR_ID",
     "WHISPER_TRANSCRIBER_ID",
     "ClipRenderer",
     "FFmpegRenderer",
@@ -42,6 +45,7 @@ __all__ = [
     "NormalizedRectangle",
     "Transcriber",
     "Transcript",
+    "WebcamBoxFramingEstimator",
     "WhisperTranscriber",
     "Word",
     "audio_energy",

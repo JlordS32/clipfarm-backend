@@ -25,9 +25,11 @@ from clip_factory.features.imports import (
     pipeline_snapshot,
 )
 from clip_factory.features.processing import (
+    FRAMING_ESTIMATOR_ID,
     WHISPER_TRANSCRIBER_ID,
     FFmpegRenderer,
     Transcript,
+    WebcamBoxFramingEstimator,
     Word,
     validate_render,
 )
@@ -100,6 +102,11 @@ def fixture_registry() -> ComponentRegistry:
         detectors={**DEFAULT_REGISTRY.detectors, TEST_CONFIG.detector_id: FixtureDetector},
         rankers={**DEFAULT_REGISTRY.rankers, TEST_CONFIG.ranker_id: ReverseRanker},
         transcribers={WHISPER_TRANSCRIBER_ID: FixtureTranscriber},
+        # The webcam-box estimator with no faces: no model download in tests.
+        framing_estimators={
+            **DEFAULT_REGISTRY.framing_estimators,
+            FRAMING_ESTIMATOR_ID: lambda: WebcamBoxFramingEstimator(lambda _: []),
+        },
     )
 
 
@@ -260,7 +267,10 @@ class ComponentSubstitutionTests(unittest.TestCase):
         workspace.mkdir()
         settings = ServiceSettings(database_url="unused", artifact_root=self.store.root)
         self.assertNotEqual(settings.detector_id, TEST_CONFIG.detector_id)
-        with patch("clip_factory.app.components.DEFAULT_REGISTRY", fixture_registry()):
+        with (
+            patch("clip_factory.app.components.DEFAULT_REGISTRY", fixture_registry()),
+            patch("clip_factory.app.pipeline.stages.remembered_webcam_boxes", return_value=[]),
+        ):
             result = StageActions(queue, settings, claim, workspace).execute()
         self.assertEqual(result["next_stage"], "select")
         self.assertEqual([c["candidate_id"] for c in result["result"]["candidates"]], ["1", "0"])

@@ -17,6 +17,7 @@ from clip_factory.app.pipeline.editing import (
     validate_assessment,
 )
 from clip_factory.app.pipeline.preparation import prepare_packet
+from clip_factory.app.pipeline.webcam_memory import remembered_webcam_boxes
 from clip_factory.app.settings import ServiceSettings
 from clip_factory.features.editorial import (
     Decision,
@@ -33,7 +34,12 @@ from clip_factory.features.imports import (
     pipeline_snapshot,
 )
 from clip_factory.features.jobs import InvocationBudgetExhausted, JobQueue
-from clip_factory.features.processing import Transcript, Word, validate_render
+from clip_factory.features.processing import (
+    Transcript,
+    WebcamBoxFramingEstimator,
+    Word,
+    validate_render,
+)
 from clip_factory.features.storage import FilesystemArtifactStore
 
 
@@ -111,6 +117,10 @@ class StageActions:
             components.ranker,
             self.workspace,
             framing_estimator=components.framing_estimator,
+            # Only the webcam-box estimator uses remembered boxes; older recorded estimators skip the lookup.
+            known_webcam_boxes=remembered_webcam_boxes(self.queue.db, store, credit.creator)
+            if isinstance(components.framing_estimator, WebcamBoxFramingEstimator)
+            else (),
         )
         result: dict[str, Any] = {
             "packet_artifact_id": self.artifacts.persist_packet(prepared.packet, "packet.json"),

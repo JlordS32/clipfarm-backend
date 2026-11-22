@@ -3,6 +3,7 @@ from pathlib import Path
 from statistics import median
 
 from .contracts import (
+    PERSISTENT_EDGE_ESTIMATOR_ID,
     SOURCE_DIGEST,
     FaceDetections,
     FaceDetectionUnavailable,
@@ -56,6 +57,7 @@ class HaarConsensusFramingEstimator:
             support: int = 0,
         ) -> FramingPlan:
             return FramingPlan(
+                producer=PERSISTENT_EDGE_ESTIMATOR_ID,
                 source_digest=source_digest,
                 source_width=width,
                 source_height=height,
