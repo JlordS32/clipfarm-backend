@@ -20,6 +20,7 @@ from clip_factory.features.api import (
 from clip_factory.features.clips import ClipReviews
 from clip_factory.features.jobs import JobQueue
 from clip_factory.features.processes import HeartbeatStore, register_process_routes
+from clip_factory.features.quality import register_quality_routes
 from clip_factory.features.scans import register_scan_routes
 from clip_factory.features.settings import SettingsStore, register_settings_routes
 from clip_factory.features.storage import FilesystemArtifactStore
@@ -109,6 +110,7 @@ def create_app(settings: ServiceSettings, database: Database | None = None) -> F
         public_data,
     )
     register_process_routes(app, HeartbeatStore(db), public_data)
+    register_quality_routes(app, db)
     register_settings_routes(
         app,
         SettingsStore(db),

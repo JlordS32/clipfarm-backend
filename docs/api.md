@@ -157,6 +157,18 @@ Allowed actions are `approve`, `reject`, `changes_requested`; extra request fiel
 
 Playback also requires the bearer header. A plain `<video src>` cannot add that header: the frontend needs an authenticated fetch/blob or a same-origin authenticated proxy, with Range handling appropriate for playback. Do not append the bearer token to the URL.
 
+## Dashboard quality figures
+
+`GET /v1/quality` returns historical figures for recording scan work. The response includes `scope: "recording_scans"` and the integer counts `recordings`, `candidates`, `picked_candidates`, `clips`, `reviewed_clips` and `approved_clips`.
+
+| Field | Calculation |
+|---|---|
+| `pick_rate` | Candidates picked by the owner divided by candidates retained by the scanner |
+| `approval_rate` | Approved clips divided by reviewed clips. Uses the latest owner review of each clip's latest rendered revision |
+| `clips_per_recording` | Distinct runs with a rendered clip divided by scans with results, including scans with zero candidates |
+
+Rates are fractions. Each division returns `null` when its denominator is zero. The cohort includes ready and no-candidate scans and partial scans with recorded coverage. A pick awaiting capacity counts as a pick. Revisions and shared runs do not multiply the clip count. Historical records remain in figures after file deletion. Standalone imports and live capture are outside this cohort.
+
 ## Pagination and events
 
 | Route          | Query parameters                                       | Ordering and next page                                                |
