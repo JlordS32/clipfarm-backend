@@ -15,9 +15,14 @@ flowchart LR
 
 Preparation samples at most 12 frames. The CPU OpenCV Haar adapter looks for a stable single edge-face region across distinct actual timestamps, with named support, overlap, size and temporal policies. It does not identify a person or establish that every detected face is a webcam. Confidence means heuristic agreement, not probability. Multiple faces, uncertain/moving regions, unreadable samples or insufficient coverage produce an explicit blur fallback.
 
+**Estimator v2 (`opencv-haar-persistent-edge-v2`, 22 November 2026).** v1 required exactly one face in every sampled frame, so game characters or a single false detection rejected nearly every streamer source (all six recent development clips fell back, with the webcam found in 10-12 of 12 frames). v2 picks the candidate edge face matched in the most frames and ignores other faces; a second region persisting as strongly is still `multiple_faces_ambiguous`. Frames whose face drifts off the consensus (head movement inside the webcam) count as unmatched, the 80% support, first/last coverage, stability, crop-size and 0.7 confidence gates are unchanged, and confidence uses the median overlap rather than the worst frame. Against the same six sources, two now produce a left-edge webcam crop that renders correctly in `react` and `stack`; four still fall back (face found in too few frames, not in the first or last sample, or low consensus). Plans record the estimator ID; clips prepared before v2 keep their stored v1 verdict.
+
+
 A supported plan carries source digest/dimensions, normalized rectangle, producer, policy evidence and reasons. Preparation validates it before publishing packets. Its IDs/timestamps must match an immutable source-frame reference catalog, which is preserved when preview attachments are filtered. The editorial agent may choose react only with supported, matching evidence; it cannot invent coordinates or filter expressions.
 
 The react profile stacks a webcam panel above a full-scene gameplay panel with a blurred background. The renderer revalidates the plan, hashes the actual source, checks dimensions and converts bounded normalized coordinates into aligned integers. Blur and fill remain supported. This is static sampled-region estimation, not continuous webcam tracking; unsampled changes can be missed.
+
+The stack profile uses the same validated crop: a 700px webcam panel, a 180px white band holding the clip title, and gameplay scaled to fill the remaining 1040px, under grouped word-highlight captions.
 
 ## Verification
 

@@ -166,7 +166,24 @@ class FramingConsensusTests(unittest.TestCase):
         for faces in [moving, changed]:
             plan = self.estimate(faces)
             self.assertFalse(plan.supported)
-            self.assertEqual(plan.reason, "unstable_face_region")
+            self.assertEqual(plan.reason, "insufficient_face_support")
+
+    def test_transient_extra_faces_do_not_hide_a_persistent_webcam(self) -> None:
+        character = NormalizedRectangle(x=0.5, y=0.45, width=0.08, height=0.12)
+        passerby = NormalizedRectangle(x=0.85, y=0.7, width=0.06, height=0.09)
+        faces = [
+            [EDGE_FACE],
+            [EDGE_FACE, character],
+            [EDGE_FACE, passerby, character],
+            [EDGE_FACE],
+            [EDGE_FACE, passerby],
+            [EDGE_FACE],
+        ]
+        plan = self.estimate(faces)
+        self.assertTrue(plan.supported)
+        self.assertEqual(plan.support_count, 6)
+        self.assertEqual(plan.reason, "persistent_edge_face_heuristic")
+        self.assertTrue(all(item.face == EDGE_FACE for item in plan.evidence))
 
     def test_duplicate_actual_timestamps_cannot_inflate_support(self) -> None:
         frames = sampled_frames()

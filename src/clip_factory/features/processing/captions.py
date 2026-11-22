@@ -98,7 +98,9 @@ def _title_event(title: str, layout: str, duration: int) -> str:
     )
 
 
-def build_captions(words: Sequence[Word], start_ms: int, end_ms: int, title: str, layout: str) -> str:
+def build_captions(
+    words: Sequence[Word], start_ms: int, end_ms: int, title: str, layout: str
+) -> str:
     duration = end_ms - start_ms
     centre_y = CAPTION_CENTRE_Y[layout]
     spoken = [word for word in words if start_ms <= word.start_ms < end_ms and word.text.strip()]
@@ -113,7 +115,11 @@ def build_captions(words: Sequence[Word], start_ms: int, end_ms: int, title: str
         )
         for position, word in enumerate(group):
             begin = max(0, word.start_ms - start_ms)
-            finish = min(duration, (group[position + 1].start_ms if position + 1 < len(group) else group_end) - start_ms)
+            finish = min(
+                duration,
+                (group[position + 1].start_ms if position + 1 < len(group) else group_end)
+                - start_ms,
+            )
             if finish <= begin:
                 continue
             text = " ".join(

@@ -5,7 +5,8 @@ from typing import Final, Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-FRAMING_ESTIMATOR_ID: Final = "opencv-haar-edge-consensus-v1"
+# v2 picks the webcam as the edge face that persists across frames instead of requiring exactly one face each.
+FRAMING_ESTIMATOR_ID: Final = "opencv-haar-persistent-edge-v2"
 CONFIDENCE_MEANING = "heuristic temporal face-region agreement; not webcam probability"
 SOURCE_DIGEST = re.compile(r"[0-9a-f]{64}")
 FaceObservation = Literal["single_edge_face", "no_face", "ambiguous", "unsupported", "unreadable"]

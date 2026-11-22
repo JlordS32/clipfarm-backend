@@ -11,7 +11,11 @@ def words(*items: tuple[str, int, int]) -> list[Word]:
 class CaptionTests(unittest.TestCase):
     def test_groups_three_words_and_highlights_the_spoken_one(self) -> None:
         script = build_captions(
-            words(("like", 0, 200), ("find", 200, 400), ("a", 400, 500), ("ride", 500, 900)), 0, 2000, "", "fill"
+            words(("like", 0, 200), ("find", 200, 400), ("a", 400, 500), ("ride", 500, 900)),
+            0,
+            2000,
+            "",
+            "fill",
         )
         spoken = [line for line in script.splitlines() if ",Spoken," in line]
         self.assertEqual(len(spoken), 4)
@@ -20,7 +24,9 @@ class CaptionTests(unittest.TestCase):
         self.assertTrue(spoken[3].endswith(r"{\c&H0000E5FF&}RIDE{\c&H00FFFFFF&}"))
 
     def test_breaks_groups_at_pauses_and_sentence_ends(self) -> None:
-        script = build_captions(words(("wait.", 0, 300), ("go", 400, 600), ("now", 2000, 2300)), 0, 3000, "", "blur")
+        script = build_captions(
+            words(("wait.", 0, 300), ("go", 400, 600), ("now", 2000, 2300)), 0, 3000, "", "blur"
+        )
         spoken = [line for line in script.splitlines() if ",Spoken," in line]
         self.assertEqual(len(spoken), 3)
         self.assertNotIn("GO", spoken[0])
@@ -35,7 +41,9 @@ class CaptionTests(unittest.TestCase):
         self.assertIn(r"\N", band)
 
     def test_words_outside_the_window_are_left_out(self) -> None:
-        script = build_captions(words(("before", 0, 100), ("inside", 1100, 1300)), 1000, 2000, "", "react")
+        script = build_captions(
+            words(("before", 0, 100), ("inside", 1100, 1300)), 1000, 2000, "", "react"
+        )
         self.assertNotIn("BEFORE", script)
         self.assertIn("0:00:00.10", script)
 
