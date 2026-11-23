@@ -8,6 +8,7 @@ from psycopg import Connection
 from psycopg.types.json import Jsonb
 
 from clip_factory.features.jobs import record_event
+from clip_factory.features.layouts import ensure_layout_preference
 from clip_factory.features.processing import ClipLayoutPreference, NormalizedRectangle
 from clip_factory.features.providers import ChannelIdentity
 from clip_factory.features.streamers import ensure_profile, lock_profiles
@@ -507,6 +508,7 @@ class ScanStore:
 
     def set_clip_layout(self, scan_id: str, layout: ClipLayoutPreference | None) -> Row:
         with self.db.connection() as connection:
+            ensure_layout_preference(connection, layout)
             scan = connection.execute(
                 "UPDATE recording_scans SET clip_layout=%s,updated_at=now() "
                 "WHERE id=%s AND deleted_at IS NULL RETURNING id,clip_layout",
