@@ -1,6 +1,6 @@
 # Custom clip layouts: plan
 
-Proposed 23 November 2026. Claude Code owns implementation on branch `feature/custom-layouts` in both repositories (worktrees `ClipFarm-layouts` and `clipfarm-frontend-layouts`). Other agents work on other branches at the same time; nothing here touches `main` until the owner merges.
+Implemented 23 November 2026 (not yet validated on real recordings). Claude Code owns implementation on branch `feature/custom-layouts` in both repositories (worktrees `ClipFarm-layouts` and `clipfarm-frontend-layouts`). Other agents work on other branches at the same time; nothing here touches `main` until the owner merges.
 
 ## Goal
 
