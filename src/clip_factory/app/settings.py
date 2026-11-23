@@ -80,6 +80,7 @@ class ServiceSettings:
         return cls(
             database_url=dsn,
             api_token=os.getenv("CLIPFARM_API_TOKEN", ""),
+            port=int(os.getenv("CLIPFARM_API_PORT", str(defaults.port))),
             artifact_root=Path(os.getenv("CLIPFARM_ARTIFACT_ROOT", str(defaults.artifact_root)))
             .expanduser()
             .resolve(),

@@ -202,6 +202,19 @@ The worker validates and renders the requested settings without a model call. Th
 
 ## Dashboard quality figures
 
+`GET /v1/analytics/overview?start=2026-10-25&end=2026-11-24&timezone=Australia%2FSydney`
+returns date-filtered recording scan analytics. The local start date is inclusive, the end
+date is exclusive, and a range can span up to 366 days. The timezone defaults to UTC.
+Optional `provider` (YouTube or Twitch, lowercase) and `profile_id` filter scans.
+
+The response includes `current`, `previous` (the preceding range with the same number of
+local days), `daily`, `streamers`, `scan_states`, `gaps`, `stages`, and `timings`.
+Picks, renders and current approval follow the scan creation date. Render counts deduplicate
+runs within each group. A shared run can appear in multiple daily or streamer groups.
+Coverage counts analyzed intervals and planned scan duration. Timing summaries include
+the sample count, median and p90 in milliseconds. Missing timing percentiles are null.
+Stage counts report currently failed job slots and slots with more than one counted attempt.
+
 `GET /v1/quality` returns historical figures for recording scan work. The response includes `scope: "recording_scans"` and the integer counts `recordings`, `candidates`, `picked_candidates`, `clips`, `reviewed_clips` and `approved_clips`.
 
 | Field | Calculation |
