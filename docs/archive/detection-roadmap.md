@@ -1,6 +1,6 @@
 # Detection roadmap
 
-Proposed 23 November 2026, revised the same day. Claude Code owns implementation. Each step is labeled proposed until it ships; shipped parts are labeled implemented and stay unvalidated until the evaluation below has run. [The API reference](api.md) describes current behavior.
+Proposed 23 November 2026, revised the same day. Claude Code owns implementation. Each step is labeled proposed until it ships; shipped parts are labeled implemented and stay unvalidated until the evaluation below has run. [The API reference](../api.md) describes current behavior.
 
 Find moments today is audio-only. Chat is disconnected. Transcript scoring already exists after a pick, not during the scan. Loudness finds fights and explosions, but meme-worthy clips are usually a setup and a payoff: a boast, a deadpan line or a sudden reversal that stays quiet until the last second. The audio baseline stays; the next detector work adds signals that find those moments.
 
@@ -8,16 +8,16 @@ Find moments today is audio-only. Chat is disconnected. Transcript scoring alrea
 
 | Surface | What it does |
 |---|---|
-| Manual scan | [`RecordingScanner`](../src/clip_factory/features/scans/scanner.py) fetches 5-minute audio excerpts and feeds dBFS levels into [`RollingMomentDetector.consume_audio`](../src/clip_factory/features/detection/live.py). A candidate is a rise of at least 6 dB above the recording's rolling median baseline (live uses 9 dB). Overlapping proposals merge. The scan keeps the strongest `CLIPFARM_MANUAL_MAX_CLIPS` windows. |
-| Live capture | The same audio detector with a 45-second cooldown. Chat thresholds exist on the policy (`chat_window_seconds`, `minimum_chat_messages`, `chat_multiplier`) and [`propose_chat`](../src/clip_factory/features/detection/live.py) can emit a chat proposal, but nothing feeds it. |
+| Manual scan | [`RecordingScanner`](../../src/clip_factory/features/scans/scanner.py) fetches 5-minute audio excerpts and feeds dBFS levels into [`RollingMomentDetector.consume_audio`](../../src/clip_factory/features/detection/live.py). A candidate is a rise of at least 6 dB above the recording's rolling median baseline (live uses 9 dB). Overlapping proposals merge. The scan keeps the strongest `CLIPFARM_MANUAL_MAX_CLIPS` windows. |
+| Live capture | The same audio detector with a 45-second cooldown. Chat thresholds exist on the policy (`chat_window_seconds`, `minimum_chat_messages`, `chat_multiplier`) and [`propose_chat`](../../src/clip_factory/features/detection/live.py) can emit a chat proposal, but nothing feeds it. |
 | Chat availability | Providers report `chat_state: unavailable` (PRD FR-07). Anonymous YouTube chat is not configured. Authenticated chat and token refresh are not implemented. Unavailable chat is not a quiet channel. |
-| Transcript heuristics | [`HeuristicDetector`](../src/clip_factory/features/detection/moments.py) scores audio jumps plus hype-word hits in the transcript. That runs in prepare after the owner picks a window, not while scanning. |
+| Transcript heuristics | [`HeuristicDetector`](../../src/clip_factory/features/detection/moments.py) scores audio jumps plus hype-word hits in the transcript. That runs in prepare after the owner picks a window, not while scanning. |
 
 A loud stretch can fill the candidate cap. A quiet NPC line or a boast followed by an immediate crash can never enter the pool.
 
 ## Principles
 
-- Keep the current audio scanner as one nominator. Each new signal is a separate, replaceable nominator behind the existing detection contracts ([`MomentDetector`, `CandidateRanker`](../src/clip_factory/features/detection/contracts.py)).
+- Keep the current audio scanner as one nominator. Each new signal is a separate, replaceable nominator behind the existing detection contracts ([`MomentDetector`, `CandidateRanker`](../../src/clip_factory/features/detection/contracts.py)).
 - Normalize each nominator's scores within the recording, then give each nominator a reserved share of the candidate pool so one signal cannot crowd out the others.
 - Saved-recording scans must work with no audience data and no chat. A missing signal is unavailable, never zero; do not graph absent chat as an observed quiet channel.
 - Cheap, direct signals come before expensive models. Observer and scanner work stays independent of expensive inference; model calls run only on a bounded shortlist.
@@ -38,7 +38,7 @@ Every nominator feeds one aggregation stage. The stage is its own replaceable co
 6. **Fill the pool.** Reserve a minimum number of slots for each available signal's best candidates, then fill the remaining `max_candidates` by fused score. Picked candidates are never dropped.
 7. **Rank.** The editorial ranker (step 4) reorders only the top of the pool and can demote a candidate with no setup or payoff. Its output is a validated proposal and never adds a timestamp no nominator found.
 
-Each candidate stores its per-signal breakdown: normalized score, rank, contribution to the fused score, availability and evidence, plus the aggregation and ranker versions. That breakdown lets `GET /v1/quality` report pick and approval rates per signal, and lets owner decisions tune signal weights and reserved shares later. The API keeps `strength` as the audio dB rise for compatibility and adds the fused score and breakdown as new fields; [the API reference](api.md) and [schema](schema.md) change when this ships.
+Each candidate stores its per-signal breakdown: normalized score, rank, contribution to the fused score, availability and evidence, plus the aggregation and ranker versions. That breakdown lets `GET /v1/quality` report pick and approval rates per signal, and lets owner decisions tune signal weights and reserved shares later. The API keeps `strength` as the audio dB rise for compatibility and adds the fused score and breakdown as new fields; [the API reference](../api.md) and [schema](../schema.md) change when this ships.
 
 ## Proposed sequence
 
@@ -126,7 +126,7 @@ An MIT-licensed GTA clipping plugin (`gtavi-claudecode`, reviewed 23 November 20
 1. **Recall check against owner labels.** The owner's approved and rejected clips are existing labels. Before a blind test, check whether each new nominator ranks approved windows highly and rejected ones lower. This is a cheap way to see if a signal finds known-good moments.
 2. **Blind test.** Run the current scanner and the multi-signal version on six to eight GTA recordings from several creators. Mix their top 10 picks per recording without revealing which scanner found them. The main metric is how many the owner would actually post out of 10. Track quiet picks, duplicates and which signals nominated each pick separately.
 
-Use [the evaluation guide](evaluation-guide.md) and [editorial rubric](evaluation/editorial-rubric.md). Do not promote a detector from this test. Evaluation defaults to analysis; new model work needs explicit execution and persisted source budgets.
+Use [the evaluation guide](../evaluation-guide.md) and [editorial rubric](../evaluation/editorial-rubric.md). Do not promote a detector from this test. Evaluation defaults to analysis; new model work needs explicit execution and persisted source budgets.
 
 ## Out of scope until this proposal is selected
 
@@ -134,8 +134,8 @@ Authenticated live-chat ingestion and token refresh. YouTube live chat. Continuo
 
 ## Related
 
-- [Architecture](architecture.md) detection and ranking substitution contracts
-- [API](api.md) scan candidates, detector descriptor and strength semantics
-- [PRD](PRD.md) FR-06, FR-07, FR-15 and quality evaluation
-- [Follow-up](todo.md)
-- [Frontend handover](archive/detection-frontend-handover.md) for the recording page changes
+- [Architecture](../architecture.md) detection and ranking substitution contracts
+- [API](../api.md) scan candidates, detector descriptor and strength semantics
+- [PRD](../PRD.md) FR-06, FR-07, FR-15 and quality evaluation
+- [Follow-up](../todo.md)
+- [Frontend handover](detection-frontend-handover.md) for the recording page changes

@@ -1,6 +1,6 @@
 # Multi-signal detection: frontend handover
 
-Drafted 23 November 2026 for the frontend agent. Status: the backend fields below are implemented and documented in [the API reference](../api.md), which is authoritative if the two differ. The recording page changes are implemented (frontend commits 8b5df80 and bc3cdc5): per-signal level meters on each moment, a Why this moment panel, Signals across the stream lanes from `signal_lanes`, Rescan, and the ranking stage. The list below records the original brief. [The detection roadmap](../detection-roadmap.md) tracks later signals.
+Drafted 23 November 2026 for the frontend agent. Status: the backend fields below are implemented and documented in [the API reference](../api.md), which is authoritative if the two differ. The recording page changes are implemented (frontend commits 8b5df80 and bc3cdc5): per-signal level meters on each moment, a Why this moment panel, Signals across the stream lanes from `signal_lanes`, Rescan, and the ranking stage. The list below records the original brief. [The detection roadmap](detection-roadmap.md) tracks later signals.
 
 ## What changes for the owner
 
@@ -61,6 +61,6 @@ No new controls for weighting signals. Weights and reserved shares are tuned thr
 
 ## Related
 
-- [Detection roadmap](../detection-roadmap.md)
+- [Detection roadmap](detection-roadmap.md)
 - [API reference](../api.md)
-- [Frontend and backend handoff](../frontend-backend-handoff.md)
+- [Frontend and backend handoff](frontend-backend-handoff.md)

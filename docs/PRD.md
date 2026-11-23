@@ -72,7 +72,7 @@ Source windows are bounded to 120 seconds. Final clip policy defaults to a 60-se
 - Show unavailable chat as unavailable; do not imply a complete quiet-moment detector or continuous webcam tracking.
 - Offer "Find moments" beside the time-range import. Show scan progress and coverage, distinguish no candidates, partial coverage and failure, list candidates with timestamps, reasons and preview links, and support multi-select "Create clips" with per-candidate results. Group production runs and finished clips under the original recording.
 
-Detailed screens, visual design and frontend implementation choices belong to that agent. No frontend files are created by this PRD task. See [the handoff](frontend-backend-handoff.md).
+Detailed screens, visual design and frontend implementation choices belong to that agent. No frontend files are created by this PRD task. See [the handoff](archive/frontend-backend-handoff.md).
 
 ## Nonfunctional requirements
 

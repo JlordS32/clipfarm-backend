@@ -14,5 +14,7 @@ Use [the active documentation index](../README.md), [PRD](../PRD.md), [architect
 | [Owner workflow plan](owner-workflow-plan.md), [implementation log](log/README.md) | Owner edits, deletion, SSE and quality figures, implemented 22 November 2026 |
 | [Detection frontend handover](detection-frontend-handover.md) | Recording page signals and fused evidence, implemented 23 November 2026 |
 | [Custom layouts plan](custom-layouts-plan.md) | Owner-designed clip layouts, implemented 23 November 2026 |
+| [Detection roadmap](detection-roadmap.md) | Signal fusion plan for Find moments; its unshipped steps were not carried forward |
+| [Frontend handoff](frontend-backend-handoff.md) | Original backend contracts and display semantics for the frontend agent |
 
 P6 Discord and P7 operational pilots were deferred by the owner. The frontend lives in its own repository. Keep new operating instructions in active docs; add historical evidence here only when it needs preserving.

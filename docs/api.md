@@ -373,7 +373,7 @@ Scope `candidates` pauses new proposals while capture continues and existing pin
 
 Session fields include `id`, `watch_id`, `provider`, `broadcast_id`, `original_url`, creator/model, `state`, `reason`, node, epoch, lease deadline and timestamps. Session states are `pending`, `recording`, `draining`, `ended`. `capture.segments` contains count/bytes/earliest/latest bounds; `capture.windows` contains state/count groups. Detector state includes producer, bounded baseline, processing watermark, last proposal and issue. Do not treat its internal arrays as a calibrated highlight score.
 
-Observe provider freshness, recorder lease and actual media progress separately. Unknown is not offline; missing chat is not quiet chat. `capture_context.start_ms/end_ms` are session-relative, not verified original-broadcast offsets. See [the frontend handoff](frontend-backend-handoff.md) for display semantics.
+Observe provider freshness, recorder lease and actual media progress separately. Unknown is not offline; missing chat is not quiet chat. `capture_context.start_ms/end_ms` are session-relative, not verified original-broadcast offsets. See [the frontend handoff](archive/frontend-backend-handoff.md) for display semantics.
 
 ## Errors
 

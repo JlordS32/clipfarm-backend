@@ -115,7 +115,7 @@ Invoke-RestMethod http://127.0.0.1:8000/health/ready
 Invoke-RestMethod http://127.0.0.1:8000/v1/jobs -Headers $headers
 ```
 
-All routes, request/response fields, pagination, playback and error behavior are documented in [the API reference](api.md). Frontend integration semantics are in [the handoff](frontend-backend-handoff.md).
+All routes, request/response fields, pagination, playback and error behavior are documented in [the API reference](api.md). Frontend integration semantics are in [the handoff](archive/frontend-backend-handoff.md).
 
 ## Development checks and capacity
 

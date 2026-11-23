@@ -9,10 +9,6 @@ Updated 24 November 2026. Implemented backend behavior is summarized in [status]
 - [ ] Expand independently labeled/held-out footage, including clear reactions, quieter worthwhile moments, ordinary gameplay and scene/webcam changes.
 - [ ] Agree useful-clip quality thresholds from reviewed examples using [the rubric](evaluation/editorial-rubric.md).
 
-## Next workstream
-
-- [ ] Claude Code: continue [the detection roadmap](detection-roadmap.md). Recording scans now fuse audio, the YouTube heatmap and chat replay; next are audio events, dialogue patterns, the payoff ranker, and the evaluation on real GTA recordings.
-
 ## Deferred or optional
 
 - [ ] P6 Discord operations, deferred by owner.

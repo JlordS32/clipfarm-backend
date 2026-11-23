@@ -13,8 +13,6 @@ Active documentation describes the current local backend. The Night Studio front
 | [Live setup](live-service.md) | Watch configuration, observer/coordinator/recorder/moment processes and rolling buffer |
 | [Watch example](live-watch.example.json) | Sanitized channel configuration |
 | [Production setup (draft)](setup.md) | Proposed hosts, editorial CLIs, PostgreSQL, backups and network access for running beyond a development machine |
-| [Frontend handoff](frontend-backend-handoff.md) | Display and control semantics the frontend relies on |
-| [Detection roadmap](detection-roadmap.md) | Signals, fusion and the next detection work for Find moments |
 | [Framing](framing.md) | Conservative webcam-region estimation and supported layouts |
 | [Evaluation guide](evaluation-guide.md) | Existing-report analysis and explicit bounded evaluations |
 | [Editorial rubric](evaluation/editorial-rubric.md) | Independent labels and quality-review requirements |

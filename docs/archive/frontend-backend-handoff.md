@@ -1,6 +1,6 @@
 # Backend handoff for the frontend agent
 
-21 November 2026. This workstream implements P5 backend only. The owner will delegate frontend implementation separately; P6 Discord and P7 operational pilots are deferred. Use [local backend setup](live-service.md) and [service setup](service-setup.md) and [API reference](api.md).
+21 November 2026. This workstream implements P5 backend only. The owner will delegate frontend implementation separately; P6 Discord and P7 operational pilots are deferred. Use [local backend setup](../live-service.md) and [service setup](../service-setup.md) and [API reference](../api.md).
 
 All `/v1/` routes use the existing owner bearer boundary. API binding stays on loopback. Docs/OpenAPI endpoints are disabled. Authentication precedes parsing; responses omit lease tokens, local paths, database credentials and raw execution context. No browser cookie or playback URL is a frontend input.
 
@@ -30,7 +30,7 @@ Manual scans: offer "Find moments" next to the existing time-range import. Show 
 - Open `GET /v1/events/stream` with bearer authorization. After the ready frame, buffer changes while fetching snapshots, then refresh the affected views on changes. Resume with the last applied SSE cursor. Reset the cursor when switching databases. The activity history uses a separate ID.
 - Use `GET /v1/quality` for the three figures. Show counts or label the rate denominators, and display an unavailable value when the API returns null.
 
-See the [API reference](api.md) for payload shapes and error handling.
+See the [API reference](../api.md) for payload shapes and error handling.
 
 Useful watch states include never observed, fresh live/offline, unknown with last good observation, stale, pending intent without recorder capacity, recording, draining, reconnecting and ended. Show observation freshness separately from process/lease liveness. Reasons such as `transport_reconnect`, `media_resolution_retry`, `storage_pressure`, `awaiting_materialization` and `candidate_processing_blocked` explain the latest recorder outcome; heartbeat alone does not prove fresh media is arriving.
 

@@ -1,6 +1,6 @@
 # Database schema
 
-Current PostgreSQL schema after migrations 001-021. This document is a source of truth for table meaning, ownership and allowed values. The executable source is [the migrations](../src/clip_factory/infrastructure/migrations/).
+Current PostgreSQL schema after migrations 001-021. This document is a source of truth for table meaning, ownership and allowed values. The executable source is [the migrations](../src/clip_factory/infrastructure/migrations).
 
 ## Migrations
 

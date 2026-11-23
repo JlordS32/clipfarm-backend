@@ -10,13 +10,13 @@ Updated 24 November 2026. Backend through P5 is implemented locally. Streamer pr
 | Manual scans | "Find moments" for public YouTube recordings and Twitch VODs: resumable audio-only chunk scans, merged candidates with coverage/gaps, owner picks queued as one production run each; real-network smoke scan of a 52-minute recording in 29 seconds |
 | Live intake | Persisted observation/intent, recorder assignment, rolling segments, pinned source windows and automatic queue submission |
 | Providers | Public YouTube development; optional Twitch metadata/media adapters. Authenticated chat and token refresh are not implemented |
-| Detection and framing | Recording scans fuse audio rise, the YouTube heatmap and chat replay into ranked candidates, with rescans. Audio-change live proposals, saved-source heuristics and conservative static webcam framing. No live chat scanning or webcam tracking. [Detection roadmap](detection-roadmap.md) |
+| Detection and framing | Recording scans fuse audio rise, the YouTube heatmap and chat replay into ranked candidates, with rescans. Audio-change live proposals, saved-source heuristics and conservative static webcam framing. No live chat scanning or webcam tracking |
 | Model access | Subscription-authenticated Codex adapter; real editorial admission disabled by default; no paid fallback or account rotation |
 
 The owner workflow verification ran 246 tests against PostgreSQL with three opt-in skips. Native FFmpeg recovery, lint, typing and wheel packaging passed. See the [implementation log](archive/log/codex-181215-2026-11-22.md).
 
 Representative independent quality coverage, quieter-moment recall and sustained capacity remain open. A playable reviewed prototype does not establish a general benchmark, publication permission or unattended readiness. Capture-relative timing does not establish an original-broadcast offset.
 
-Next: the remaining [detection roadmap](detection-roadmap.md) work. Ongoing use also needs an approved watchlist and deliberate service/model configuration. See [the PRD](PRD.md), [setup](service-setup.md) and [follow-up](todo.md).
+Ongoing use also needs an approved watchlist and deliberate service/model configuration. See [the PRD](PRD.md), [setup](service-setup.md) and [follow-up](todo.md).
 
 Publishing, monetization integrations, cloud deployment, Discord, installed supervision and 24/72-hour pilots remain outside the current completed scope. Historical sequencing and test records are preserved under [archive](archive/README.md).

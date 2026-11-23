@@ -3,7 +3,7 @@
 > Archived historical document. It may describe superseded behavior or old acceptance status. Use [active documentation](../README.md) for current instructions.
 
 
-Owner sequence update, 21 November 2026: P5 local backend is implemented; frontend development belongs to a separate agent next. P6 Discord and P7 operational pilots are deferred. See [P5 setup](../live-service.md) and the [frontend handoff](../frontend-backend-handoff.md). Earlier milestone descriptions remain the full future design.
+Owner sequence update, 21 November 2026: P5 local backend is implemented; frontend development belongs to a separate agent next. P6 Discord and P7 operational pilots are deferred. See [P5 setup](../live-service.md) and the [frontend handoff](frontend-backend-handoff.md). Earlier milestone descriptions remain the full future design.
 Revision 5 - 21 November 2026. Status: service architecture draft under review.
 
 The [implementation plan](implementation-plan.md) now defines a local-first sequence and acceptance checks. All configuration values and milestone gates remain proposals for review. P0/P1 development is now authorized and has started; deployment remains deferred. See [P0 evidence](p0-feasibility.md) and [local development](local-development.md) for actual progress.
