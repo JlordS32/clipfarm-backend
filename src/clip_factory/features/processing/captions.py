@@ -115,6 +115,7 @@ def build_captions(
 ) -> str:
     duration = end_ms - start_ms
     centre_y = spec.captions.centre_y if spec is not None else CAPTION_CENTRE_Y[layout]
+    centre_x = spec.captions.centre_x if spec is not None else TARGET_WIDTH // 2
     spoken = [word for word in words if start_ms <= word.start_ms < end_ms and word.text.strip()]
     events = [CAPTION_HEADER, _title_event(title, layout, duration, spec)]
     groups = _groups(spoken)
@@ -143,6 +144,6 @@ def build_captions(
             pop = GROUP_POP if position == 0 else ""
             events.append(
                 f"Dialogue: 1,{caption_time(begin)},{caption_time(finish)},Spoken,,0,0,0,,"
-                f"{{\\pos({TARGET_WIDTH // 2},{centre_y})}}{pop}{text}\n"
+                f"{{\\pos({centre_x},{centre_y})}}{pop}{text}\n"
             )
     return "".join(events)

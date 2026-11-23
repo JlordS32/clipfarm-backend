@@ -18,6 +18,9 @@ MINIMUM_BAND_HEIGHT = 40
 MAXIMUM_BAND_HEIGHT = 400
 MINIMUM_CAPTION_Y = 200
 MAXIMUM_CAPTION_Y = 1800
+# Captions are centred on this x; the bounds keep a three-word group on the canvas.
+MINIMUM_CAPTION_X = 200
+MAXIMUM_CAPTION_X = TARGET_WIDTH - 200
 # The smallest source region a panel may crop, as a share of each source side.
 MINIMUM_REGION_SIDE = 0.03
 HEX_COLOUR = r"^#[0-9a-fA-F]{6}$"
@@ -117,6 +120,7 @@ class TitleBand(BaseModel):
 class CaptionPlacement(BaseModel):
     model_config = _strict()
     centre_y: int = Field(ge=MINIMUM_CAPTION_Y, le=MAXIMUM_CAPTION_Y)
+    centre_x: int = Field(default=TARGET_WIDTH // 2, ge=MINIMUM_CAPTION_X, le=MAXIMUM_CAPTION_X)
 
 
 class CustomLayoutSpec(BaseModel):

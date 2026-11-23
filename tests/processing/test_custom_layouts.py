@@ -106,6 +106,10 @@ class CustomLayoutValidationTests(unittest.TestCase):
         words = [Word(text="hello", start_ms=100, end_ms=400)]
         captions = build_captions(words, 0, CLIP_MS, "Big moment", CUSTOM_LAYOUT, spec())
         self.assertIn("\\pos(540,1600)", captions)
+        moved = spec(captions={"centre_y": 900, "centre_x": 300})
+        self.assertIn("\\pos(300,900)", build_captions(words, 0, CLIP_MS, "", CUSTOM_LAYOUT, moved))
+        with self.assertRaises(ValidationError):
+            spec(captions={"centre_y": 900, "centre_x": 1000})
         self.assertIn("Band,,0,0,0,,{\\pos(540,1360)\\c&H00FFFFFF&}Big moment", captions)
 
 
