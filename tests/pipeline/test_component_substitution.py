@@ -32,6 +32,7 @@ from clip_factory.features.imports import (
 from clip_factory.features.processing import (
     FRAMING_ESTIMATOR_ID,
     WHISPER_TRANSCRIBER_ID,
+    CustomLayoutSpec,
     FFmpegRenderer,
     FramingPlan,
     NormalizedRectangle,
@@ -270,6 +271,88 @@ class ComponentSubstitutionTests(unittest.TestCase):
                 self.assertEqual(outcome["result"]["decision"]["layout"], expected)
                 if box is not None:
                     self.assertEqual(render.call_args.args[3].framing.webcam_rect, owner_box)
+
+    def test_custom_layout_is_copied_into_the_run_and_kept_on_rerender(self) -> None:
+        digest = hashlib.sha256(self.source.read_bytes()).hexdigest()
+        packet = EvidencePacket(
+            packet_id="source-window",
+            duration_ms=2000,
+            source_credit={},
+            transcript=[{"id": "word-0"}],
+            frames=[],
+            candidates=[{"start_ms": 1000, "end_ms": 2000}],
+            source_digest=digest,
+        )
+        decision = FixtureAgent().select(packet, "")
+        transcript = FixtureTranscriber().transcribe(self.source, self.root)
+        gameplay = {"source": "gameplay", "frame": {"x": 0, "y": 0, "width": 1080, "height": 1920}}
+        webcam = {"source": "webcam", "frame": {"x": 0, "y": 0, "width": 1080, "height": 640}}
+
+        def layout(panel: dict[str, object], centre_y: int = 1500) -> CustomLayoutSpec:
+            return CustomLayoutSpec.model_validate(
+                {
+                    "background": {"kind": "blur"},
+                    "panels": [panel],
+                    "captions": {"centre_y": centre_y},
+                }
+            )
+
+        saved, edited = layout(gameplay), layout(gameplay, 1600)
+        preference = "custom:0b1e8c1a-1111-4222-8333-123456789abc"
+        for stored, context_spec, expected_spec, expected_layout in (
+            (saved, None, saved, decision.layout),
+            (layout(webcam), None, None, "fill"),
+            (edited, saved.model_dump(), saved, decision.layout),
+            (None, None, None, decision.layout),
+        ):
+            with self.subTest(stored=stored, context_spec=context_spec):
+                settings = ServiceSettings(
+                    database_url="unused",
+                    default_clip_layout=preference,
+                    artifact_root=self.store.root,
+                )
+                context: dict[str, object] = {
+                    "packet_artifact_id": "packet",
+                    "transcript_artifact_id": "transcript",
+                    "decision": decision.model_dump(),
+                }
+                if context_spec is not None:
+                    context["layout_spec"] = context_spec
+                actions = StageActions(
+                    MagicMock(),
+                    settings,
+                    {
+                        "stage": "render",
+                        "run_id": "fixture",
+                        "revision": 0,
+                        "snapshot": pipeline_snapshot("fixture"),
+                        "context": context,
+                        "source_metadata": {"origin": {}, "media_artifact_id": "a" * 64},
+                    },
+                    self.root,
+                )
+                with (
+                    patch(
+                        "clip_factory.app.pipeline.stages.custom_layout_spec", return_value=stored
+                    ),
+                    patch("clip_factory.app.pipeline.stages.recording_box", return_value=None),
+                    patch(
+                        "clip_factory.app.pipeline.stages.render_preview",
+                        return_value=(self.source, packet),
+                    ) as render,
+                    patch("clip_factory.app.pipeline.stages.validate_render", return_value=Mock()),
+                    patch.object(actions.artifacts, "packet", return_value=packet),
+                    patch.object(actions.artifacts, "load", return_value=transcript.model_dump()),
+                    patch.object(actions.artifacts, "put", return_value="clip"),
+                    patch.object(actions.artifacts, "persist_packet", return_value="preview"),
+                ):
+                    outcome = actions.execute()
+                self.assertEqual(render.call_args.args[6], expected_spec)
+                self.assertEqual(render.call_args.args[2].layout, expected_layout)
+                self.assertEqual(
+                    outcome["result"]["layout_spec"],
+                    expected_spec.model_dump() if expected_spec is not None else None,
+                )
 
     def test_unknown_component_identifiers_fail_closed(self) -> None:
         for config in (

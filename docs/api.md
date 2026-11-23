@@ -167,7 +167,7 @@ A custom layout is `{"name": "...", "spec": {...}}`; `name` is 1-80 characters a
 
 Invalid descriptions return 422. Layouts are returned with `id`, `name`, `spec`, `created_at` and `updated_at`. Deleting a layout returns recordings that chose it to the workspace default and a workspace default that named it to `auto`. Editing or deleting a layout never changes clips already rendered with it.
 
-The preference applies to the next automated render, including previously queued clips that have yet to render. Facecam layouts use `fill` when usable webcam framing is unavailable. Completed revisions keep their rendered layout. Owner edits use the layout in the edit request.
+The preference applies to the next automated render, including previously queued clips that have yet to render. Facecam layouts use `fill` when usable webcam framing is unavailable. Completed revisions keep their rendered layout. Owner edits use the layout in the edit request. A run that renders with a custom layout copies its description into the run (`layout_spec` in the run's result); re-renders and owner edits that keep the layout use that copy, so later edits to the saved layout do not change it. `decision.layout` then holds the editor's own layout as the fallback, and an owner edit that picks another layout drops the custom one. A custom layout with a webcam panel uses `fill` when usable webcam framing is unavailable.
 
 ## Jobs
 
