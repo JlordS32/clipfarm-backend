@@ -10,6 +10,7 @@ from .custom_layouts import (
     PanelBorder,
     TitleBand,
     custom_layout_id,
+    custom_preview_filter,
     custom_render_filter,
 )
 from .evidence import (
@@ -39,6 +40,7 @@ from .framing import (
     recording_box_plan,
 )
 from .inspection import MediaInfo, inspect_media
+from .layout_preview import render_layout_still
 from .layouts import (
     DEFAULT_CLIP_LAYOUT,
     FRAMED_LAYOUTS,
@@ -89,10 +91,12 @@ __all__ = [
     "Word",
     "audio_energy",
     "custom_layout_id",
+    "custom_preview_filter",
     "custom_render_filter",
     "inspect_media",
     "pcm_energy",
     "recording_box_plan",
+    "render_layout_still",
     "sample_frames",
     "validate_render",
 ]

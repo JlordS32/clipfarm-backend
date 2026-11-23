@@ -1,14 +1,26 @@
+import subprocess
+import tempfile
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, Response
 
-from .contracts import LayoutCreate, LayoutUpdate
+from clip_factory.features.processing import NormalizedRectangle, render_layout_still
+
+from .contracts import LayoutCreate, LayoutPreviewRequest, LayoutUpdate
 from .store import LayoutStore
+
+# The footage and webcam box of a recording to preview a layout on: the source video of its newest clip, or
+# None when it has none yet. The app supplies this so layouts need not depend on the scans feature.
+PreviewSource = Callable[[str], tuple[Path | None, NormalizedRectangle | None]]
 
 
 def register_layout_routes(
-    app: FastAPI, layouts: LayoutStore, sanitize: Callable[[Any], Any]
+    app: FastAPI,
+    layouts: LayoutStore,
+    sanitize: Callable[[Any], Any],
+    preview_source: PreviewSource,
 ) -> None:
     @app.get("/v1/layouts")
     def list_layouts() -> Any:
@@ -17,6 +29,22 @@ def register_layout_routes(
     @app.post("/v1/layouts", status_code=201)
     def create_layout(command: LayoutCreate) -> Any:
         return sanitize(layouts.create(command))
+
+    @app.post("/v1/layouts/preview")
+    def preview_layout(request: LayoutPreviewRequest) -> Response:
+        source, webcam = preview_source(request.scan_id) if request.scan_id else (None, None)
+        with tempfile.TemporaryDirectory(prefix="layout-preview-") as scratch:
+            try:
+                still = render_layout_still(
+                    request.spec,
+                    Path(scratch) / "preview.png",
+                    source=source,
+                    webcam=webcam,
+                    at_ms=request.at_ms,
+                )
+            except (subprocess.SubprocessError, OSError):
+                raise ValueError("The preview could not be rendered") from None
+            return Response(content=still.read_bytes(), media_type="image/png")
 
     @app.get("/v1/layouts/{layout_id}")
     def get_layout(layout_id: str) -> Any:

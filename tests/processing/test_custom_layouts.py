@@ -18,6 +18,7 @@ from clip_factory.features.processing import (
     Transcript,
     Word,
     custom_layout_id,
+    render_layout_still,
     validate_render,
 )
 from clip_factory.features.processing.captions import build_captions
@@ -248,6 +249,31 @@ class CustomLayoutRenderTests(unittest.TestCase):
                 self.root / "spec-on-builtin",
                 layout_spec=spec(),
             )
+
+    def test_preview_still_uses_the_webcam_box_given_or_a_placeholder(self) -> None:
+        with_box = render_layout_still(
+            spec(),
+            self.root / "box.png",
+            source=self.source,
+            webcam=NormalizedRectangle(x=0.0, y=0.0, width=0.25, height=0.5),
+            at_ms=500,
+        )
+        pixels = cv2.imread(str(with_box))
+        self.assertEqual(pixels.shape[:2], (1920, 1080))
+        blue, green, red = (int(channel) for channel in pixels[300, 540])
+        self.assertTrue(
+            red > HIGH and green < LOW and blue < LOW, "webcam panel shows the given box"
+        )
+
+        card = cv2.imread(str(render_layout_still(spec(), self.root / "card.png")))
+        self.assertEqual(card.shape[:2], (1920, 1080))
+        self.assertTrue(
+            all(
+                abs(int(channel) - 0x3A) < 12 or abs(int(channel) - 0x40) < 12
+                for channel in card[300, 540]
+            ),
+            "webcam panel is a neutral placeholder without a box",
+        )
 
 
 if __name__ == "__main__":

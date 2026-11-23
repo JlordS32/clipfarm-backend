@@ -14,6 +14,7 @@ from clip_factory.features.layouts import (
 )
 
 TEST_TOKEN = "layouts-owner-token-" + "x" * 32
+PNG_SIGNATURE = bytes([0x89]) + b"PNG"
 MISSING = "custom:00000000-0000-4000-8000-000000000000"
 
 
@@ -65,6 +66,16 @@ class LayoutStoreTests(unittest.TestCase):
         broken["spec"]["panels"][0]["frame"]["x"] = 1
         self.assertEqual(self.client.post("/v1/layouts", json=broken).status_code, 422)
         self.assertEqual(self.client.get("/v1/layouts/unknown").status_code, 404)
+
+    def test_preview_renders_a_still_on_a_test_card(self) -> None:
+        response = self.client.post("/v1/layouts/preview", json={"spec": layout_body()["spec"]})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers["content-type"], "image/png")
+        self.assertTrue(response.content.startswith(PNG_SIGNATURE))
+        missing = self.client.post(
+            "/v1/layouts/preview", json={"spec": layout_body()["spec"], "scan_id": "nope"}
+        )
+        self.assertEqual(missing.status_code, 404)
 
     def test_preferences_name_existing_layouts_only_and_deleting_resets_them(self) -> None:
         layout = LayoutStore(self.db).create(LayoutCreate.model_validate(layout_body()))

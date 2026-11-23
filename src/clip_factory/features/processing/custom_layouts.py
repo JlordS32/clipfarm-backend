@@ -21,6 +21,8 @@ MAXIMUM_CAPTION_Y = 1800
 # The smallest source region a panel may crop, as a share of each source side.
 MINIMUM_REGION_SIDE = 0.03
 HEX_COLOUR = r"^#[0-9a-fA-F]{6}$"
+# Webcam panels in a preview without a known webcam box are filled with this neutral grey.
+WEBCAM_PLACEHOLDER = "#3a3a40"
 # Below this relative luminance a band is dark, so its title is set in white.
 DARK_BAND_LUMINANCE = 0.5
 
@@ -155,16 +157,31 @@ def _region_crop(region: NormalizedRectangle, width: int, height: int) -> str:
     return f"crop={right - left}:{bottom - top}:{left}:{top},"
 
 
-def custom_render_filter(
-    spec: CustomLayoutSpec, source: Path, framing: FramingPlan | None, *, captions: bool = True
-) -> str:
-    """Compiles a layout into one ffmpeg filter graph ending in `[v]`. Webcam panels take the recording's
-    verified webcam box, so a layout that needs one fails without supported framing evidence."""
+def custom_render_filter(spec: CustomLayoutSpec, source: Path, framing: FramingPlan | None) -> str:
+    """Compiles a layout into one ffmpeg filter graph ending in `[v]`, captions included. Webcam panels take
+    the recording's verified webcam box, so a layout that needs one fails without supported framing evidence."""
     spec = CustomLayoutSpec.model_validate(spec.model_dump())
-    webcam = f"{_webcam_crop(source, framing)}," if spec.uses_webcam else ""
-    media = (
-        inspect_media(source) if any(panel.source == "region" for panel in spec.panels) else None
-    )
+    webcam = f"{_webcam_crop(source, framing)}," if spec.uses_webcam else None
+    regions = any(panel.source == "region" for panel in spec.panels)
+    media = inspect_media(source) if regions else None
+    size = (media.width, media.height) if media is not None else None
+    return _compile(spec, size, webcam, captions=True)
+
+
+def custom_preview_filter(
+    spec: CustomLayoutSpec, width: int, height: int, webcam: NormalizedRectangle | None
+) -> str:
+    """The same graph for a still preview of a `width` x `height` source, without captions. Webcam panels use
+    the given box; without one they show a neutral placeholder, since the preview may come from a recording
+    whose webcam has not been found."""
+    spec = CustomLayoutSpec.model_validate(spec.model_dump())
+    crop = _region_crop(webcam, width, height) if webcam is not None else None
+    return _compile(spec, (width, height), crop, captions=False)
+
+
+def _compile(
+    spec: CustomLayoutSpec, size: tuple[int, int] | None, webcam: str | None, *, captions: bool
+) -> str:
     count = len(spec.panels)
     parts = [f"[0:v]split={count + 1}[bg]{''.join(f'[p{index}]' for index in range(count))}"]
 
@@ -180,11 +197,16 @@ def custom_render_filter(
     # Panels: crop the source, fit the frame, add the border, then lay it over the canvas in order.
     for index, panel in enumerate(spec.panels):
         frame = panel.frame
+        placeholder = ""
         if panel.source == "webcam":
-            crop = webcam
+            crop = webcam or ""
+            if webcam is None:
+                placeholder = (
+                    f",drawbox=x=0:y=0:w=iw:h=ih:color={_colour(WEBCAM_PLACEHOLDER)}:t=fill"
+                )
         elif panel.source == "region":
-            assert panel.region is not None and media is not None
-            crop = _region_crop(panel.region, media.width, media.height)
+            assert panel.region is not None and size is not None
+            crop = _region_crop(panel.region, *size)
         else:
             crop = ""
         if panel.fit == "cover":
@@ -201,7 +223,7 @@ def custom_render_filter(
             # picture; a covering panel moves back by the border so the picture stays on its frame.
             if panel.fit == "cover":
                 x, y = f"{x}-{edge}", f"{y}-{edge}"
-        parts.append(f"[p{index}]{crop}{fit},setsar=1{border}[q{index}]")
+        parts.append(f"[p{index}]{crop}{fit},setsar=1{placeholder}{border}[q{index}]")
         parts.append(f"[c{index}][q{index}]overlay=x={x}:y={y}[c{index + 1}]")
 
     finish = []

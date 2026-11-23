@@ -1,6 +1,7 @@
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -20,16 +21,32 @@ from clip_factory.features.api import (
 from clip_factory.features.clips import ClipReviews, register_edit_routes
 from clip_factory.features.events import register_event_stream_routes
 from clip_factory.features.jobs import JobQueue
-from clip_factory.features.layouts import LayoutStore, register_layout_routes
+from clip_factory.features.layouts import LayoutStore, PreviewSource, register_layout_routes
 from clip_factory.features.processes import HeartbeatStore, register_process_routes
+from clip_factory.features.processing import NormalizedRectangle
 from clip_factory.features.quality import register_quality_routes
-from clip_factory.features.scans import register_scan_routes
+from clip_factory.features.scans import ScanStore, register_scan_routes
 from clip_factory.features.settings import SettingsStore, register_settings_routes
 from clip_factory.features.storage import FilesystemArtifactStore, register_storage_routes
 from clip_factory.features.streamers import Streamers, register_stream_routes
 from clip_factory.infrastructure.database import Database
 
 logger = logging.getLogger(__name__)
+
+
+def layout_preview_source(db: Database, store: FilesystemArtifactStore) -> PreviewSource:
+    """A recording's newest clip footage and its webcam box, for previewing a layout on real frames."""
+
+    def source(scan_id: str) -> tuple[Path | None, NormalizedRectangle | None]:
+        scan = ScanStore(db).get(scan_id)
+        if scan is None:
+            raise LookupError("Scan not found")
+        artifact = scan["webcam_preview_artifact_id"]
+        path = store.path_for(artifact) if artifact else None
+        box = NormalizedRectangle.model_validate(scan["webcam_box"]) if scan["webcam_box"] else None
+        return (path if path is not None and path.is_file() else None), box
+
+    return source
 
 
 def create_app(settings: ServiceSettings, database: Database | None = None) -> FastAPI:
@@ -116,7 +133,7 @@ def create_app(settings: ServiceSettings, database: Database | None = None) -> F
     register_event_stream_routes(app, db)
     register_storage_routes(app, db, store)
     register_quality_routes(app, db)
-    register_layout_routes(app, LayoutStore(db), public_data)
+    register_layout_routes(app, LayoutStore(db), public_data, layout_preview_source(db, store))
     register_settings_routes(
         app,
         SettingsStore(db),
