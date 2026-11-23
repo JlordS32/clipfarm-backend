@@ -36,7 +36,7 @@ All successful responses are 200 unless specified.
 | GET    | `/v1/layouts/frame`             | The raw source frame a layout editor draws on                                         |
 | GET    | `/v1/layouts/{layout_id}`       | One saved layout                                                                      |
 | POST   | `/v1/layouts/{layout_id}`       | Rename it or replace its description                                                  |
-| DELETE | `/v1/layouts/{layout_id}`       | Delete it (204)                                                                       |
+| DELETE | `/v1/layouts/{layout_id}`       | Delete it; returns `{"id", "deleted": true}`                                        |
 | POST   | `/v1/scans/{scan_id}/name`      | Renamed scan                                                                          |
 | POST   | `/v1/scans/{scan_id}/cancel`    | Updated scan                                                                          |
 | POST   | `/v1/scans/{scan_id}/rescan`    | Requeued scan (202)                                                                   |

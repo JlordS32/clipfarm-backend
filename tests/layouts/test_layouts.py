@@ -103,7 +103,10 @@ class LayoutStoreTests(unittest.TestCase):
             self.client.post("/v1/settings", json={"default_clip_layout": MISSING}).status_code, 404
         )
 
-        self.assertEqual(self.client.delete(f"/v1/layouts/{layout['id']}").status_code, 204)
+        self.assertEqual(
+            self.client.delete(f"/v1/layouts/{layout['id']}").json(),
+            {"id": layout["id"], "deleted": True},
+        )
         with self.db.connection() as connection:
             scan = connection.execute(
                 "SELECT clip_layout FROM recording_scans WHERE id='scan-1'"

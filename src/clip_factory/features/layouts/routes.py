@@ -73,7 +73,7 @@ def register_layout_routes(
     def update_layout(layout_id: str, command: LayoutUpdate) -> Any:
         return sanitize(layouts.update(layout_id, command))
 
-    @app.delete("/v1/layouts/{layout_id}", status_code=204)
-    def delete_layout(layout_id: str) -> Response:
+    @app.delete("/v1/layouts/{layout_id}")
+    def delete_layout(layout_id: str) -> Any:
         layouts.delete(layout_id)
-        return Response(status_code=204)
+        return {"id": layout_id, "deleted": True}
