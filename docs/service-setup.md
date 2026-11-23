@@ -19,6 +19,7 @@ Use the actual database credentials in place of the example. The `clipfarm` serv
 |---|---|
 | `CLIPFARM_DATABASE_URL` | Required PostgreSQL connection string |
 | `CLIPFARM_API_TOKEN` | Required for API startup, at least 32 characters |
+| `CLIPFARM_API_PORT` | Loopback API port, defaults to `8000` |
 | `CLIPFARM_ARTIFACT_ROOT` | `~/.clipfarm/artifacts` |
 | `CLIPFARM_WORK_ROOT` | `~/.clipfarm/work` |
 | `CLIPFARM_DETECTOR_ID` | `heuristic-v1`; validated named registration |

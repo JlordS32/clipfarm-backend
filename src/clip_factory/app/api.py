@@ -11,6 +11,7 @@ from clip_factory.app.live.settings import LiveSettings
 from clip_factory.app.operational import effective_settings, environment_summary
 from clip_factory.app.scanning import build_scan_service
 from clip_factory.app.settings import ServiceSettings
+from clip_factory.features.analytics import register_analytics_routes
 from clip_factory.features.api import (
     MINIMUM_TOKEN_LENGTH,
     OwnerBoundary,
@@ -115,6 +116,7 @@ def create_app(settings: ServiceSettings, database: Database | None = None) -> F
     register_event_stream_routes(app, db)
     register_storage_routes(app, db, store)
     register_quality_routes(app, db)
+    register_analytics_routes(app, db)
     register_settings_routes(
         app,
         SettingsStore(db),
