@@ -1,6 +1,6 @@
 # Local service setup
 
-Current local backend, 21 November 2026. PostgreSQL, separate workers and the private API support saved recordings and live candidate sources. Use [live setup](live-service.md) for observation/capture and [the API reference](api.md) for HTTP contracts. Operational pilots remain deferred.
+Current local backend, 24 November 2026. PostgreSQL, separate workers and the private API support saved recordings and live candidate sources. Use [live setup](live-service.md) for observation/capture and [the API reference](api.md) for HTTP contracts. Operational pilots remain deferred.
 
 ## Setup and configuration
 
@@ -46,6 +46,8 @@ clipfarm scanner
 ```
 
 The scanner claims one queued scan at a time, up to `CLIPFARM_MAX_RUNNING_SCANS` across processes. It retrieves the recording's audio in 5-minute excerpts under `CLIPFARM_WORK_ROOT/scans`, deleting each excerpt after analysis, so it never stores a full copy. It makes no model calls and uses no worker slot. A scan commits after every chunk, so a restarted scanner resumes after the last committed chunk. Limits: 12 hours of recording, 3 hours of accumulated scanning time and three consecutive unavailable chunks; reaching one ends the scan as `partial` (or `failed` with no coverage). Each tick also queues picks that were waiting for queue capacity. `--once` processes at most one scan.
+
+When the audio pass reaches the end, the scanner ranks moments: it fuses the audio rise with YouTube's "Most replayed" graph and, for a recording that was live, the public chat replay, downloaded without signing in and capped at 8 minutes and 256 MB. The scan stays `scanning` while this runs; the [API reference](api.md) describes the fused candidates, signal lanes and rescans.
 
 ## Submit and process saved recordings
 
@@ -105,7 +107,7 @@ From the repo root, in an activated terminal:
 clipfarm start
 ```
 
-This starts the whole factory: the API plus a supervised scanner and worker as child processes. A child that exits is restarted automatically after a short delay (2 seconds, doubling to at most 60 while it keeps failing), and Ctrl+C stops all of them. Use `clipfarm start --workers 2` for more workers (up to 8), or `clipfarm start --api-only` to start only the API and run `clipfarm scanner` / `clipfarm worker` yourself, for example on another machine. Scanners and workers report a heartbeat every 10 seconds; `GET /v1/processes` and Night Studio show which are online, so a missing scanner or worker is visible instead of work silently waiting.
+This starts the whole factory: the API plus a supervised scanner and worker as child processes. A child that exits is restarted automatically after a short delay (2 seconds, doubling to at most 60 while it keeps failing), and Ctrl+C stops all of them; open dashboard connections such as the event stream are closed after 5 seconds. Use `clipfarm start --workers 2` for more workers (up to 8), or `clipfarm start --api-only` to start only the API and run `clipfarm scanner` / `clipfarm worker` yourself, for example on another machine. Scanners and workers report a heartbeat every 10 seconds; `GET /v1/processes` and Night Studio show which are online, so a missing scanner or worker is visible instead of work silently waiting.
 
 From another terminal, check readiness. For authenticated requests, set `CLIPFARM_API_TOKEN` in the client terminal to the same token saved in `.env`.
 

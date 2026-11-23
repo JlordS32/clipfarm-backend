@@ -1,6 +1,6 @@
 # API reference
 
-Current backend, 21 November 2026. Base URL: `http://127.0.0.1:8000`. Start it with `clipfarm start` after [service setup](service-setup.md); that also starts a supervised scanner and worker. API requests submit commands or read state; those separate processes perform scanning and processing.
+Current backend, 24 November 2026. Base URL: `http://127.0.0.1:8000`. Start it with `clipfarm start` after [service setup](service-setup.md); that also starts a supervised scanner and worker. API requests submit commands or read state; those separate processes perform scanning and processing.
 
 ## Authentication and conventions
 
@@ -27,6 +27,7 @@ All successful responses are 200 unless specified.
 | POST | `/v1/imports` | 202 for a queued or reused manual video-link run |
 | POST   | `/v1/scans`                     | 202 for a queued or reused recording scan                                             |
 | GET    | `/v1/scans`                     | Scan array with `candidate_count`; optional `profile_id`                              |
+| GET    | `/v1/scans/library`             | Filtered, sorted and paged scan summaries for the recordings library                  |
 | GET    | `/v1/scans/{scan_id}`           | Scan with coverage, gaps and candidates, each with its production run summary         |
 | POST   | `/v1/scans/{scan_id}/picks`     | Per-candidate pick results                                                            |
 | POST   | `/v1/scans/{scan_id}/layout`    | Set or clear the recording's clip layout                                              |
@@ -57,6 +58,7 @@ All successful responses are 200 unless specified.
 | GET    | `/v1/artifacts/{artifact_id}`   | Registered artifact bytes; supports Range                                             |
 | GET    | `/v1/events`                    | Event array                                                                           |
 | GET | `/v1/events/stream` | Authenticated SSE change notifications and replay |
+| GET | `/v1/analytics/overview` | Date-filtered recording analytics with the previous period, daily, streamer and stage breakdowns |
 | GET | `/v1/quality` | Recording scan pick rate, approval rate and clips per recording |
 | GET | `/v1/storage` | Artifact bytes used, limit and remaining allowance |
 | DELETE | `/v1/clips/{run_id}` | Remove rendered clip versions and release their artifact references |
@@ -103,9 +105,9 @@ Equivalent link forms with the same bounds and model reuse a run. Reusing an ide
 
 ## Manual recording scans
 
-`GET /v1/scans/library` returns the same summaries as `GET /v1/scans` and applies filters before pagination. Optional filters are `q` (literal, case-insensitive substring across recording name, source creator, URL, and linked streamer name), `profile_id` or `unassigned=true`, `provider` (`youtube` or `twitch`), and `state` (`active` for queued or scanning, or one of `ready`, `partial`, `failed`, `no_candidates`, `cancelled`). Use `sort=newest` (default) or `sort=oldest`. For the next page, send the last row's `created_at` and `id` as `cursor_at` and `cursor_id`, together with the same filters and sort order.
-
 "Find moments" scans a whole public YouTube recording or Twitch VOD for candidate moments, then waits for the owner to pick which ones to produce. Use the time-range import above for known timestamps.
+
+`GET /v1/scans/library` returns the same summaries as `GET /v1/scans` and applies filters before pagination. Optional filters are `q` (literal, case-insensitive substring across recording name, source creator, URL, and linked streamer name), `profile_id` or `unassigned=true`, `provider` (`youtube` or `twitch`), and `state` (`active` for queued or scanning, or one of `ready`, `partial`, `failed`, `no_candidates`, `cancelled`). Use `sort=newest` (default) or `sort=oldest`. For the next page, send the last row's `created_at` and `id` as `cursor_at` and `cursor_id`, together with the same filters and sort order.
 
 `POST /v1/scans` requires an `Idempotency-Key` of 1-200 characters and accepts `{"url": "...", "model": "...", "name": "..."}` with the same link and model rules as manual clipping; `name` is optional (trimmed, at most 120 characters). HTTP 202 returns the scan. Repeating the key returns the same scan; reusing it for a different link or model returns 409. Scanning happens in the separate `clipfarm scanner` process and makes no model calls. Audio proposes candidates while the scan runs. When it finishes, a fusion stage rebuilds the candidate pool from every available signal: the per-second audio rise, YouTube's "Most replayed" graph and the public YouTube chat replay of a recording that was live, downloaded without signing in and cut off after 8 minutes or 256 MB (a partial replay is used as far as it arrived). Twitch scans fuse audio only.
 
@@ -235,7 +237,7 @@ The response includes the edit request ID, `base_revision_id`, `job_id`, target 
 
 The worker validates and renders the requested settings without a model call. The prior video remains available while rendering or if the edit fails. On success the new version becomes current and requires its own approval. Earlier versions and their review records remain in history.
 
-## Dashboard quality figures
+## Recording analytics and quality figures
 
 `GET /v1/analytics/overview?start=2026-10-25&end=2026-11-24&timezone=Australia%2FSydney`
 returns date-filtered recording scan analytics. The local start date is inclusive, the end
@@ -266,6 +268,8 @@ Rates are fractions. Each division returns `null` when its denominator is zero. 
 | -------------- | ------------------------------------------------------ | --------------------------------------------------------------------- |
 | `/v1/jobs`   | `limit`: 1-100, default 50; `before`: ISO datetime | Newest `created_at`, then ID; pass the last timestamp as `before` |
 | `/v1/clips`  | Same limit; `before`: positive integer               | Current revision ID descending; pass the last `current_revision_id` |
+| `/v1/scans`  | Same limit; `before`: ISO datetime                   | Newest `created_at`; pass the last timestamp as `before` |
+| `/v1/scans/library` | Same limit; `cursor_at`: timestamp, `cursor_id`: scan ID | Pass the last `created_at` and `id` together, with the same filters and sort |
 | `/v1/clips/gallery` | Same limit; `cursor_at`: timestamp, `cursor_id`: positive integer | Pass the last `created_at` and `current_revision_id` together, with the same filters and sort |
 | `/v1/events` | Same limit; `before`: positive integer               | Event ID descending; pass the last `id`                             |
 

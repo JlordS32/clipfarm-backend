@@ -1,6 +1,6 @@
 # Live observation and rolling capture
 
-P5 backend implementation, 21 November 2026. The frontend will be built by a separate agent. P6 Discord and P7 unattended pilots are deferred. This guide describes local development, not an installed Windows service.
+P5 backend implementation, 21 November 2026. The Night Studio frontend lives in its own repository. P6 Discord and P7 unattended pilots are deferred. This guide describes local development, not an installed Windows service.
 
 ```mermaid
 flowchart LR
@@ -111,4 +111,4 @@ YouTube observation/resolution uses the locked yt-dlp version with bounded subpr
 
 Keep policy values consistent across processes sharing the same database. Node-local materialization must run with the recorder's node ID and filesystem. This increment preserves future cloud seams but does not implement remote node deployment or shared object storage.
 
-The [review record](archive/reviews/p5-review.md) records bounded evidence and limits. The [frontend handoff](archive/frontend-backend-handoff.md) documents commands and status for the separate frontend agent.
+The [review record](archive/reviews/p5-review.md) records bounded evidence and limits. The [API reference](api.md) documents watch commands and live status.

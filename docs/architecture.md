@@ -1,6 +1,6 @@
 # Current architecture
 
-23 November 2026. Backend through P5 is implemented locally. Streamer profiles group watches, recordings and clips. Frontend is the next separate workstream; Discord, unattended pilots and deployment are deferred. Product intent and release boundaries are in [the PRD](PRD.md).
+24 November 2026. Backend through P5 is implemented locally. Streamer profiles group watches, recordings and clips. The Night Studio frontend lives in its own repository and uses the private API; Discord, unattended pilots and deployment are deferred. Product intent and release boundaries are in [the PRD](PRD.md).
 
 ```mermaid
 flowchart LR
@@ -32,12 +32,15 @@ flowchart LR
 | `streamers`                 | Streamer profiles, watch policies, observations/freshness, capture intent, observer leadership and recorder sessions                                                   |
 | `providers`                 | YouTube/Twitch metadata/media adapters and explicit chat capability contracts                                                                       |
 | `capture`                   | Native recording, segment manifests, pins, continuity, raw retention and source extraction                                                          |
-| `detection`                 | Saved-source proposals/ranking and bounded persisted live audio-change state                                                                        |
+| `detection`                 | Saved-source proposals/ranking, bounded persisted live audio-change state, and the signal series (audio rise, YouTube heatmap, chat replay) and rank fusion used by recording scans |
 | `imports`, `storage`      | Attribution/source registration, immutable artifact digests and reference-aware retention                                                           |
 | `jobs`                      | PostgreSQL stage scheduling, leases/fencing, retries, account/source admission and invocation reservations                                          |
 | `processing`, `editorial` | Transcription/evidence/framing/rendering and validated tool-free model proposals                                                                    |
 | `clips`, `api`            | Exact-revision reviews, owner boundary and private artifacts/status/commands                                                                        |
-| `scans`                     | Manual recording scans: bounded audio-only chunk scanning, candidate windows, coverage and owner picks queued as manual video-link runs |
+| `scans`                     | Manual recording scans: bounded audio-only chunk scanning, a fusion stage that ranks candidates from every available signal, rescans, coverage, the filtered recordings library and owner picks queued as manual video-link runs |
+| `layouts`                   | Owner-designed custom clip layouts, their validation and one-frame previews; a run keeps a copy of the layout it renders with |
+| `analytics`, `quality`      | Date-filtered recording analytics and the owner workflow figures (pick rate, approval rate, clips per recording) |
+| `events`, `processes`, `settings` | Dashboard change feed and SSE stream, scanner/worker heartbeats, and owner-editable operational settings |
 | `evaluation`                | Reproducible report analysis, independent labels and explicitly bounded new executions                                                              |
 | `app`                       | Composition only: `settings`/`components` (configuration and component registry), `api`, `commands/` (CLI entry points), `pipeline/` (stage actions and offline pipeline), `worker/` (contained stage processes), `live/` (observer, recorder and moment processes) and `scanning` (recording scan loop) |
 | `infrastructure`            | PostgreSQL connection pool and the shared schema migrations                                                                                         |
@@ -54,7 +57,7 @@ The API queues commands and reads persisted state; it does not own long-running 
 
 ## Current limits
 
-One recorder initially, configurable capacity beyond three. Live proposals currently use relative audio changes; anonymous chat is unavailable. Framing is conservative static sampling, not continuous webcam tracking. Source windows are at most 120 seconds and final clip policy defaults to at most 60 seconds. Selected sources/revisions persist separately from the raw rolling buffer.
+One recorder initially, configurable capacity beyond three. Live proposals currently use relative audio changes; anonymous live chat is unavailable. Recording scans add the YouTube heatmap and the public chat replay of a finished live stream when they exist. Framing is conservative static sampling, not continuous webcam tracking. Source windows are at most 120 seconds and final clip policy defaults to at most 60 seconds. Selected sources/revisions persist separately from the raw rolling buffer.
 
 Editorial execution remains disabled by default. Real model quality, representative quiet-moment recall and sustained unattended throughput remain unproven. P7 operational pilots are deferred, not completed by bounded tests.
 

@@ -424,7 +424,7 @@ Owner-designed clip layouts. A run copies the description it renders with, so ed
 |---|---|---|
 | `id` | text PK | UUID; chosen as `custom:<id>` |
 | `name` | text, 1-80 characters | Shown in layout pickers |
-| `spec` | jsonb object | Validated `CustomLayoutSpec` (version 1): background, 1-4 panels, optional title band, caption line |
+| `spec` | jsonb object | Validated `CustomLayoutSpec` (version 1): background, 1-4 panels, optional title band, caption position (`centre_y`, `centre_x`) |
 | `created_at`, `updated_at` | timestamptz | |
 | `deleted_at` | timestamptz, null | Soft delete; deleting resets recordings and the workspace default that chose it |
 

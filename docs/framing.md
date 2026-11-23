@@ -35,6 +35,8 @@ The react profile stacks a webcam panel above a full-scene gameplay panel with a
 
 The stack profile uses the same validated crop: a 700px webcam panel, a 180px white band holding the clip title, and gameplay scaled to fill the remaining 1040px, under grouped word-highlight captions.
 
+A custom layout's `webcam` panels use the same validated crop. Without supported framing, a custom layout that needs the webcam falls back to the unframed layout, as react and stack do; `gameplay` and owner-drawn `region` panels need no framing.
+
 ## Verification
 
 Fifteen estimator/contract tests cover stable and missing faces, multiple faces, scene changes, source/aspect mistakes, duplicate timestamps and invalid nested values. Native layout tests verify camera/gameplay panel colors, full decoding/audio/dimensions, wrong-source rejection and refusal of fabricated framing evidence.
