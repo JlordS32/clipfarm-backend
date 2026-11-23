@@ -20,15 +20,13 @@ class SettingsStore:
         changes = patch.model_dump(exclude_none=True)
         with self.db.connection() as connection:
             row = connection.execute(
-                "SELECT settings FROM app_settings WHERE id=1 FOR UPDATE"
-            ).fetchone()
-            saved = {**(row["settings"] if row else {}), **changes}
-            result = self._merge(defaults, saved)
-            connection.execute(
                 "INSERT INTO app_settings(id,settings) VALUES(1,%s) "
-                "ON CONFLICT(id) DO UPDATE SET settings=EXCLUDED.settings,updated_at=now()",
-                (Jsonb(saved),),
-            )
+                "ON CONFLICT(id) DO UPDATE SET settings=app_settings.settings || EXCLUDED.settings,"
+                "updated_at=now() RETURNING settings",
+                (Jsonb(changes),),
+            ).fetchone()
+            assert row is not None
+            result = self._merge(defaults, row["settings"])
             record_event(connection, None, "settings_updated", {"changed": sorted(changes)})
         return result
 

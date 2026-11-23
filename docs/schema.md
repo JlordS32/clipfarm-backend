@@ -1,6 +1,6 @@
 # Database schema
 
-Current PostgreSQL schema, 21 November 2026, after migrations 001-010. This document is a source of truth for table meaning, ownership and allowed values. The executable source is [the migrations](../src/clip_factory/infrastructure/migrations/); a schema change must update both in the same commit.
+Current PostgreSQL schema after migrations 001-015. This document is a source of truth for table meaning, ownership and allowed values. The executable source is [the migrations](../src/clip_factory/infrastructure/migrations/).
 
 ## Migrations
 
@@ -25,6 +25,7 @@ Current PostgreSQL schema, 21 November 2026, after migrations 001-010. This docu
 | 12 | `012_owner_deletion.sql` | Soft deletion markers and linked-run lookup index |
 | 13 | `013_dashboard_changes.sql` | Transactional dashboard change feed with commit-ordered cursors |
 | 14 | `014_recording_webcam_box.sql` | Webcam box shared by every clip of a recording |
+| 15 | `015_recording_clip_layout.sql` | Per-recording layout preference and dashboard change events |
 
 ## Ownership
 
@@ -305,6 +306,8 @@ One row per capture session holding the serialized `LiveSignalState` (rolling au
 ## Manual recording scans (`scans` feature)
 
 ### `recording_scans`
+
+The nullable `clip_layout` overrides the workspace layout for upcoming automated renders from this recording. Null inherits the workspace setting. Explicit values are `auto`, `blur`, `fill`, `react` and `stack`.
 One owner-requested scan of a public YouTube recording or Twitch VOD. The scanner retrieves mono audio excerpts chunk by chunk, never a full copy of the recording.
 
 | Column | Type | Notes |

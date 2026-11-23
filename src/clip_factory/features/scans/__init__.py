@@ -1,3 +1,4 @@
+from .clip_layout import recording_clip_layout
 from .contracts import (
     MAXIMUM_PICKS_PER_REQUEST,
     CandidateWindow,
@@ -31,6 +32,7 @@ __all__ = [
     "WebcamBoxCommand",
     "merge_proposals",
     "preview_url",
+    "recording_clip_layout",
     "recording_webcam_box",
     "register_scan_routes",
     "remember_detected_webcam_box",

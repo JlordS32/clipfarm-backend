@@ -26,18 +26,30 @@ from .framing import (
     recording_box_plan,
 )
 from .inspection import MediaInfo, inspect_media
+from .layouts import (
+    DEFAULT_CLIP_LAYOUT,
+    FRAMED_LAYOUTS,
+    UNFRAMED_LAYOUT_FALLBACK,
+    ClipLayout,
+    ClipLayoutPreference,
+)
 from .rendering import FFMPEG_RENDERER_ID, ClipRenderer, FFmpegRenderer, validate_render
 
 __all__ = [
+    "DEFAULT_CLIP_LAYOUT",
     "DEFAULT_FRAMING_POLICY",
     "FFMPEG_RENDERER_ID",
+    "FRAMED_LAYOUTS",
     "FRAME_SAMPLER_ID",
     "FRAMING_ESTIMATOR_ID",
     "FRAMING_PRODUCER",
     "LEGACY_FRAMING_ESTIMATOR_ID",
     "PERSISTENT_EDGE_ESTIMATOR_ID",
     "RECORDING_BOX_PRODUCER",
+    "UNFRAMED_LAYOUT_FALLBACK",
     "WHISPER_TRANSCRIBER_ID",
+    "ClipLayout",
+    "ClipLayoutPreference",
     "ClipRenderer",
     "FFmpegRenderer",
     "FramingEstimator",

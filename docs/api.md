@@ -29,6 +29,7 @@ All successful responses are 200 unless specified.
 | GET    | `/v1/scans`                     | Scan array with `candidate_count`                                                     |
 | GET    | `/v1/scans/{scan_id}`           | Scan with coverage, gaps and candidates, each with its production run summary         |
 | POST   | `/v1/scans/{scan_id}/picks`     | Per-candidate pick results                                                            |
+| POST   | `/v1/scans/{scan_id}/layout`    | Set or clear the recording's clip layout                                              |
 | POST   | `/v1/scans/{scan_id}/name`      | Renamed scan                                                                          |
 | POST   | `/v1/scans/{scan_id}/cancel`    | Updated scan                                                                          |
 | POST | `/v1/scans/{scan_id}/webcam` | Scan with the owner's webcam box set or cleared |
@@ -135,6 +136,10 @@ Every clip of a recording shares one webcam box, because a streamer's cam does n
 `environment` is read-only: `database` (host, port and name only), `api_token_configured`, `twitch_credentials_configured`, `storage_limit_bytes`, `upload_limit_bytes`, `editorial_runtime`, `detector_id` and `ranker_id`. It never includes secrets or local paths; change those in `.env` and restart.
 
 `POST /v1/settings` accepts any subset of the `operational` fields. Unknown fields or out-of-range values return 422. Saved values override `.env` defaults until changed again; the worker and scanner apply them from their next claim and new scans use the current `manual_max_clips`.
+
+`default_clip_layout` accepts `auto` (editor chooses), `blur`, `fill`, `react` or `stack`. A non-null `clip_layout` on a recording overrides it. Read that field in `GET /v1/scans/{scan_id}` and set it with `POST /v1/scans/{scan_id}/layout` and `{"layout": "stack"}`. Sending `{"layout": null}` restores inheritance.
+
+The preference applies to the next automated render, including previously queued clips that have yet to render. Facecam layouts use `fill` when usable webcam framing is unavailable. Completed revisions keep their rendered layout. Owner edits use the layout in the edit request.
 
 ## Jobs
 

@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from typing import Any
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, Mock, patch
 
 from clip_factory.app.components import (
     DEFAULT_REGISTRY,
@@ -17,7 +17,12 @@ from clip_factory.app.pipeline.offline import run_pipeline
 from clip_factory.app.pipeline.stages import StageActions
 from clip_factory.app.settings import ServiceSettings
 from clip_factory.features.detection import Candidate
-from clip_factory.features.editorial import Decision, EvidencePacket, PreviewAssessment
+from clip_factory.features.editorial import (
+    Decision,
+    EvidencePacket,
+    PreviewAssessment,
+    SourceFrameReference,
+)
 from clip_factory.features.imports import (
     SourceCredit,
     SourceRegistrar,
@@ -28,6 +33,8 @@ from clip_factory.features.processing import (
     FRAMING_ESTIMATOR_ID,
     WHISPER_TRANSCRIBER_ID,
     FFmpegRenderer,
+    FramingPlan,
+    NormalizedRectangle,
     Transcript,
     WebcamBoxFramingEstimator,
     Word,
@@ -180,6 +187,89 @@ class ComponentSubstitutionTests(unittest.TestCase):
         self.assertEqual(report["component_ids"], TEST_CONFIG.snapshot())
         self.assertFalse(report["owner_approved"])
         validate_render(self.store.path_for(report["clip_artifact_id"]), 1000)
+
+    def test_automated_render_applies_owner_layout_and_falls_back_without_framing(self) -> None:
+        digest = hashlib.sha256(self.source.read_bytes()).hexdigest()
+        packet = EvidencePacket(
+            packet_id="source-window",
+            duration_ms=2000,
+            source_credit={},
+            transcript=[{"id": "word-0"}],
+            frames=[],
+            candidates=[{"start_ms": 1000, "end_ms": 2000}],
+            source_digest=digest,
+            source_frames=tuple(
+                SourceFrameReference(frame_id=f"frame-{index}", timestamp_ms=timestamp)
+                for index, timestamp in enumerate((0, 500, 1000, 1500))
+            ),
+            framing=FramingPlan(
+                source_digest=digest,
+                source_width=160,
+                source_height=90,
+                supported=False,
+                confidence=0,
+                support_count=0,
+                sample_count=0,
+                evidence=[],
+                reason="no webcam detected",
+            ),
+        )
+        decision = FixtureAgent().select(packet, "")
+        transcript = FixtureTranscriber().transcribe(self.source, self.root)
+        owner_box = NormalizedRectangle(x=0.05, y=0.08, width=0.3, height=0.4)
+        for preference, override, box, expected in (
+            ("stack", None, None, "fill"),
+            ("blur", "fill", None, "fill"),
+            ("fill", "auto", None, "blur"),
+            ("fill", "stack", (owner_box, "owner"), "stack"),
+        ):
+            with self.subTest(preference=preference, override=override):
+                settings = ServiceSettings(
+                    database_url="unused",
+                    default_clip_layout=preference,
+                    artifact_root=self.store.root,
+                )
+                actions = StageActions(
+                    MagicMock(),
+                    settings,
+                    {
+                        "stage": "render",
+                        "run_id": "fixture",
+                        "revision": 0,
+                        "snapshot": pipeline_snapshot("fixture"),
+                        "context": {
+                            "packet_artifact_id": "packet",
+                            "transcript_artifact_id": "transcript",
+                            "decision": decision.model_dump(),
+                        },
+                        "source_metadata": {
+                            "origin": {"scan_id": "scan"},
+                            "media_artifact_id": "a" * 64,
+                        },
+                    },
+                    self.root,
+                )
+                with (
+                    patch(
+                        "clip_factory.app.pipeline.stages.recording_clip_layout",
+                        return_value=override,
+                    ),
+                    patch("clip_factory.app.pipeline.stages.recording_box", return_value=box),
+                    patch(
+                        "clip_factory.app.pipeline.stages.render_preview",
+                        return_value=(self.source, packet),
+                    ) as render,
+                    patch("clip_factory.app.pipeline.stages.validate_render", return_value=Mock()),
+                    patch.object(actions.artifacts, "packet", return_value=packet),
+                    patch.object(actions.artifacts, "load", return_value=transcript.model_dump()),
+                    patch.object(actions.artifacts, "put", return_value="clip"),
+                    patch.object(actions.artifacts, "persist_packet", return_value="preview"),
+                ):
+                    outcome = actions.execute()
+                self.assertEqual(render.call_args.args[2].layout, expected)
+                self.assertEqual(outcome["result"]["decision"]["layout"], expected)
+                if box is not None:
+                    self.assertEqual(render.call_args.args[3].framing.webcam_rect, owner_box)
 
     def test_unknown_component_identifiers_fail_closed(self) -> None:
         for config in (

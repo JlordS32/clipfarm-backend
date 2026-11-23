@@ -8,6 +8,7 @@ from support.postgres import IsolatedSchema, requires_postgres
 from clip_factory.app.api import create_app
 from clip_factory.app.operational import effective_settings
 from clip_factory.app.settings import ServiceSettings
+from clip_factory.features.scans import recording_clip_layout
 from clip_factory.features.settings import SettingsPatch, SettingsStore
 
 TEST_TOKEN = "settings-owner-token-" + "x" * 32
@@ -47,7 +48,12 @@ class SettingsStoreTests(unittest.TestCase):
     def test_effective_settings_feed_worker_and_scanner_configuration(self) -> None:
         self.store.update(
             self.base.operational(),
-            SettingsPatch(editorial_enabled=True, max_running_render=2, max_running_scans=2),
+            SettingsPatch(
+                editorial_enabled=True,
+                max_running_render=2,
+                max_running_scans=2,
+                default_clip_layout="stack",
+            ),
         )
 
         current = effective_settings(self.db, self.base)
@@ -55,6 +61,7 @@ class SettingsStoreTests(unittest.TestCase):
         self.assertTrue(current.editorial_enabled)
         self.assertEqual(current.queue_policy().max_running_render, 2)
         self.assertEqual(current.max_running_scans, 2)
+        self.assertEqual(current.default_clip_layout, "stack")
         self.assertEqual(current.database_url, self.base.database_url)
 
     def test_updates_are_audited(self) -> None:
@@ -92,6 +99,7 @@ class SettingsApiTests(unittest.TestCase):
         initial = self.client.get("/v1/settings", headers=self.headers)
         self.assertEqual(initial.status_code, 200)
         self.assertEqual(initial.json()["operational"]["manual_max_clips"], 20)
+        self.assertEqual(initial.json()["operational"]["default_clip_layout"], "auto")
         environment = initial.json()["environment"]
         self.assertTrue(environment["api_token_configured"])
         self.assertNotIn(TEST_TOKEN, initial.text)
@@ -99,11 +107,12 @@ class SettingsApiTests(unittest.TestCase):
 
         updated = self.client.post(
             "/v1/settings",
-            json={"editorial_enabled": True, "manual_max_clips": 40},
+            json={"editorial_enabled": True, "manual_max_clips": 40, "default_clip_layout": "fill"},
             headers=self.headers,
         )
         self.assertEqual(updated.status_code, 200)
         self.assertEqual(updated.json()["operational"]["manual_max_clips"], 40)
+        self.assertEqual(updated.json()["operational"]["default_clip_layout"], "fill")
         agent = self.client.get("/v1/agent/status", headers=self.headers).json()
         self.assertTrue(agent["editorial_enabled"])
 
@@ -116,10 +125,43 @@ class SettingsApiTests(unittest.TestCase):
         )
         self.assertEqual(scan.json()["max_candidates"], 7)
 
-        for body in ({"manual_max_clips": 0}, {"max_running_scans": 99}, {"unknown": 1}):
+        for body in (
+            {"manual_max_clips": 0},
+            {"max_running_scans": 99},
+            {"default_clip_layout": "wide"},
+            {"unknown": 1},
+        ):
             with self.subTest(body=body):
                 response = self.client.post("/v1/settings", json=body, headers=self.headers)
                 self.assertEqual(response.status_code, 422)
+
+    def test_recording_layout_can_override_or_inherit_the_workspace_default(self) -> None:
+        scan = self.client.post(
+            "/v1/scans",
+            json={"url": "https://youtu.be/iatsOnNoLiI", "model": "gpt-test"},
+            headers={**self.headers, "Idempotency-Key": "layout-scan"},
+        )
+        scan_id = scan.json()["id"]
+        path = f"/v1/scans/{scan_id}"
+        self.assertIsNone(scan.json()["clip_layout"])
+        for layout in ("stack", "auto", None):
+            with self.subTest(layout=layout):
+                saved = self.client.post(
+                    f"{path}/layout", json={"layout": layout}, headers=self.headers
+                )
+                self.assertEqual(saved.status_code, 200)
+                self.assertEqual(saved.json()["clip_layout"], layout)
+                self.assertEqual(
+                    self.client.get(path, headers=self.headers).json()["clip_layout"], layout
+                )
+                with self.isolated.db.connection() as connection:
+                    self.assertEqual(recording_clip_layout(connection, scan_id), layout)
+        self.assertEqual(
+            self.client.post(
+                f"{path}/layout", json={"layout": "wide"}, headers=self.headers
+            ).status_code,
+            422,
+        )
 
 
 if __name__ == "__main__":

@@ -1,6 +1,7 @@
 import hashlib
 import math
 from pathlib import Path
+from typing import Literal, get_args
 
 from .framing import FramingPlan
 from .inspection import inspect_media
@@ -18,8 +19,12 @@ STACK_GAMEPLAY_HEIGHT = TARGET_HEIGHT - STACK_CAMERA_HEIGHT - STACK_BAND_HEIGHT
 # Where each layout's spoken captions sit (ASS centre y). They avoid the facecam, the title band and the
 # blurred layout's centred gameplay.
 CAPTION_CENTRE_Y = {"fill": 1380, "blur": 1500, "react": 1560, "stack": 1600}
+ClipLayout = Literal["blur", "fill", "react", "stack"]
+ClipLayoutPreference = ClipLayout | Literal["auto"]
+DEFAULT_CLIP_LAYOUT: ClipLayoutPreference = "auto"
+UNFRAMED_LAYOUT_FALLBACK: ClipLayout = "fill"
 FRAMED_LAYOUTS = frozenset({"react", "stack"})
-LAYOUTS = frozenset({"blur", "fill", *FRAMED_LAYOUTS})
+LAYOUTS = frozenset(get_args(ClipLayout))
 
 
 def _webcam_crop(source: Path, framing: FramingPlan | None) -> str:

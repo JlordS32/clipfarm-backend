@@ -2,8 +2,11 @@ import os
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
+from pydantic import TypeAdapter
+
 from clip_factory.app.components import ComponentConfig, validate_component_config
 from clip_factory.features.jobs import QueuePolicy
+from clip_factory.features.processing import DEFAULT_CLIP_LAYOUT, ClipLayoutPreference
 from clip_factory.features.settings import (
     MAXIMUM_MANUAL_CLIPS,
     MAXIMUM_RUNNING_SCANS,
@@ -35,6 +38,7 @@ class ServiceSettings:
     manual_max_clips: int = 20
     max_running_scans: int = 1
     default_model: str = "gpt-5.6-sol"
+    default_clip_layout: ClipLayoutPreference = DEFAULT_CLIP_LAYOUT
 
     def __post_init__(self) -> None:
         validate_component_config(ComponentConfig(self.detector_id, self.ranker_id))
@@ -101,4 +105,7 @@ class ServiceSettings:
                 os.getenv("CLIPFARM_MAX_RUNNING_SCANS", str(defaults.max_running_scans))
             ),
             default_model=os.getenv("CLIPFARM_DEFAULT_MODEL", defaults.default_model),
+            default_clip_layout=TypeAdapter(ClipLayoutPreference).validate_python(
+                os.getenv("CLIPFARM_DEFAULT_CLIP_LAYOUT", defaults.default_clip_layout)
+            ),
         )

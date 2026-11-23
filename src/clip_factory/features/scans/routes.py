@@ -7,6 +7,7 @@ from fastapi import FastAPI, Header, HTTPException, Query
 from .contracts import (
     DEFAULT_PAGE_SIZE,
     MAXIMUM_PAGE_SIZE,
+    ClipLayoutCommand,
     PickCommand,
     RenameCommand,
     ScanRequest,
@@ -55,6 +56,10 @@ def register_scan_routes(app: FastAPI, scans: ScanService, sanitize: Callable[[A
     @app.post("/v1/scans/{scan_id}/webcam")
     def set_webcam_box(scan_id: str, command: WebcamBoxCommand) -> Any:
         return sanitize(scans.set_webcam_box(scan_id, command.box))
+
+    @app.post("/v1/scans/{scan_id}/layout")
+    def set_clip_layout(scan_id: str, command: ClipLayoutCommand) -> Any:
+        return sanitize(scans.set_clip_layout(scan_id, command.layout))
 
     @app.post("/v1/scans/{scan_id}/picks")
     def pick_candidates(scan_id: str, command: PickCommand) -> Any:

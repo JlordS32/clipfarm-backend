@@ -11,6 +11,7 @@ from clip_factory.app.components import (
 )
 from clip_factory.app.pipeline.artifacts import StageArtifacts
 from clip_factory.app.pipeline.editing import (
+    apply_clip_layout,
     assessment_disposition,
     render_clip,
     render_preview,
@@ -40,12 +41,14 @@ from clip_factory.features.imports import (
 )
 from clip_factory.features.jobs import InvocationBudgetExhausted, JobQueue
 from clip_factory.features.processing import (
+    FRAMED_LAYOUTS,
     FRAMING_ESTIMATOR_ID,
     Transcript,
     WebcamBoxFramingEstimator,
     Word,
     validate_render,
 )
+from clip_factory.features.scans import recording_clip_layout
 from clip_factory.features.storage import FilesystemArtifactStore
 
 
@@ -187,6 +190,16 @@ class StageActions:
         )
         decision = Decision.model_validate(self.context["decision"])
         validate_decision(decision, packet)
+        preference = self.settings.default_clip_layout
+        scan_id = (self.claim["source_metadata"].get("origin") or {}).get("scan_id")
+        if scan_id:
+            with self.queue.db.connection() as connection:
+                preference = recording_clip_layout(connection, scan_id) or preference
+        if preference in FRAMED_LAYOUTS:
+            packet = with_recording_box(
+                packet, *(recording_box(self.queue.db, self.claim["run_id"]) or (None, None))
+            )
+        decision = apply_clip_layout(decision, packet, preference)
         transcript = Transcript.model_validate(
             self.artifacts.load(self.context["transcript_artifact_id"])
         )

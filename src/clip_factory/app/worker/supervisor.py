@@ -40,6 +40,7 @@ class StageProcess:
             CLIPFARM_ARTIFACT_ROOT=str(settings.artifact_root.resolve()),
             CLIPFARM_WORK_ROOT=str(settings.work_root.resolve()),
             CLIPFARM_EDITORIAL_ENABLED=str(settings.editorial_enabled).lower(),
+            CLIPFARM_DEFAULT_CLIP_LAYOUT=settings.default_clip_layout,
         )
         ensure_worker_containment()
         self.log = (self.workspace / "process.log").open("w", encoding="utf-8")

@@ -31,7 +31,7 @@ Use the actual database credentials in place of the example. The `clipfarm` serv
 | `CLIPFARM_MANUAL_MAX_CLIPS` | `20` (1-200); most candidates a manual recording scan keeps, and so the most clips produced from one scan |
 | `CLIPFARM_MAX_RUNNING_SCANS` | `1` (1-8); concurrent recording scans across scanner processes |
 
-Editorial on/off, the default model, the manual clip cap, concurrent scans and the media slots are first-run defaults: once saved from the Night Studio Settings page (or `POST /v1/settings`), the database value wins and the worker and scanner apply it from their next claim without a restart. Database, token, Twitch credentials, folders and limits stay `.env`-only.
+Editorial on/off, the default model, the default clip layout, the manual clip cap, concurrent scans and the media slots are first-run defaults. Once saved from Night Studio Settings (or `POST /v1/settings`), the database value wins and the worker and scanner apply it from their next claim. `CLIPFARM_DEFAULT_CLIP_LAYOUT` defaults to `auto`. A recording can override it for its upcoming automated renders. Database, token, Twitch credentials, folders and storage limits stay `.env`-only.
 
 The local API binds to `127.0.0.1:8000`. Upload defaults are 128 MiB per file and a 5 GiB artifact-storage budget. Queue policy defaults include 100 pending runs globally, 25 per creator stream, a 24-hour pending age, 120-second leases, three attempts, three editorial invocations per source and one automatic rerender. These are implementation defaults, not measured sustainable production capacity or a guaranteed account allowance.
 

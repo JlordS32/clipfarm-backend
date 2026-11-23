@@ -4,7 +4,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from clip_factory.features.detection import LIVE_SIGNAL_PRODUCER, LiveSignalPolicy
-from clip_factory.features.processing import NormalizedRectangle
+from clip_factory.features.processing import ClipLayoutPreference, NormalizedRectangle
 from clip_factory.features.providers import canonical_recording_url
 
 ScanState = Literal[
@@ -83,6 +83,12 @@ class RenameCommand(BaseModel):
     @classmethod
     def trimmed_name(cls, value: str | None) -> str | None:
         return _trimmed(value)
+
+
+class ClipLayoutCommand(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    layout: ClipLayoutPreference | None
 
 
 class WebcamBoxCommand(BaseModel):

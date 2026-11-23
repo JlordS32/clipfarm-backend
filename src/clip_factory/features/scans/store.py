@@ -6,7 +6,7 @@ from psycopg import Connection
 from psycopg.types.json import Jsonb
 
 from clip_factory.features.jobs import record_event
-from clip_factory.features.processing import NormalizedRectangle
+from clip_factory.features.processing import ClipLayoutPreference, NormalizedRectangle
 from clip_factory.infrastructure.database import Database
 
 from .contracts import (
@@ -333,6 +333,17 @@ class ScanStore:
                     "owner" if box is not None else None,
                     scan_id,
                 ),
+            ).fetchone()
+        if scan is None:
+            raise LookupError("Scan not found")
+        return scan
+
+    def set_clip_layout(self, scan_id: str, layout: ClipLayoutPreference | None) -> Row:
+        with self.db.connection() as connection:
+            scan = connection.execute(
+                "UPDATE recording_scans SET clip_layout=%s,updated_at=now() "
+                "WHERE id=%s AND deleted_at IS NULL RETURNING id,clip_layout",
+                (layout, scan_id),
             ).fetchone()
         if scan is None:
             raise LookupError("Scan not found")

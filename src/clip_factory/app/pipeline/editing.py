@@ -10,6 +10,10 @@ from clip_factory.features.editorial import (
 )
 from clip_factory.features.jobs import QueuePolicy
 from clip_factory.features.processing import (
+    DEFAULT_CLIP_LAYOUT,
+    FRAMED_LAYOUTS,
+    UNFRAMED_LAYOUT_FALLBACK,
+    ClipLayoutPreference,
     ClipRenderer,
     FramingPlan,
     Transcript,
@@ -17,6 +21,21 @@ from clip_factory.features.processing import (
     validate_render,
 )
 from clip_factory.features.storage import ArtifactStore
+
+
+def apply_clip_layout(
+    decision: Decision, packet: EvidencePacket, preference: ClipLayoutPreference
+) -> Decision:
+    if preference == DEFAULT_CLIP_LAYOUT:
+        return decision
+    layout = (
+        UNFRAMED_LAYOUT_FALLBACK
+        if preference in FRAMED_LAYOUTS and not (packet.framing and packet.framing.supported)
+        else preference
+    )
+    updated = decision.model_copy(update={"layout": layout})
+    validate_decision(updated, packet)
+    return updated
 
 
 def render_preview(
@@ -40,7 +59,7 @@ def render_clip(
     framing: FramingPlan | None = None,
 ) -> Path:
     directory.mkdir(parents=True, exist_ok=True)
-    extra = {"framing": framing} if decision.layout in {"react", "stack"} else {}
+    extra = {"framing": framing} if decision.layout in FRAMED_LAYOUTS else {}
     clip = renderer.render(
         source,
         transcript,

@@ -1,8 +1,9 @@
-from typing import Literal, Self
+from typing import Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from clip_factory.features.editorial import Decision, EvidencePacket, validate_decision
+from clip_factory.features.processing import ClipLayout
 from clip_factory.limits import SOURCE_WINDOW_MAX_MS
 
 MAX_CAPTION_CUES = 500
@@ -11,8 +12,6 @@ MAX_POST_CAPTION_CHARACTERS = 1000
 MAX_NOTES_CHARACTERS = 2000
 MAX_EDIT_KEY_CHARACTERS = 200
 MINIMUM_CUE_MS = 10
-
-Layout = Literal["blur", "fill", "react", "stack"]
 
 
 class CaptionCue(BaseModel):
@@ -35,7 +34,7 @@ class ClipEditCommand(BaseModel):
     expected_revision_id: int = Field(gt=0)
     start_ms: int | None = Field(default=None, ge=0, lt=SOURCE_WINDOW_MAX_MS)
     end_ms: int | None = Field(default=None, gt=0, le=SOURCE_WINDOW_MAX_MS)
-    layout: Layout | None = None
+    layout: ClipLayout | None = None
     caption: str | None = Field(default=None, max_length=MAX_POST_CAPTION_CHARACTERS)
     captions: list[CaptionCue] | None = Field(default=None, max_length=MAX_CAPTION_CUES)
     notes: str | None = Field(default=None, min_length=1, max_length=MAX_NOTES_CHARACTERS)
@@ -59,7 +58,7 @@ class ClipEditCommand(BaseModel):
         return self.model_dump(exclude={"expected_revision_id"}, exclude_none=True)
 
 
-def allowed_layouts(packet: EvidencePacket) -> tuple[Layout, ...]:
+def allowed_layouts(packet: EvidencePacket) -> tuple[ClipLayout, ...]:
     return (
         ("blur", "fill", "react", "stack")
         if packet.framing and packet.framing.supported
