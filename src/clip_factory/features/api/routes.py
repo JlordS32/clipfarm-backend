@@ -96,9 +96,14 @@ def register_routes(
     def list_jobs(
         limit: Annotated[int, Query(ge=1, le=MAXIMUM_PAGE_SIZE)] = DEFAULT_PAGE_SIZE,
         before: datetime | None = None,
+        profile_id: Annotated[str | None, Query(min_length=1, max_length=200)] = None,
     ) -> Any:
         return public_data(
-            queue.list_runs(limit=limit, before=before.isoformat() if before else None)
+            queue.list_runs(
+                limit=limit,
+                before=before.isoformat() if before else None,
+                profile_id=profile_id,
+            )
         )
 
     @app.get("/v1/jobs/{run_id}")
@@ -120,8 +125,9 @@ def register_routes(
     def list_clips(
         limit: Annotated[int, Query(ge=1, le=MAXIMUM_PAGE_SIZE)] = DEFAULT_PAGE_SIZE,
         before: Annotated[int | None, Query(gt=0)] = None,
+        profile_id: Annotated[str | None, Query(min_length=1, max_length=200)] = None,
     ) -> Any:
-        return public_data(reviews.list_clips(limit=limit, before=before))
+        return public_data(reviews.list_clips(limit=limit, before=before, profile_id=profile_id))
 
     @app.get("/v1/clips/{run_id}")
     def get_clip(run_id: str) -> Any:

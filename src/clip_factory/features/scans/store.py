@@ -7,6 +7,8 @@ from psycopg.types.json import Jsonb
 
 from clip_factory.features.jobs import record_event
 from clip_factory.features.processing import ClipLayoutPreference, NormalizedRectangle
+from clip_factory.features.providers import ChannelIdentity
+from clip_factory.features.streamers import ensure_profile, lock_profiles
 from clip_factory.infrastructure.database import Database
 
 from .contracts import (
@@ -104,15 +106,33 @@ class ScanStore:
         ).fetchone()
 
     def describe(
-        self, scan_id: str, token: str, *, creator: str, duration_ms: int, scan_end_ms: int
+        self,
+        scan_id: str,
+        token: str,
+        *,
+        creator: str,
+        duration_ms: int,
+        scan_end_ms: int,
+        identity: ChannelIdentity | None = None,
     ) -> None:
         with self.db.connection() as connection:
-            if self._owned(connection, scan_id, token) is None:
+            lock_profiles(connection)
+            scan = self._owned(connection, scan_id, token)
+            if scan is None:
                 raise ScanLeaseLost("Scan lease is no longer active")
+            profile_id = (
+                scan["profile_id"]
+                if scan["profile_assigned"]
+                else ensure_profile(
+                    connection,
+                    name=(identity.name if identity else None) or creator,
+                    identity=identity,
+                )
+            )
             connection.execute(
                 "UPDATE recording_scans SET creator=%s,duration_ms=%s,scan_end_ms=%s,"
-                "updated_at=now() WHERE id=%s",
-                (creator, duration_ms, scan_end_ms, scan_id),
+                "profile_id=%s,updated_at=now() WHERE id=%s",
+                (creator, duration_ms, scan_end_ms, profile_id, scan_id),
             )
 
     def renew(self, scan_id: str, token: str, lease_seconds: int) -> None:
@@ -300,16 +320,23 @@ class ScanStore:
                 scan["webcam_preview_artifact_id"] = preview["media"] if preview else None
         return scan
 
-    def list_scans(self, limit: int = DEFAULT_PAGE_SIZE, before: str | None = None) -> list[Row]:
+    def list_scans(
+        self,
+        limit: int = DEFAULT_PAGE_SIZE,
+        before: str | None = None,
+        profile_id: str | None = None,
+    ) -> list[Row]:
         with self.db.connection() as connection:
             return connection.execute(
-                "SELECT s.id,s.url,s.model,s.name,s.state,s.reason,s.creator,s.duration_ms,"
-                "s.scan_end_ms,s.scanned_through_ms,s.max_candidates,s.suppressed_candidates,"
-                "s.created_at,s.updated_at,s.finished_at,(SELECT count(*) FROM scan_candidates c "
-                "WHERE c.scan_id=s.id) AS candidate_count FROM recording_scans s "
+                "SELECT s.id,s.url,s.model,s.name,s.state,s.reason,s.creator,s.profile_id,"
+                "s.duration_ms,s.scan_end_ms,s.scanned_through_ms,s.max_candidates,"
+                "s.suppressed_candidates,s.created_at,s.updated_at,s.finished_at,"
+                "(SELECT count(*) FROM scan_candidates c WHERE c.scan_id=s.id) AS candidate_count "
+                "FROM recording_scans s "
                 "WHERE s.deleted_at IS NULL AND (%s::timestamptz IS NULL OR s.created_at<%s::timestamptz) "
+                "AND (%s::text IS NULL OR s.profile_id=%s) "
                 "ORDER BY s.created_at DESC,s.id DESC LIMIT %s",
-                (before, before, max(1, min(limit, MAXIMUM_PAGE_SIZE))),
+                (before, before, profile_id, profile_id, max(1, min(limit, MAXIMUM_PAGE_SIZE))),
             ).fetchall()
 
     def rename(self, scan_id: str, name: str | None) -> Row:

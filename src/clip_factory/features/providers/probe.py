@@ -27,6 +27,14 @@ MetadataProbe = Callable[[str], ProbeResult]
 
 
 def probe_metadata(url: str) -> ProbeResult:
+    return _probe(url, ["--no-playlist", "--format", MEDIA_FORMAT])
+
+
+def probe_channel_metadata(url: str) -> ProbeResult:
+    return _probe(url, ["--flat-playlist", "--ignore-no-formats-error"], allow_playlist=True)
+
+
+def _probe(url: str, options: list[str], *, allow_playlist: bool = False) -> ProbeResult:
     command = [
         sys.executable,
         "-m",
@@ -37,7 +45,6 @@ def probe_metadata(url: str) -> ProbeResult:
         "--no-remote-components",
         "--no-cookies-from-browser",
         "--no-cache-dir",
-        "--no-playlist",
         "--playlist-end",
         "1",
         "--no-live-from-start",
@@ -50,8 +57,7 @@ def probe_metadata(url: str) -> ProbeResult:
         "0",
         "--extractor-retries",
         "0",
-        "--format",
-        MEDIA_FORMAT,
+        *options,
         "--",
         url,
     ]
@@ -106,6 +112,8 @@ def probe_metadata(url: str) -> ProbeResult:
         metadata = json.loads(output)
     except (ValueError, UnicodeError):
         raise ProviderError("invalid_provider_response") from None
-    if not isinstance(metadata, dict) or metadata.get("_type") in {"playlist", "multi_video"}:
+    if not isinstance(metadata, dict) or (
+        not allow_playlist and metadata.get("_type") in {"playlist", "multi_video"}
+    ):
         raise ProviderError("invalid_provider_response")
     return ProbeResult(metadata)

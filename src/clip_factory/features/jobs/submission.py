@@ -4,6 +4,7 @@ from uuid import uuid4
 from psycopg import Connection
 from psycopg.types.json import Jsonb
 
+from clip_factory.features.streamers import bind_run_profile, lock_profiles
 from clip_factory.infrastructure.database import Database
 
 from .errors import QueueCapacityReached
@@ -26,6 +27,7 @@ def submit(
         raise ValueError("Source, stream and idempotency key are required")
     with db.connection() as connection:
         lock_admission(connection)
+        lock_profiles(connection)
         if admission_guard is not None:
             admission_guard(connection)
         previous = connection.execute(
@@ -58,8 +60,10 @@ def submit(
             "INSERT INTO streams(stream_key) VALUES(%s) ON CONFLICT DO NOTHING", (stream_key,)
         )
         run_id = str(uuid4())
+        source_metadata, profile_id = bind_run_profile(connection, source_metadata)
         connection.execute(
-            "INSERT INTO runs(id,idempotency_key,source_id,source_metadata,snapshot,stream_key) VALUES(%s,%s,%s,%s,%s,%s)",
+            "INSERT INTO runs(id,idempotency_key,source_id,source_metadata,snapshot,stream_key,profile_id) "
+            "VALUES(%s,%s,%s,%s,%s,%s,%s)",
             (
                 run_id,
                 idempotency_key,
@@ -67,6 +71,7 @@ def submit(
                 Jsonb(source_metadata),
                 Jsonb(snapshot),
                 stream_key,
+                profile_id,
             ),
         )
         register_artifacts(connection, run_id, source_metadata.get("artifacts", []), "source")

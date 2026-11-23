@@ -1,4 +1,11 @@
+from .channel_profiles import (
+    channel_page_url,
+    normalized_channel,
+    resolve_channel_link,
+    resolve_youtube_channel,
+)
 from .contracts import (
+    ChannelIdentity,
     ChatAvailability,
     ChatBatch,
     ChatEvent,
@@ -15,6 +22,7 @@ from .twitch import TwitchCredentials, TwitchProvider, twitch_channel_url
 from .youtube import YouTubeProvider, youtube_channel_url
 
 __all__ = [
+    "ChannelIdentity",
     "ChatAvailability",
     "ChatBatch",
     "ChatEvent",
@@ -30,8 +38,12 @@ __all__ = [
     "UnavailableChatSource",
     "YouTubeProvider",
     "canonical_recording_url",
+    "channel_page_url",
+    "normalized_channel",
     "probe_metadata",
+    "resolve_channel_link",
     "resolve_recording",
+    "resolve_youtube_channel",
     "twitch_channel_url",
     "youtube_channel_url",
 ]

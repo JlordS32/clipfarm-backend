@@ -12,22 +12,29 @@ class ClipReviews:
     def __init__(self, db: Database) -> None:
         self.db = db
 
-    def list_clips(self, limit: int = PAGE_SIZE, before: int | None = None) -> list[dict[str, Any]]:
+    def list_clips(
+        self,
+        limit: int = PAGE_SIZE,
+        before: int | None = None,
+        profile_id: str | None = None,
+    ) -> list[dict[str, Any]]:
         with self.db.connection() as connection:
             return connection.execute(
                 "SELECT r.id AS run_id,r.state,r.disposition,r.current_revision_id,"
-                "r.approved_revision_id,c.artifact_id,c.decision,c.technical,c.assessment,c.created_at "
+                "r.approved_revision_id,r.profile_id,c.artifact_id,c.decision,c.technical,"
+                "c.assessment,c.created_at "
                 "FROM runs r JOIN clip_revisions c ON c.id=r.current_revision_id "
                 "WHERE r.deleted_at IS NULL AND r.clip_deleted_at IS NULL "
-                "AND (%s::bigint IS NULL OR c.id<%s) ORDER BY c.id DESC LIMIT %s",
-                (before, before, max(1, min(limit, MAX_PAGE_SIZE))),
+                "AND (%s::bigint IS NULL OR c.id<%s) AND (%s::text IS NULL OR r.profile_id=%s) "
+                "ORDER BY c.id DESC LIMIT %s",
+                (before, before, profile_id, profile_id, max(1, min(limit, MAX_PAGE_SIZE))),
             ).fetchall()
 
     def get_clip(self, run_id: str) -> dict[str, Any] | None:
         with self.db.connection() as connection:
             run = connection.execute(
-                "SELECT id AS run_id,state,disposition,current_revision_id,approved_revision_id "
-                "FROM runs WHERE id=%s AND current_revision_id IS NOT NULL "
+                "SELECT id AS run_id,state,disposition,current_revision_id,approved_revision_id,"
+                "profile_id FROM runs WHERE id=%s AND current_revision_id IS NOT NULL "
                 "AND deleted_at IS NULL AND clip_deleted_at IS NULL",
                 (run_id,),
             ).fetchone()

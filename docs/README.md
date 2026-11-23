@@ -19,6 +19,7 @@ Active documentation describes the current local backend and the next separately
 | [Evaluation guide](evaluation-guide.md) | Existing-report analysis and explicit bounded evaluations |
 | [Editorial rubric](evaluation/editorial-rubric.md) | Independent labels and quality-review requirements |
 | [Framing](framing.md) | Conservative webcam-region estimation and supported layouts |
+| [Detection roadmap](detection-roadmap.md) | Proposed dialogue, payoff ranking and chat nominators for Find moments; Claude Code owns implementation |
 | [Follow-up](todo.md) | Outstanding decisions and deferred work |
 | [Attribution](references/upstream.md) | Upstream source and required license notice |
 

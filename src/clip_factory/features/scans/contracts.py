@@ -113,6 +113,12 @@ def _trimmed(value: str | None) -> str | None:
     return value.strip() or None
 
 
+class ScanStreamerCommand(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    profile_id: str | None = Field(min_length=1, max_length=200)
+
+
 class PickCommand(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 

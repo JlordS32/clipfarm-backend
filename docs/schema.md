@@ -1,6 +1,6 @@
 # Database schema
 
-Current PostgreSQL schema after migrations 001-015. This document is a source of truth for table meaning, ownership and allowed values. The executable source is [the migrations](../src/clip_factory/infrastructure/migrations/).
+Current PostgreSQL schema after migrations 001-017. This document is a source of truth for table meaning, ownership and allowed values. The executable source is [the migrations](../src/clip_factory/infrastructure/migrations/).
 
 ## Migrations
 
@@ -26,6 +26,7 @@ Current PostgreSQL schema after migrations 001-015. This document is a source of
 | 13 | `013_dashboard_changes.sql` | Transactional dashboard change feed with commit-ordered cursors |
 | 14 | `014_recording_webcam_box.sql` | Webcam box shared by every clip of a recording |
 | 15 | `015_recording_clip_layout.sql` | Per-recording layout preference and dashboard change events |
+| 16 | `016_streamer_profiles.sql` | Streamer profiles and links from watches, scans and runs |
 
 ## Ownership
 
@@ -36,7 +37,7 @@ Each table has one owning feature that writes it. Other features go through the 
 | `jobs`           | `streams`, `runs`, `jobs`, `submission_commands`, `invocations`, `account_state`, `events`, `artifacts`, `artifact_references`, `clip_revisions` |
 | `clips`          | `reviews`; also updates `runs.approved_revision_id`/`disposition` for the reviewed revision and records events through `jobs.record_event`                   |
 | `storage`        | Tombstones and deletes `artifacts` rows during retention                                                                                                           |
-| `streamers`      | `watched_channels`, `observer_leadership`, `capture_sessions`                                                                                                  |
+| `streamers`      | `streamer_profiles`, `watched_channels`, `observer_leadership`, `capture_sessions`                                                                                                  |
 | `capture`        | `capture_segments`, `capture_windows`; reads/marks `capture_sessions` only through the injected `SessionLedger` that streamers provides                      |
 | `detection`      | `live_signal_state`                                                                                                                                                |
 | `scans`          | `recording_scans`, `scan_candidates`; queues production only through the `imports` manual video-link submission and reads run summaries through `JobQueue`        |
@@ -65,6 +66,10 @@ erDiagram
     capture_sessions ||--o{ capture_windows : "session_id"
     capture_sessions ||--o| live_signal_state : "session_id"
     recording_scans ||--o{ scan_candidates : "scan_id"
+    streamer_profiles ||--o{ watched_channels : "profile_id"
+    streamer_profiles ||--o{ streamer_channels : "profile_id"
+    streamer_profiles ||--o{ recording_scans : "profile_id"
+    streamer_profiles ||--o{ runs : "profile_id"
 ```
 
 `capture_windows.source_id`/`run_id`, `invocations.source_id` and `scan_candidates.run_id` are soft references without foreign keys.
@@ -89,10 +94,11 @@ One processing request for one source and pipeline snapshot.
 | `id`                         | text PK                            | UUID                                                                                                                                                               |
 | `idempotency_key`            | text, unique                       | First submission key; later keys live in `submission_commands`                                                                                                   |
 | `source_id`                  | text                               | Source manifest artifact digest, or a video-link window hash                                                                                                       |
-| `source_metadata`            | jsonb                              | Source manifest (credit, media artifact, optional `capture_context`, `artifacts`) or `video_link` (plus `origin` with `scan_id`, `candidate_id`, `anchor_ms` for scan picks); `prepare` merges `fetched_source`                     |
+| `source_metadata`            | jsonb                              | Source manifest (credit, media artifact, optional `capture_context`, `artifacts`) or `video_link` (plus `origin` with `scan_id`, `candidate_id`, `anchor_ms` for scan picks); `prepare` merges `fetched_source`; `profile_id` is copied here as well as the column |
 | `snapshot`                   | jsonb                              | Pipeline configuration snapshot (`pipeline_version`, model, component IDs, limits, package versions); validated against the installed pipeline before each stage |
 | `context`                    | jsonb, default `{}`              | Accumulated stage results                                                                                                                                          |
 | `stream_key`                 | text FK `streams`                |                                                                                                                                                                    |
+| `profile_id`                 | text FK `streamer_profiles`, null | Copied from the scan, watch or creator credit so clip and job lists can filter without joining scans |
 | `state`                      | text, default `queued`           | See [run and job states](#run-and-job-states)                                                                                                                       |
 | `disposition`                | text, null                         | Latest editorial or review outcome, see [dispositions](#dispositions)                                                                                               |
 | `rerenders`                  | integer, default 0                 | Reserved rerender budget, capped by `QueuePolicy.max_rerenders`                                                                                                  |
@@ -214,7 +220,33 @@ One rendered clip per `(run_id, revision)`.
 | `action`      | text, check `approve`/`reject`/`changes_requested` | `approve` sets `runs.approved_revision_id`                                  |
 | `created_at`  | timestamptz                                              |                                                                                 |
 
-## Live observation (`streamers` feature)
+## Streamer profiles (`streamers` feature)
+
+### `streamer_profiles`
+
+One owner-facing identity for a creator. Watches, recorded sources, and live capture jobs use linked provider identities when available. The normalized source name remains a fallback after a display-name edit. Merge transfers channel links, watches, scans and runs to the target before deleting the source profile.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | text PK | UUID |
+| `name` | text, 1-200 characters | Owner-visible label |
+| `name_key` | text, 1-600 characters | Original normalized lookup key, indexed and non-unique |
+| `notes` | text, null, at most 2000 characters | Owner notes |
+| `avatar_override` | text, null, at most 32,768 characters | Custom WebP data URL |
+| `created_at`, `updated_at` | timestamptz | |
+
+### `streamer_channels`
+
+Stores one link per provider identity. YouTube links prefer a stable UC ID and can also retain a handle. Removing a link clears its profile reference and preserves the identity so scans respect the removal.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | text PK | UUID used by edit and remove commands |
+| `profile_id` | text FK `streamer_profiles`, null | Null for owner-removed links |
+| `provider`, `channel_id` | text | Unique together |
+| `handle` | text, null | YouTube alias, unique when present |
+| `name`, `avatar_url` | text, null | Public channel metadata |
+| `created_at` | timestamptz | |
 
 ### `watched_channels`
 
@@ -237,6 +269,7 @@ Configured channel plus its latest observation and capture intent.
 | `intent_reason`                    | text                                         | Public reason code, e.g. `not_observed`, `capture_disabled`                                 |
 | `broadcast_id`, `original_url`   | text, null                                   | Current broadcast identity                                                                      |
 | `created_at`, `updated_at`       | timestamptz                                  |                                                                                                 |
+| `profile_id`                     | text FK `streamer_profiles`, null            | Auto-attached from the watch's creator and channel                                              |
 
 ### `observer_leadership`
 
@@ -322,6 +355,8 @@ One owner-requested scan of a public YouTube recording or Twitch VOD. The scanne
 | `state` | text, check | `queued`, `scanning`, `ready` (full coverage, candidates found), `no_candidates` (full coverage, none found), `partial` (some coverage missing), `failed` (no usable coverage), `cancelled` |
 | `reason` | text, null | `recording_unavailable`, `media_unavailable`, `scan_time_limit`, `recording_length_limit`, `coverage_gaps`, `owner_cancelled` |
 | `creator`, `duration_ms` | text, bigint; null | From the provider when the scan starts |
+| `profile_id` | text FK `streamer_profiles`, null | Auto-attached from the recording's creator and channel when the scan starts; the owner can reassign it |
+| `profile_assigned` | boolean, default false | Preserves an explicit owner assignment or detachment during scan initialization |
 | `scan_end_ms` | bigint, null | End of the planned range: the recording duration capped by `ScanPolicy.max_recording_ms` (12 hours) |
 | `scanned_through_ms` | bigint, default 0 | Resume checkpoint; everything before it is committed as coverage or a gap |
 | `coverage` | jsonb, default `[]` | Scanned intervals as `[start_ms, end_ms]` pairs, contiguous chunks merged |

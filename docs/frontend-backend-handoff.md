@@ -14,7 +14,12 @@ The backend does not enable permissive browser CORS. Use a same-origin developme
 | `GET /v1/live/status` | Observer lease/status, watches, recent sessions with aggregate segment/window state and persisted detector watermark/reason, explicit chat capability |
 | `POST /v1/scans`, `GET /v1/scans`, `GET /v1/scans/{id}` | "Find moments" for a pasted recording link; scan state, coverage, gaps and candidates with their production run summaries |
 | `POST /v1/scans/{id}/picks`, `POST /v1/scans/{id}/cancel` | "Create clips" for selected candidate IDs, with a per-candidate result; cancel keeps found candidates |
-| Existing `/v1/jobs`, `/v1/clips`, `/v1/artifacts`, review routes | Continue using the current saved-source contracts; live candidates enter the same queue |
+| Existing `/v1/jobs`, `/v1/clips`, `/v1/artifacts`, review routes | Continue using the current saved-source contracts; live candidates enter the same queue. List jobs, clips and scans with `profile_id` to group by streamer. |
+| `GET /v1/streamers`, `GET /v1/streamers/{id}` | Profile list with recording/clip/watch counts, and a detail that includes linked watches and recent recordings |
+| `POST /v1/streamers/{id}`, `POST /v1/streamers/merge` | Rename or notes; merge source into target |
+| `POST /v1/scans/{id}/streamer` | Attach or detach a recording from a profile |
+
+Keep creator attribution strings for display. Use `profile_id` as the grouping key. Offer a Streamers page and filter chips on Recordings, Clips and Clip jobs. Do not treat live `allowed_categories` as streamer tags.
 
 Manual scans: offer "Find moments" next to the existing time-range import. Show "Awaiting your picks" for `ready` and `partial` scans that have candidates, and keep it across reloads, since candidates persist until picked. Show `no_candidates` (full coverage, nothing found), `partial` (show `coverage` intervals and `gaps` reasons; candidates are still usable) and `failed` (`reason`) as distinct outcomes. Candidate `start_ms`/`end_ms` are original recording timestamps; `evidence.summary` explains why it was proposed, and `preview_url` opens the recording at the window start. "Create clips" posts the selected IDs: `queued` and `existing` return a `run_id`, `waiting` means queue capacity is full and the backend queues it later, and `failed` means pick it again. Group each candidate's `run` (state, disposition, `current_revision_id`) under the recording; finished clips use the existing exact-revision review. A failed or rejected run stays attached to its candidate.
 

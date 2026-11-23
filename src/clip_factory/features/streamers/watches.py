@@ -8,8 +8,10 @@ from psycopg.types.json import Jsonb
 
 from clip_factory.infrastructure.database import Database
 
+from .channels import lock_profiles
 from .contracts import Observation, ObserverPolicy, WatchConfig
 from .leadership import STREAMERS_LOCK, require_leadership
+from .profiles import ensure_profile
 
 Row = dict[str, Any]
 
@@ -18,6 +20,7 @@ def upsert_watch(database: Database, config: WatchConfig, policy: ObserverPolicy
     config = WatchConfig.model_validate(config.model_dump())
     with database.connection() as connection:
         connection.execute("SELECT pg_advisory_xact_lock(%s)", (STREAMERS_LOCK,))
+        lock_profiles(connection)
         existing = connection.execute(
             "SELECT id FROM watched_channels WHERE provider=%s AND channel_id=%s",
             (config.provider, config.channel_id),
@@ -26,12 +29,15 @@ def upsert_watch(database: Database, config: WatchConfig, policy: ObserverPolicy
         assert count is not None
         if existing is None and count["count"] >= policy.max_watches:
             raise ValueError("Configured watch capacity is exhausted")
+        profile_id = ensure_profile(
+            connection, name=config.creator, provider=config.provider, channel_id=config.channel_id
+        )
         row = connection.execute(
-            "INSERT INTO watched_channels(id,provider,channel_id,config,enabled,candidate_enabled) "
-            "VALUES(%s,%s,%s,%s,%s,%s) ON CONFLICT(provider,channel_id) DO UPDATE "
+            "INSERT INTO watched_channels(id,provider,channel_id,config,enabled,candidate_enabled,profile_id) "
+            "VALUES(%s,%s,%s,%s,%s,%s,%s) ON CONFLICT(provider,channel_id) DO UPDATE "
             "SET config=EXCLUDED.config,enabled=EXCLUDED.enabled,"
             "candidate_enabled=EXCLUDED.candidate_enabled,next_check_at=clock_timestamp(),"
-            "updated_at=clock_timestamp() RETURNING *",
+            "profile_id=EXCLUDED.profile_id,updated_at=clock_timestamp() RETURNING *",
             (
                 str(uuid4()),
                 config.provider,
@@ -39,6 +45,7 @@ def upsert_watch(database: Database, config: WatchConfig, policy: ObserverPolicy
                 Jsonb(config.model_dump(mode="json")),
                 config.enabled,
                 config.candidate_enabled,
+                profile_id,
             ),
         ).fetchone()
         assert row is not None

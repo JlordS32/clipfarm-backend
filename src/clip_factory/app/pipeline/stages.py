@@ -94,7 +94,9 @@ class StageActions:
                 media_id = self.artifacts.put(path, "source")
             finally:
                 path.unlink(missing_ok=True)
-            fetched = {"media_artifact_id": media_id, "credit": asdict(credit)}
+            fetched = {"media_artifact_id": media_id, "credit": credit.provenance()}
+            if credit.source_channel is not None:
+                fetched["source_channel"] = asdict(credit.source_channel)
         else:
             credit = SourceCredit(**metadata["credit"])
             media_id = metadata["media_artifact_id"]

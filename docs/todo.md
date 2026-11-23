@@ -1,6 +1,6 @@
 # Current follow-up
 
-Updated 21 November 2026. Implemented backend behavior is summarized in [status](project-status.md); this list contains outstanding work only.
+Updated 23 November 2026. Implemented backend behavior is summarized in [status](project-status.md); this list contains outstanding work only.
 
 ## Before ongoing use
 
@@ -11,7 +11,11 @@ Updated 21 November 2026. Implemented backend behavior is summarized in [status]
 
 ## Next workstream
 
-- [ ] Implement the separately delegated frontend for watch configuration, operational status, "Find moments" scans and picks, authenticated playback and exact-revision review using [the API](api.md) and [handoff](frontend-backend-handoff.md).
+- [ ] Claude Code: implement the proposed Find-moments nominators and payoff ranker in [the detection roadmap](detection-roadmap.md). Audio-only scanning stays until that work is selected and shipped.
+
+## Streamer profiles
+
+Implemented: recordings, clip jobs and clips group under auto-created streamer profiles. See [the API](api.md) and [schema](schema.md). Night Studio lists Streamers and can filter recordings, clips and clip jobs by `profile_id`.
 
 ## Deferred or optional
 

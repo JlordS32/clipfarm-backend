@@ -162,4 +162,6 @@ def fetch_video_window(
         or abs(media.duration_ms - duration_ms) > DURATION_TOLERANCE_MS
     ):
         raise ValueError("Retrieved media does not match the requested window")
-    return SourceCredit(recording.creator, request.url, request.start_ms)
+    return SourceCredit(
+        recording.creator, request.url, request.start_ms, recording.channel_identity
+    )

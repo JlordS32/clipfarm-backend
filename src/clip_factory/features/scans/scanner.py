@@ -12,7 +12,13 @@ from clip_factory.features.detection import (
 )
 from clip_factory.features.imports import transfer_audio
 from clip_factory.features.processing import pcm_energy
-from clip_factory.features.providers import ProviderError, RecordedMedia, resolve_recording
+from clip_factory.features.providers import (
+    ProviderError,
+    RecordedMedia,
+    resolve_recording,
+    resolve_youtube_channel,
+)
+from clip_factory.features.streamers import channel_needs_avatar
 
 from .contracts import MILLISECONDS_PER_SECOND, CandidateWindow, ScanLeaseLost, ScanPolicy
 from .merging import merge_proposals
@@ -63,6 +69,18 @@ class RecordingScanner:
                 self.store.finish(scan_id, token, state, "recording_unavailable")
                 return state
             if scan["duration_ms"] is None:
+                identity = recording.channel_identity
+                if (
+                    not scan["profile_assigned"]
+                    and identity is not None
+                    and identity.provider == "youtube"
+                    and channel_needs_avatar(self.store.db, identity)
+                ):
+                    self.store.renew(scan_id, token, self.policy.lease_seconds)
+                    try:
+                        identity = resolve_youtube_channel(identity)
+                    except ProviderError:
+                        pass
                 scan_end_ms = min(recording.duration_ms, self.policy.max_recording_ms)
                 self.store.describe(
                     scan_id,
@@ -70,6 +88,7 @@ class RecordingScanner:
                     creator=recording.creator,
                     duration_ms=recording.duration_ms,
                     scan_end_ms=scan_end_ms,
+                    identity=identity,
                 )
                 scan = {**scan, "duration_ms": recording.duration_ms, "scan_end_ms": scan_end_ms}
             return self._scan_chunks(scan, recording, max_chunks)

@@ -144,7 +144,7 @@ class SourceRegistrar:
                 manifest: dict[str, object] = {
                     "schema_version": 1,
                     "media_artifact_id": media_id,
-                    "credit": asdict(credit),
+                    "credit": credit.provenance(),
                 }
                 if capture_context is not None:
                     manifest["capture_context"] = capture_context.model_dump(mode="json")

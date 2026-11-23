@@ -202,8 +202,8 @@ class RecordingScanTests(unittest.TestCase):
     def setUp(self) -> None:
         with self.db.connection() as connection:
             connection.execute(
-                "TRUNCATE recording_scans,scan_candidates,streams,account_state,events "
-                "RESTART IDENTITY CASCADE"
+                "TRUNCATE recording_scans,scan_candidates,streams,account_state,events,"
+                "streamer_profiles RESTART IDENTITY CASCADE"
             )
             connection.execute("INSERT INTO account_state(id) VALUES(1)")
         temporary = tempfile.TemporaryDirectory()

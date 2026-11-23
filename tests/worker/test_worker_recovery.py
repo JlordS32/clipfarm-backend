@@ -348,7 +348,7 @@ class WorkerQueueCrashRecoveryTests(unittest.TestCase):
             self.assertEqual(recovered["id"], old_claim["id"])
             self.assertEqual(recovered["attempts"], 2)
             self.assertNotEqual(recovered["lease_token"], old_claim["lease_token"])
-            self.assertEqual(recovered["source_metadata"], metadata)
+            self.assertEqual(recovered["source_metadata"], run["source_metadata"])
             self.assertEqual(recovered["snapshot"], snapshot)
             self.assertEqual(store.path_for(artifact_id).read_bytes(), source_bytes)
             self.assertFalse(

@@ -1,6 +1,6 @@
 # Current architecture
 
-21 November 2026. Backend through P5 is implemented locally. Frontend is the next separate workstream; Discord, unattended pilots and deployment are deferred. Product intent and release boundaries are in [the PRD](PRD.md).
+23 November 2026. Backend through P5 is implemented locally. Streamer profiles group watches, recordings and clips. Frontend is the next separate workstream; Discord, unattended pilots and deployment are deferred. Product intent and release boundaries are in [the PRD](PRD.md).
 
 ```mermaid
 flowchart LR
@@ -29,7 +29,7 @@ flowchart LR
 
 | Module                        | Owns                                                                                                                                                |
 | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `streamers`                 | Watch policies, observations/freshness, capture intent, observer leadership and recorder sessions                                                   |
+| `streamers`                 | Streamer profiles, watch policies, observations/freshness, capture intent, observer leadership and recorder sessions                                                   |
 | `providers`                 | YouTube/Twitch metadata/media adapters and explicit chat capability contracts                                                                       |
 | `capture`                   | Native recording, segment manifests, pins, continuity, raw retention and source extraction                                                          |
 | `detection`                 | Saved-source proposals/ranking and bounded persisted live audio-change state                                                                        |

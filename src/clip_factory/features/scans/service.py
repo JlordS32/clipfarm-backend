@@ -35,8 +35,13 @@ class ScanService:
             raise ValueError("An idempotency key is required")
         return self.store.create(request, key, self.max_candidates(), self.policy.descriptor())
 
-    def list_scans(self, limit: int = DEFAULT_PAGE_SIZE, before: str | None = None) -> list[Row]:
-        return self.store.list_scans(limit=limit, before=before)
+    def list_scans(
+        self,
+        limit: int = DEFAULT_PAGE_SIZE,
+        before: str | None = None,
+        profile_id: str | None = None,
+    ) -> list[Row]:
+        return self.store.list_scans(limit=limit, before=before, profile_id=profile_id)
 
     def cancel(self, scan_id: str) -> Row:
         return self.store.cancel(scan_id)

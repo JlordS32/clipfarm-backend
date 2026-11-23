@@ -3,10 +3,10 @@ import re
 from dataclasses import dataclass
 from urllib.parse import parse_qs, urlsplit
 
-from .contracts import ResolvedMedia
+from .contracts import ChannelIdentity, ResolvedMedia
 from .probe import MetadataProbe, probe_metadata
-from .twitch import TWITCH_MEDIA_DOMAINS
-from .youtube import VIDEO_ID, YOUTUBE_MEDIA_DOMAINS, select_media
+from .twitch import TWITCH_LOGIN, TWITCH_MEDIA_DOMAINS
+from .youtube import CHANNEL_ID, HANDLE, VIDEO_ID, YOUTUBE_MEDIA_DOMAINS, select_media
 
 YOUTUBE_HOSTS = {"youtube.com", "www.youtube.com", "m.youtube.com"}
 TWITCH_HOSTS = {"twitch.tv", "www.twitch.tv"}
@@ -40,6 +40,47 @@ class RecordedMedia:
     media: ResolvedMedia
     creator: str
     duration_ms: int
+    provider: str | None = None
+    channel_id: str | None = None
+    channel_handle: str | None = None
+
+    @property
+    def channel_identity(self) -> ChannelIdentity | None:
+        if self.channel_id is None:
+            return None
+        if self.provider == "youtube":
+            return ChannelIdentity("youtube", self.channel_id, self.channel_handle)
+        if self.provider == "twitch":
+            return ChannelIdentity("twitch", self.channel_id)
+        return None
+
+
+def youtube_handle(data: dict[str, object]) -> str | None:
+    for key in ("uploader_id", "channel", "uploader"):
+        value = data.get(key)
+        if isinstance(value, str) and HANDLE.fullmatch(value.casefold()):
+            return value.casefold()
+    return None
+
+
+def recording_identity(canonical: str, data: dict[str, object]) -> ChannelIdentity | None:
+    if canonical.startswith("https://www.youtube.com/"):
+        channel = data.get("channel_id")
+        handle = youtube_handle(data)
+        if isinstance(channel, str) and CHANNEL_ID.fullmatch(channel):
+            return ChannelIdentity("youtube", channel, handle)
+        return ChannelIdentity("youtube", handle) if handle else None
+    for key in ("uploader_id", "channel"):
+        login = data.get(key)
+        if isinstance(login, str) and TWITCH_LOGIN.fullmatch(login.casefold()):
+            return ChannelIdentity("twitch", login.casefold())
+    return None
+
+
+def recording_channel(canonical: str, data: dict[str, object]) -> tuple[str, str | None]:
+    identity = recording_identity(canonical, data)
+    provider = "youtube" if canonical.startswith("https://www.youtube.com/") else "twitch"
+    return provider, identity.channel_id if identity else None
 
 
 def resolve_recording(url: str, probe: MetadataProbe = probe_metadata) -> RecordedMedia:
@@ -64,6 +105,12 @@ def resolve_recording(url: str, probe: MetadataProbe = probe_metadata) -> Record
         "YouTube" if youtube else "Twitch",
     )
     domains = YOUTUBE_MEDIA_DOMAINS if youtube else TWITCH_MEDIA_DOMAINS
+    identity = recording_identity(canonical, data)
     return RecordedMedia(
-        select_media(data, video_id, canonical, domains), creator, round(duration * 1000)
+        select_media(data, video_id, canonical, domains),
+        creator,
+        round(duration * 1000),
+        identity.provider if identity else ("youtube" if youtube else "twitch"),
+        identity.channel_id if identity else None,
+        identity.handle if identity else None,
     )

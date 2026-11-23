@@ -175,7 +175,7 @@ class NativeProcessingRecoveryTests(unittest.TestCase):
         self.assertEqual(store.path_for(artifact_id).stat().st_size, source_size)
         interrupted = queue.get_run(run["id"])
         assert interrupted is not None
-        self.assertEqual(interrupted["source_metadata"], metadata)
+        self.assertEqual(interrupted["source_metadata"], run["source_metadata"])
         self.assertIsNone(interrupted["current_revision_id"])
         self.assertNotIn("recovered_artifact_id", interrupted["context"])
         self.assertEqual([item["id"] for item in queue.list_artifacts(run["id"])], [artifact_id])
@@ -209,7 +209,7 @@ class NativeProcessingRecoveryTests(unittest.TestCase):
         self.assertEqual(completed["state"], "succeeded")
         self.assertEqual(completed["jobs"][-1]["attempts"], 3)
         self.assertEqual(completed["invocations"], [])
-        self.assertEqual(completed["source_metadata"], metadata)
+        self.assertEqual(completed["source_metadata"], run["source_metadata"])
         self.assertEqual(store.path_for(artifact_id).read_bytes(), source.read_bytes())
         output_id = completed["context"]["recovered_artifact_id"]
         self.assertIsNotNone(queue.get_artifact(output_id))

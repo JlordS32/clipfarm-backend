@@ -8,6 +8,15 @@ MAXIMUM_PLAYBACK_URL_LENGTH = 16384
 
 
 @dataclass(frozen=True)
+class ChannelIdentity:
+    provider: Literal["youtube", "twitch"]
+    channel_id: str
+    handle: str | None = None
+    name: str | None = None
+    avatar_url: str | None = None
+
+
+@dataclass(frozen=True)
 class ProviderObservation:
     state: ObservationState
     broadcast_id: str | None = None

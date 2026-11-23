@@ -97,7 +97,8 @@ class LiveServiceIntegrationTests(unittest.TestCase):
         self.root = Path(self.scratch.name)
         with self.db.connection() as connection:
             connection.execute(
-                "TRUNCATE watched_channels,streams,account_state,observer_leadership CASCADE"
+                "TRUNCATE watched_channels,streams,account_state,observer_leadership,"
+                "streamer_profiles CASCADE"
             )
             connection.execute("INSERT INTO account_state(id) VALUES(1)")
             connection.execute("INSERT INTO observer_leadership(id) VALUES(1)")

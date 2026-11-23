@@ -26,7 +26,7 @@ All successful responses are 200 unless specified.
 | GET    | `/health/ready`                 | `{"status":"ready"}` or 503 `{"status":"unavailable"}`; database/schema readiness |
 | POST | `/v1/imports` | 202 for a queued or reused manual video-link run |
 | POST   | `/v1/scans`                     | 202 for a queued or reused recording scan                                             |
-| GET    | `/v1/scans`                     | Scan array with `candidate_count`                                                     |
+| GET    | `/v1/scans`                     | Scan array with `candidate_count`; optional `profile_id`                              |
 | GET    | `/v1/scans/{scan_id}`           | Scan with coverage, gaps and candidates, each with its production run summary         |
 | POST   | `/v1/scans/{scan_id}/picks`     | Per-candidate pick results                                                            |
 | POST   | `/v1/scans/{scan_id}/layout`    | Set or clear the recording's clip layout                                              |
@@ -36,11 +36,11 @@ All successful responses are 200 unless specified.
 | GET    | `/v1/processes`                 | Scanner and worker heartbeats and online counts                                      |
 | GET    | `/v1/settings`                  | Effective operational settings and a read-only environment summary                    |
 | POST   | `/v1/settings`                  | Save changed operational settings; returns the same shape as GET                      |
-| GET    | `/v1/jobs`                      | Run array                                                                             |
+| GET    | `/v1/jobs`                      | Run array; optional `profile_id`                                                      |
 | GET    | `/v1/jobs/{run_id}`             | Run with stage jobs and invocation records                                            |
 | POST   | `/v1/jobs/{run_id}/cancel`      | Updated run                                                                           |
 | POST   | `/v1/jobs/{run_id}/retry`       | Requeued run, subject to policy                                                       |
-| GET    | `/v1/clips`                     | Current rendered revision summaries                                                   |
+| GET    | `/v1/clips`                     | Current rendered revision summaries; optional `profile_id`                            |
 | GET    | `/v1/clips/{run_id}`            | Current revision pointers, all revisions and reviews                                  |
 | POST   | `/v1/clips/{run_id}/reviews`    | Created review record                                                                 |
 | GET | `/v1/clips/{run_id}/edits` | Current edit inputs and recent edit requests |
@@ -58,6 +58,14 @@ All successful responses are 200 unless specified.
 | GET    | `/v1/watches`                   | Configured watch array                                                                |
 | POST   | `/v1/watches`                   | 201; created or updated watch                                                         |
 | POST   | `/v1/watches/{watch_id}/state`  | Updated watch                                                                         |
+| GET    | `/v1/streamers`                 | Streamer profile array with recording, clip and watch counts                          |
+| GET    | `/v1/streamers/{profile_id}`    | Profile with linked watches and recent recordings                                     |
+| POST   | `/v1/streamers/{profile_id}`    | Renamed profile or updated notes                                                      |
+| POST   | `/v1/streamers/merge`           | Target profile after source recordings, clips and watches are moved onto it           |
+| POST   | `/v1/streamers/{profile_id}/channels` | Add or replace a linked channel from a public URL                                |
+| DELETE | `/v1/streamers/{profile_id}/channels/{channel_id}` | Remove a linked channel                                              |
+| POST   | `/v1/streamers/{profile_id}/avatar` | Set or reset a custom profile icon                                                  |
+| POST   | `/v1/scans/{scan_id}/streamer`  | Recording attached to a profile, or detached when `profile_id` is null                |
 | GET    | `/v1/live/status`               | Observer, watches, sessions, capture/detector state and capacity                      |
 
 ## Manual clipping from a video link
@@ -90,7 +98,7 @@ Equivalent link forms with the same bounds and model reuse a run. Reusing an ide
 
 `POST /v1/scans` requires an `Idempotency-Key` of 1-200 characters and accepts `{"url": "...", "model": "...", "name": "..."}` with the same link and model rules as manual clipping; `name` is optional (trimmed, at most 120 characters). HTTP 202 returns the scan. Repeating the key returns the same scan; reusing it for a different link or model returns 409. Scanning happens in the separate `clipfarm scanner` process, uses audio only and makes no model calls.
 
-A scan contains `id`, `url`, `model`, `name` (null until set), `state`, `reason`, `creator`, `duration_ms`, `scan_end_ms`, `scanned_through_ms`, `coverage`, `gaps`, `detector`, `max_candidates`, `suppressed_candidates` and timestamps. `GET /v1/scans/{scan_id}` adds `candidates`.
+A scan contains `id`, `url`, `model`, `name` (null until set), `state`, `reason`, `creator`, `profile_id`, `duration_ms`, `scan_end_ms`, `scanned_through_ms`, `coverage`, `gaps`, `detector`, `max_candidates`, `suppressed_candidates` and timestamps. `GET /v1/scans/{scan_id}` adds `candidates`. `GET /v1/scans`, `GET /v1/jobs` and `GET /v1/clips` accept `profile_id` to list only that streamer's items.
 
 | State | Meaning |
 |---|---|
@@ -240,6 +248,22 @@ Deletion returns `deleted`, the relevant ID, and `reclaimed_bytes`, `reclaimed_a
 `GET /v1/agent/status` returns `id`, `state`, nullable `reason`/`reset_at`, `updated_at`, `active_invocations` and `editorial_enabled`. Account states include `ready`, `waiting_quota`, `auth_required`, `blocked`. This is admission state, not a guaranteed remaining subscription allowance or continuous model-health probe.
 
 `POST /v1/operations/resume-account` has no body. It resets the account to ready and requeues quota/auth waits only when no reserved/ambiguous invocation exists. It does not enable editorial execution, repair login, grant quota or bypass source budgets. Ambiguous invocation reconciliation is a CLI operation documented in [service setup](service-setup.md), not an HTTP endpoint.
+
+## Streamer profiles
+
+Profiles group watches, recordings and clips under one creator identity. A watch or recording scan creates or reuses a profile by provider and channel when known, with creator name as a fallback. YouTube scans prefer the stable channel ID and can resolve the matching channel avatar. A third-party upload initially uses the uploading channel. `allowed_categories` remains a live game-category policy.
+
+`GET /v1/streamers` returns profiles ordered by name, with channel, recording, clip and watch counts. The first linked channel supplies `provider`, `channel_id` and `handle`. The effective `avatar_url` uses the custom icon when present, then an available linked-channel avatar. `has_custom_avatar` identifies the override. `GET /v1/streamers/{profile_id}` adds `channels` with their link IDs, provider IDs and URLs, `watches`, and up to 50 recent `recordings`. Unknown profile IDs return 404.
+
+`POST /v1/streamers/{profile_id}` accepts `name` (1-200 characters) or `notes` (at most 2000 characters). Blank or null notes clear them. `POST /v1/streamers/merge` accepts `{"source_id": "...", "target_id": "..."}` and returns the target. Source channel links, watches, scans and runs move to the target. The target keeps its notes and custom icon and inherits either field when empty. The source row is deleted. Merging a profile into itself returns 409.
+
+`POST /v1/streamers/{profile_id}/channels` accepts a public YouTube channel or video URL, or a Twitch channel or VOD URL, as `url`. Pass the existing link's `id` as `replace_id` to replace it. A channel already linked to another profile returns 409. Removing a link with `DELETE /v1/streamers/{profile_id}/channels/{channel_id}` stops auto-assignment for that channel until an owner links it again. Existing clip and recording assignments are preserved.
+
+`POST /v1/streamers/{profile_id}/avatar` accepts `{"avatar": "data:image/webp;base64,..."}` up to 32,768 characters. Sending `{"avatar": null}` restores the detected icon or initials. The frontend crops and encodes uploaded images before sending them.
+
+`POST /v1/scans/{scan_id}/streamer` requires `{"profile_id": "..."}` or `{"profile_id": null}` to attach or detach a recording. The owner's assignment persists throughout scanning. If multiple recordings reuse a clip job, the original recording controls its profile. Returns 404 if the scan or profile is missing.
+
+Clip list rows include `profile_id`. Job `source_metadata.profile_id` matches the run column.
 
 ## Watch configuration and live status
 

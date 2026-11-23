@@ -1,5 +1,6 @@
 from psycopg.types.json import Jsonb
 
+from clip_factory.features.streamers import bind_run_profile, lock_profiles
 from clip_factory.infrastructure.database import Database
 
 from .leases import owned
@@ -136,9 +137,10 @@ def complete(
 ) -> bool:
     if next_stage is not None and next_stage not in STAGES:
         raise ValueError("Invalid successor stage")
-    # Completion only releases capacity and queues work that claim re-checks under the
-    # admission lock, so the job and run row locks are enough to fence it.
+    # Profile changes take this lock before run rows. Prepare can bind a newly fetched source.
     with db.connection() as connection:
+        if "fetched_source" in result:
+            lock_profiles(connection)
         job = owned(connection, job_id, token)
         if job is None:
             return False
@@ -151,9 +153,18 @@ def complete(
                 raise ValueError("A rerender must have a durable budget reservation")
         register_artifacts(connection, run_id, artifacts, job["stage"])
         if job["stage"] == "prepare" and "fetched_source" in result:
+            run = connection.execute(
+                "SELECT source_metadata,profile_id FROM runs WHERE id=%s", (run_id,)
+            ).fetchone()
+            assert run is not None
+            metadata = {**run["source_metadata"], **result["fetched_source"]}
+            if run["profile_id"] is None:
+                metadata, profile_id = bind_run_profile(connection, metadata)
+            else:
+                profile_id = run["profile_id"]
             connection.execute(
-                "UPDATE runs SET source_metadata=source_metadata || %s WHERE id=%s",
-                (Jsonb(result["fetched_source"]), run_id),
+                "UPDATE runs SET source_metadata=%s,profile_id=%s WHERE id=%s",
+                (Jsonb(metadata), profile_id, run_id),
             )
         if job["stage"] == "render":
             revision = connection.execute(

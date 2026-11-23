@@ -31,13 +31,19 @@ def run_summaries(db: Database, run_ids: list[str]) -> list[Row]:
         ).fetchall()
 
 
-def list_runs(db: Database, limit: int = 50, before: str | None = None) -> list[Row]:
+def list_runs(
+    db: Database,
+    limit: int = 50,
+    before: str | None = None,
+    profile_id: str | None = None,
+) -> list[Row]:
     with db.connection() as connection:
         return connection.execute(
             "SELECT * FROM runs WHERE deleted_at IS NULL "
             "AND (%s::timestamptz IS NULL OR created_at<%s::timestamptz) "
+            "AND (%s::text IS NULL OR profile_id=%s) "
             "ORDER BY created_at DESC,id DESC LIMIT %s",
-            (before, before, max(1, min(limit, 100))),
+            (before, before, profile_id, profile_id, max(1, min(limit, 100))),
         ).fetchall()
 
 

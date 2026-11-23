@@ -1,12 +1,12 @@
 # Current project status
 
-Updated 22 November 2026. Backend through P5 is implemented locally. The frontend is the next separately delegated workstream; P6 Discord and P7 operational pilots are deferred by the owner.
+Updated 23 November 2026. Backend through P5 is implemented locally. Streamer profiles group watches, recordings and clips. The frontend is the next separately delegated workstream; P6 Discord and P7 operational pilots are deferred by the owner.
 
 | Area | Current state |
 |---|---|
 | Saved-source processing | Import, transcription/evidence, heuristic proposals, bounded editorial selection/preview, native rendering and exact-revision review |
 | Durable service | PostgreSQL jobs, separate workers, leases/fencing, source/account budgets, retry and artifact retention; `clipfarm start` runs the API with a supervised scanner and worker and reports their heartbeats |
-| Private API | Owner bearer authentication, source imports, job/clip/artifact access, reviews, account status and live watch controls, recording scans and picks, owner edit revisions, deletion, storage usage, dashboard events and quality figures. [API reference](api.md) |
+| Private API | Owner bearer authentication, source imports, job/clip/artifact access, reviews, account status and live watch controls, recording scans and picks, owner edit revisions, deletion, storage usage, dashboard events, quality figures and streamer profiles. [API reference](api.md) |
 | Manual scans | "Find moments" for public YouTube recordings and Twitch VODs: resumable audio-only chunk scans, merged candidates with coverage/gaps, owner picks queued as one production run each; real-network smoke scan of a 52-minute recording in 29 seconds |
 | Live intake | Persisted observation/intent, recorder assignment, rolling segments, pinned source windows and automatic queue submission |
 | Providers | Public YouTube development; optional Twitch metadata/media adapters. Authenticated chat and token refresh are not implemented |

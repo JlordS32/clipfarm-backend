@@ -4,6 +4,8 @@ from typing import Annotated, Any
 
 from fastapi import FastAPI, Header, HTTPException, Query
 
+from clip_factory.features.streamers import StreamerProfiles
+
 from .contracts import (
     DEFAULT_PAGE_SIZE,
     MAXIMUM_PAGE_SIZE,
@@ -11,6 +13,7 @@ from .contracts import (
     PickCommand,
     RenameCommand,
     ScanRequest,
+    ScanStreamerCommand,
     WebcamBoxCommand,
 )
 from .service import ScanService
@@ -33,9 +36,14 @@ def register_scan_routes(app: FastAPI, scans: ScanService, sanitize: Callable[[A
     def list_scans(
         limit: Annotated[int, Query(ge=1, le=MAXIMUM_PAGE_SIZE)] = DEFAULT_PAGE_SIZE,
         before: datetime | None = None,
+        profile_id: Annotated[str | None, Query(min_length=1, max_length=200)] = None,
     ) -> Any:
         return sanitize(
-            scans.list_scans(limit=limit, before=before.isoformat() if before else None)
+            scans.list_scans(
+                limit=limit,
+                before=before.isoformat() if before else None,
+                profile_id=profile_id,
+            )
         )
 
     @app.get("/v1/scans/{scan_id}")
@@ -60,6 +68,10 @@ def register_scan_routes(app: FastAPI, scans: ScanService, sanitize: Callable[[A
     @app.post("/v1/scans/{scan_id}/layout")
     def set_clip_layout(scan_id: str, command: ClipLayoutCommand) -> Any:
         return sanitize(scans.set_clip_layout(scan_id, command.layout))
+
+    @app.post("/v1/scans/{scan_id}/streamer")
+    def set_scan_streamer(scan_id: str, command: ScanStreamerCommand) -> Any:
+        return sanitize(StreamerProfiles(scans.store.db).attach_scan(scan_id, command.profile_id))
 
     @app.post("/v1/scans/{scan_id}/picks")
     def pick_candidates(scan_id: str, command: PickCommand) -> Any:

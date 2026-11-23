@@ -57,7 +57,9 @@ class StreamerStateTests(unittest.TestCase):
 
     def setUp(self) -> None:
         with self.db.connection() as connection:
-            connection.execute("TRUNCATE watched_channels,observer_leadership CASCADE")
+            connection.execute(
+                "TRUNCATE watched_channels,observer_leadership,streamer_profiles CASCADE"
+            )
             connection.execute("INSERT INTO observer_leadership(id) VALUES(1)")
         self.streamers = Streamers(self.db)
         self.owner = "observer"
