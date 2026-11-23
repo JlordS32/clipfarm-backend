@@ -1,3 +1,13 @@
+from .audience import (
+    CHAT_PRODUCER,
+    HEATMAP_PRODUCER,
+    ChatMessage,
+    chat_series,
+    chat_top_words,
+    heatmap_series,
+    parse_youtube_chat_replay,
+    reaction_delay_ms,
+)
 from .contracts import (
     DEFAULT_DETECTOR_ID,
     DEFAULT_RANKER_ID,
@@ -6,6 +16,15 @@ from .contracts import (
     MomentDetector,
     validate_proposals,
     validate_ranking,
+)
+from .fusion import (
+    FUSION_MEANING,
+    FUSION_PRODUCER,
+    FusedCandidate,
+    FusionPolicy,
+    SignalContribution,
+    fuse_signals,
+    percentile_ranks,
 )
 from .live import (
     LIVE_SIGNAL_PRODUCER,
@@ -16,14 +35,30 @@ from .live import (
     SignalProposal,
 )
 from .moments import HeuristicDetector, ScoreRanker
+from .signals import (
+    AUDIO_RISE_PRODUCER,
+    SIGNAL_STEP_MS,
+    SignalFamily,
+    SignalSeries,
+    audio_rise_series,
+)
 from .state import LiveSignalRepository
 
 __all__ = [
+    "AUDIO_RISE_PRODUCER",
+    "CHAT_PRODUCER",
     "DEFAULT_DETECTOR_ID",
     "DEFAULT_RANKER_ID",
+    "FUSION_MEANING",
+    "FUSION_PRODUCER",
+    "HEATMAP_PRODUCER",
     "LIVE_SIGNAL_PRODUCER",
+    "SIGNAL_STEP_MS",
     "Candidate",
     "CandidateRanker",
+    "ChatMessage",
+    "FusedCandidate",
+    "FusionPolicy",
     "HeuristicDetector",
     "LiveMomentDetector",
     "LiveSignalPolicy",
@@ -32,7 +67,18 @@ __all__ = [
     "MomentDetector",
     "RollingMomentDetector",
     "ScoreRanker",
+    "SignalContribution",
+    "SignalFamily",
     "SignalProposal",
+    "SignalSeries",
+    "audio_rise_series",
+    "chat_series",
+    "chat_top_words",
+    "fuse_signals",
+    "heatmap_series",
+    "parse_youtube_chat_replay",
+    "percentile_ranks",
+    "reaction_delay_ms",
     "validate_proposals",
     "validate_ranking",
 ]
