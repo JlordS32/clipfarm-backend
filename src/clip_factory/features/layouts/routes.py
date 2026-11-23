@@ -1,0 +1,79 @@
+import subprocess
+import tempfile
+from collections.abc import Callable
+from pathlib import Path
+from typing import Annotated, Any
+
+from fastapi import FastAPI, Query, Response
+
+from clip_factory.features.processing import (
+    NormalizedRectangle,
+    extract_source_frame,
+    render_layout_still,
+)
+
+from .contracts import MAXIMUM_PREVIEW_OFFSET_MS, LayoutCreate, LayoutPreviewRequest, LayoutUpdate
+from .store import LayoutStore
+
+# The footage and webcam box of a recording to preview a layout on: the source video of its newest clip, or
+# None when it has none yet. The app supplies this so layouts need not depend on the scans feature.
+PreviewSource = Callable[[str], tuple[Path | None, NormalizedRectangle | None]]
+
+
+def register_layout_routes(
+    app: FastAPI,
+    layouts: LayoutStore,
+    sanitize: Callable[[Any], Any],
+    preview_source: PreviewSource,
+) -> None:
+    @app.get("/v1/layouts")
+    def list_layouts() -> Any:
+        return sanitize(layouts.list())
+
+    @app.post("/v1/layouts", status_code=201)
+    def create_layout(command: LayoutCreate) -> Any:
+        return sanitize(layouts.create(command))
+
+    @app.post("/v1/layouts/preview")
+    def preview_layout(request: LayoutPreviewRequest) -> Response:
+        source, webcam = preview_source(request.scan_id) if request.scan_id else (None, None)
+        with tempfile.TemporaryDirectory(prefix="layout-preview-") as scratch:
+            try:
+                still = render_layout_still(
+                    request.spec,
+                    Path(scratch) / "preview.png",
+                    source=source,
+                    webcam=webcam,
+                    at_ms=request.at_ms,
+                )
+            except (subprocess.SubprocessError, OSError):
+                raise ValueError("The preview could not be rendered") from None
+            return Response(content=still.read_bytes(), media_type="image/png")
+
+    @app.get("/v1/layouts/frame")
+    def source_frame(
+        scan_id: Annotated[str | None, Query(min_length=1, max_length=200)] = None,
+        at_ms: Annotated[int, Query(ge=0, le=MAXIMUM_PREVIEW_OFFSET_MS)] = 0,
+    ) -> Response:
+        source = preview_source(scan_id)[0] if scan_id else None
+        with tempfile.TemporaryDirectory(prefix="layout-frame-") as scratch:
+            try:
+                frame = extract_source_frame(
+                    Path(scratch) / "frame.png", source=source, at_ms=at_ms
+                )
+            except (subprocess.SubprocessError, OSError):
+                raise ValueError("The frame could not be read") from None
+            return Response(content=frame.read_bytes(), media_type="image/png")
+
+    @app.get("/v1/layouts/{layout_id}")
+    def get_layout(layout_id: str) -> Any:
+        return sanitize(layouts.get(layout_id))
+
+    @app.post("/v1/layouts/{layout_id}")
+    def update_layout(layout_id: str, command: LayoutUpdate) -> Any:
+        return sanitize(layouts.update(layout_id, command))
+
+    @app.delete("/v1/layouts/{layout_id}")
+    def delete_layout(layout_id: str) -> Any:
+        layouts.delete(layout_id)
+        return {"id": layout_id, "deleted": True}

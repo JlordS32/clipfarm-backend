@@ -10,13 +10,16 @@ from clip_factory.features.editorial import (
 )
 from clip_factory.features.jobs import QueuePolicy
 from clip_factory.features.processing import (
+    CUSTOM_LAYOUT,
     DEFAULT_CLIP_LAYOUT,
     FRAMED_LAYOUTS,
     UNFRAMED_LAYOUT_FALLBACK,
     ClipLayoutPreference,
     ClipRenderer,
+    CustomLayoutSpec,
     FramingPlan,
     Transcript,
+    custom_layout_id,
     sample_frames,
     validate_render,
 )
@@ -26,7 +29,7 @@ from clip_factory.features.storage import ArtifactStore
 def apply_clip_layout(
     decision: Decision, packet: EvidencePacket, preference: ClipLayoutPreference
 ) -> Decision:
-    if preference == DEFAULT_CLIP_LAYOUT:
+    if preference == DEFAULT_CLIP_LAYOUT or custom_layout_id(preference) is not None:
         return decision
     layout = (
         UNFRAMED_LAYOUT_FALLBACK
@@ -38,6 +41,22 @@ def apply_clip_layout(
     return updated
 
 
+def choose_layout(
+    decision: Decision,
+    packet: EvidencePacket,
+    preference: ClipLayoutPreference,
+    spec: CustomLayoutSpec | None,
+) -> tuple[Decision, CustomLayoutSpec | None]:
+    """The decision and custom layout a render uses. A custom layout keeps the editor's own layout in the
+    decision as its fallback; one that needs the webcam falls back to the unframed layout without usable framing,
+    as the built-in facecam layouts do. A preference naming a deleted layout leaves the editor's choice."""
+    if spec is None:
+        return apply_clip_layout(decision, packet, preference), None
+    if spec.uses_webcam and not (packet.framing and packet.framing.supported):
+        return apply_clip_layout(decision, packet, UNFRAMED_LAYOUT_FALLBACK), None
+    return decision, spec
+
+
 def render_preview(
     source: Path,
     transcript: Transcript,
@@ -45,8 +64,11 @@ def render_preview(
     packet: EvidencePacket,
     renderer: ClipRenderer,
     directory: Path,
+    layout_spec: CustomLayoutSpec | None = None,
 ) -> tuple[Path, EvidencePacket]:
-    clip = render_clip(source, transcript, decision, renderer, directory, packet.framing)
+    clip = render_clip(
+        source, transcript, decision, renderer, directory, packet.framing, layout_spec
+    )
     return clip, _preview_packet(clip, decision, packet, directory)
 
 
@@ -57,18 +79,20 @@ def render_clip(
     renderer: ClipRenderer,
     directory: Path,
     framing: FramingPlan | None = None,
+    layout_spec: CustomLayoutSpec | None = None,
 ) -> Path:
     directory.mkdir(parents=True, exist_ok=True)
-    extra = {"framing": framing} if decision.layout in FRAMED_LAYOUTS else {}
+    framed = decision.layout in FRAMED_LAYOUTS if layout_spec is None else layout_spec.uses_webcam
     clip = renderer.render(
         source,
         transcript,
         decision.start_ms,
         decision.end_ms,
         decision.title,
-        decision.layout,
+        CUSTOM_LAYOUT if layout_spec is not None else decision.layout,
         directory,
-        **extra,
+        framing=framing if framed else None,
+        layout_spec=layout_spec,
     )
     duration = decision.end_ms - decision.start_ms
     validate_render(clip, duration)

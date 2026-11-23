@@ -1,6 +1,7 @@
 from psycopg.types.json import Jsonb
 
 from clip_factory.features.jobs import record_event
+from clip_factory.features.layouts import ensure_layout_preference
 from clip_factory.infrastructure.database import Database
 
 from .contracts import OperationalSettings, SettingsPatch
@@ -19,6 +20,7 @@ class SettingsStore:
     def update(self, defaults: OperationalSettings, patch: SettingsPatch) -> OperationalSettings:
         changes = patch.model_dump(exclude_none=True)
         with self.db.connection() as connection:
+            ensure_layout_preference(connection, patch.default_clip_layout)
             row = connection.execute(
                 "INSERT INTO app_settings(id,settings) VALUES(1,%s) "
                 "ON CONFLICT(id) DO UPDATE SET settings=app_settings.settings || EXCLUDED.settings,"

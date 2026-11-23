@@ -3,6 +3,7 @@ from pathlib import Path
 from typing import Protocol
 
 from .captions import build_captions
+from .custom_layouts import CUSTOM_LAYOUT, CustomLayoutSpec, custom_render_filter
 from .evidence import Transcript
 from .framing import FramingPlan
 from .inspection import MediaInfo, inspect_media
@@ -23,6 +24,7 @@ class ClipRenderer(Protocol):
         directory: Path,
         *,
         framing: FramingPlan | None = None,
+        layout_spec: CustomLayoutSpec | None = None,
     ) -> Path: ...
 
 
@@ -38,16 +40,25 @@ class FFmpegRenderer:
         directory: Path,
         *,
         framing: FramingPlan | None = None,
+        layout_spec: CustomLayoutSpec | None = None,
     ) -> Path:
-        if layout not in LAYOUTS or not 0 <= start_ms < end_ms:
+        custom = layout == CUSTOM_LAYOUT
+        if (layout not in LAYOUTS and not custom) or custom != (layout_spec is not None):
+            raise ValueError("Unsupported render specification")
+        if not 0 <= start_ms < end_ms:
             raise ValueError("Unsupported render specification")
         directory.mkdir(parents=True, exist_ok=True)
         duration = end_ms - start_ms
         (directory / "captions.ass").write_text(
-            build_captions(transcript.words, start_ms, end_ms, title, layout), encoding="utf-8"
+            build_captions(transcript.words, start_ms, end_ms, title, layout, layout_spec),
+            encoding="utf-8",
         )
         output = directory / "clip.mp4"
-        filters = render_filter(layout, source, framing)
+        filters = (
+            custom_render_filter(layout_spec, source, framing)
+            if layout_spec is not None
+            else render_filter(layout, source, framing)
+        )
         subprocess.run(
             [
                 "ffmpeg",

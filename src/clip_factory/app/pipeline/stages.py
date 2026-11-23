@@ -11,8 +11,8 @@ from clip_factory.app.components import (
 )
 from clip_factory.app.pipeline.artifacts import StageArtifacts
 from clip_factory.app.pipeline.editing import (
-    apply_clip_layout,
     assessment_disposition,
+    choose_layout,
     render_clip,
     render_preview,
     validate_assessment,
@@ -40,9 +40,11 @@ from clip_factory.features.imports import (
     pipeline_snapshot,
 )
 from clip_factory.features.jobs import InvocationBudgetExhausted, JobQueue
+from clip_factory.features.layouts import custom_layout_spec
 from clip_factory.features.processing import (
     FRAMED_LAYOUTS,
     FRAMING_ESTIMATOR_ID,
+    CustomLayoutSpec,
     Transcript,
     WebcamBoxFramingEstimator,
     Word,
@@ -194,14 +196,21 @@ class StageActions:
         validate_decision(decision, packet)
         preference = self.settings.default_clip_layout
         scan_id = (self.claim["source_metadata"].get("origin") or {}).get("scan_id")
-        if scan_id:
-            with self.queue.db.connection() as connection:
+        with self.queue.db.connection() as connection:
+            if scan_id:
                 preference = recording_clip_layout(connection, scan_id) or preference
-        if preference in FRAMED_LAYOUTS:
+            # A re-render keeps the custom layout the run first rendered with, even if it was edited since.
+            saved = self.context.get("layout_spec")
+            spec = (
+                CustomLayoutSpec.model_validate(saved)
+                if saved
+                else custom_layout_spec(connection, preference)
+            )
+        if preference in FRAMED_LAYOUTS or (spec is not None and spec.uses_webcam):
             packet = with_recording_box(
                 packet, *(recording_box(self.queue.db, self.claim["run_id"]) or (None, None))
             )
-        decision = apply_clip_layout(decision, packet, preference)
+        decision, spec = choose_layout(decision, packet, preference, spec)
         transcript = Transcript.model_validate(
             self.artifacts.load(self.context["transcript_artifact_id"])
         )
@@ -213,12 +222,14 @@ class StageActions:
             packet,
             create_renderer(self.components),
             self.workspace / f"revision-{self.claim['revision']}",
+            spec,
         )
         technical = validate_render(clip, decision.end_ms - decision.start_ms)
         return {
             "clip_artifact_id": self.artifacts.put(clip, "video"),
             "technical": technical.__dict__,
             "decision": decision.model_dump(),
+            "layout_spec": spec.model_dump() if spec is not None else None,
             "preview_packet_artifact_id": self.artifacts.persist_packet(preview, "preview.json"),
         }, "assess"
 
@@ -229,6 +240,14 @@ class StageActions:
         )
         decision = Decision.model_validate(self.claim["owner_edit_decision"])
         validate_decision(decision, packet)
+        # An edit keeps the run's custom layout unless it chooses another layout.
+        saved = self.context.get("layout_spec")
+        previous = self.context.get("decision") or {}
+        spec = (
+            CustomLayoutSpec.model_validate(saved)
+            if saved and decision.layout == previous.get("layout")
+            else None
+        )
         transcript = Transcript.model_validate(
             self.artifacts.load(self.context["transcript_artifact_id"])
         )
@@ -244,12 +263,14 @@ class StageActions:
             create_renderer(self.components),
             self.workspace / f"revision-{self.claim['revision']}",
             packet.framing,
+            spec,
         )
         technical = validate_render(clip, decision.end_ms - decision.start_ms)
         return {
             "clip_artifact_id": self.artifacts.put(clip, "video"),
             "technical": technical.__dict__,
             "decision": decision.model_dump(),
+            "layout_spec": spec.model_dump() if spec is not None else None,
             "disposition": "ready_for_review",
         }
 

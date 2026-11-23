@@ -1,7 +1,9 @@
 import hashlib
 import math
 from pathlib import Path
-from typing import Literal, get_args
+from typing import Annotated, Literal, get_args
+
+from pydantic import StringConstraints
 
 from .framing import FramingPlan
 from .inspection import inspect_media
@@ -20,7 +22,14 @@ STACK_GAMEPLAY_HEIGHT = TARGET_HEIGHT - STACK_CAMERA_HEIGHT - STACK_BAND_HEIGHT
 # blurred layout's centred gameplay.
 CAPTION_CENTRE_Y = {"fill": 1380, "blur": 1500, "react": 1560, "stack": 1600}
 ClipLayout = Literal["blur", "fill", "react", "stack"]
-ClipLayoutPreference = ClipLayout | Literal["auto"]
+# An owner-designed layout is chosen as `custom:<layout id>`; the ID is a UUID from the layouts store.
+CustomLayoutPreference = Annotated[
+    str,
+    StringConstraints(
+        pattern=r"^custom:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    ),
+]
+ClipLayoutPreference = ClipLayout | Literal["auto"] | CustomLayoutPreference
 DEFAULT_CLIP_LAYOUT: ClipLayoutPreference = "auto"
 UNFRAMED_LAYOUT_FALLBACK: ClipLayout = "fill"
 FRAMED_LAYOUTS = frozenset({"react", "stack"})

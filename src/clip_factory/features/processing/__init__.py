@@ -1,4 +1,18 @@
 from .audio import audio_energy, pcm_energy
+from .custom_layouts import (
+    CUSTOM_LAYOUT,
+    CUSTOM_LAYOUT_PREFIX,
+    CanvasRect,
+    CaptionPlacement,
+    CustomLayoutSpec,
+    LayoutBackground,
+    LayoutPanel,
+    PanelBorder,
+    TitleBand,
+    custom_layout_id,
+    custom_preview_filter,
+    custom_render_filter,
+)
 from .evidence import (
     FRAME_SAMPLER_ID,
     WHISPER_TRANSCRIBER_ID,
@@ -26,6 +40,7 @@ from .framing import (
     recording_box_plan,
 )
 from .inspection import MediaInfo, inspect_media
+from .layout_preview import extract_source_frame, render_layout_still
 from .layouts import (
     DEFAULT_CLIP_LAYOUT,
     FRAMED_LAYOUTS,
@@ -36,6 +51,8 @@ from .layouts import (
 from .rendering import FFMPEG_RENDERER_ID, ClipRenderer, FFmpegRenderer, validate_render
 
 __all__ = [
+    "CUSTOM_LAYOUT",
+    "CUSTOM_LAYOUT_PREFIX",
     "DEFAULT_CLIP_LAYOUT",
     "DEFAULT_FRAMING_POLICY",
     "FFMPEG_RENDERER_ID",
@@ -48,27 +65,39 @@ __all__ = [
     "RECORDING_BOX_PRODUCER",
     "UNFRAMED_LAYOUT_FALLBACK",
     "WHISPER_TRANSCRIBER_ID",
+    "CanvasRect",
+    "CaptionPlacement",
     "ClipLayout",
     "ClipLayoutPreference",
     "ClipRenderer",
+    "CustomLayoutSpec",
     "FFmpegRenderer",
     "FramingEstimator",
     "FramingEvidence",
     "FramingPlan",
     "HaarConsensusFramingEstimator",
+    "LayoutBackground",
+    "LayoutPanel",
     "LegacyHaarConsensusFramingEstimator",
     "MediaInfo",
     "NormalizedRectangle",
+    "PanelBorder",
     "RecordingBoxOrigin",
+    "TitleBand",
     "Transcriber",
     "Transcript",
     "WebcamBoxFramingEstimator",
     "WhisperTranscriber",
     "Word",
     "audio_energy",
+    "custom_layout_id",
+    "custom_preview_filter",
+    "custom_render_filter",
+    "extract_source_frame",
     "inspect_media",
     "pcm_energy",
     "recording_box_plan",
+    "render_layout_still",
     "sample_frames",
     "validate_render",
 ]

@@ -30,6 +30,13 @@ All successful responses are 200 unless specified.
 | GET    | `/v1/scans/{scan_id}`           | Scan with coverage, gaps and candidates, each with its production run summary         |
 | POST   | `/v1/scans/{scan_id}/picks`     | Per-candidate pick results                                                            |
 | POST   | `/v1/scans/{scan_id}/layout`    | Set or clear the recording's clip layout                                              |
+| GET    | `/v1/layouts`                   | Saved custom layouts, by name                                                         |
+| POST   | `/v1/layouts`                   | Save a new custom layout (201)                                                        |
+| POST   | `/v1/layouts/preview`           | One PNG frame of a layout description                                                 |
+| GET    | `/v1/layouts/frame`             | The raw source frame a layout editor draws on                                         |
+| GET    | `/v1/layouts/{layout_id}`       | One saved layout                                                                      |
+| POST   | `/v1/layouts/{layout_id}`       | Rename it or replace its description                                                  |
+| DELETE | `/v1/layouts/{layout_id}`       | Delete it; returns `{"id", "deleted": true}`                                        |
 | POST   | `/v1/scans/{scan_id}/name`      | Renamed scan                                                                          |
 | POST   | `/v1/scans/{scan_id}/cancel`    | Updated scan                                                                          |
 | POST   | `/v1/scans/{scan_id}/rescan`    | Requeued scan (202)                                                                   |
@@ -146,9 +153,23 @@ Every clip of a recording shares one webcam box, because a streamer's cam does n
 
 `POST /v1/settings` accepts any subset of the `operational` fields. Unknown fields or out-of-range values return 422. Saved values override `.env` defaults until changed again; the worker and scanner apply them from their next claim and new scans use the current `manual_max_clips`.
 
-`default_clip_layout` accepts `auto` (editor chooses), `blur`, `fill`, `react` or `stack`. A non-null `clip_layout` on a recording overrides it. Read that field in `GET /v1/scans/{scan_id}` and set it with `POST /v1/scans/{scan_id}/layout` and `{"layout": "stack"}`. Sending `{"layout": null}` restores inheritance.
+`default_clip_layout` accepts `auto` (editor chooses), `blur`, `fill`, `react`, `stack` or `custom:<layout id>` for a saved custom layout (404 when that layout does not exist). A non-null `clip_layout` on a recording overrides it. Read that field in `GET /v1/scans/{scan_id}` and set it with `POST /v1/scans/{scan_id}/layout` and `{"layout": "stack"}`. Sending `{"layout": null}` restores inheritance.
 
-The preference applies to the next automated render, including previously queued clips that have yet to render. Facecam layouts use `fill` when usable webcam framing is unavailable. Completed revisions keep their rendered layout. Owner edits use the layout in the edit request.
+### Custom layouts
+
+A custom layout is `{"name": "...", "spec": {...}}`; `name` is 1-80 characters and at most 50 layouts are kept. `spec` describes the 1080 x 1920 frame in canvas pixels:
+
+| Field | Meaning |
+|---|---|
+| `version` | `1` |
+| `background` | `{"kind": "blur" \| "fill" \| "color", "color": "#rrggbb"}`; `color` is required for, and only for, `color` |
+| `panels` | 1-4 panels drawn in order, later on top: `source` (`gameplay`, `webcam`, or `region` with a normalized `region` of the source, at least 0.03 per side), `frame` (`x`, `y`, `width`, `height`, even pixels, at least 64 per side, inside the canvas), `fit` (`cover` crops to fill the frame, default; `contain` fits it whole), optional `border` (`width` 0-24 even pixels, `color`) |
+| `band` | Optional title band: `y`, `height` (40-400 even pixels), `color`; the clip title is set in it, in white on a dark band |
+| `captions` | `{"centre_y": 200-1800}`: where spoken captions sit |
+
+Invalid descriptions return 422. `POST /v1/layouts/preview` accepts `{"spec": {...}, "scan_id": "...", "at_ms": 0}` and returns one 1080 x 1920 `image/png` frame without captions. With `scan_id` it uses that recording's newest clip footage at `at_ms` (clamped into the video) and its webcam box; without one, or before the recording has a clip, it draws on a generated test card. Webcam panels without a known box show a neutral grey placeholder. 404 for an unknown recording; 409 when the frame cannot be rendered. `GET /v1/layouts/frame?scan_id=...&at_ms=0` returns the same source's untouched frame as `image/png` (the test card without `scan_id`), so an editor can draw panels over it; the recording's webcam box comes from `GET /v1/scans/{scan_id}`. Layouts are returned with `id`, `name`, `spec`, `created_at` and `updated_at`. Deleting a layout returns recordings that chose it to the workspace default and a workspace default that named it to `auto`. Editing or deleting a layout never changes clips already rendered with it.
+
+The preference applies to the next automated render, including previously queued clips that have yet to render. Facecam layouts use `fill` when usable webcam framing is unavailable. Completed revisions keep their rendered layout. Owner edits use the layout in the edit request. A run that renders with a custom layout copies its description into the run (`layout_spec` in the run's result); re-renders and owner edits that keep the layout use that copy, so later edits to the saved layout do not change it. `decision.layout` then holds the editor's own layout as the fallback, and an owner edit that picks another layout drops the custom one. A custom layout with a webcam panel uses `fill` when usable webcam framing is unavailable.
 
 ## Jobs
 

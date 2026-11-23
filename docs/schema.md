@@ -1,6 +1,6 @@
 # Database schema
 
-Current PostgreSQL schema after migrations 001-020. This document is a source of truth for table meaning, ownership and allowed values. The executable source is [the migrations](../src/clip_factory/infrastructure/migrations/).
+Current PostgreSQL schema after migrations 001-021. This document is a source of truth for table meaning, ownership and allowed values. The executable source is [the migrations](../src/clip_factory/infrastructure/migrations/).
 
 ## Migrations
 
@@ -31,6 +31,7 @@ Current PostgreSQL schema after migrations 001-020. This document is a source of
 | 18 | `018_scan_signal_fusion.sql` | Per-second scan audio levels, scan signal availability and fused candidate scores |
 | 19 | `019_scan_signal_lanes.sql` | Downsampled signal lanes for the recording page |
 | 20 | `020_chat_replay_progress.sql` | Chat replay download progress while a scan ranks |
+| 21 | `021_custom_layouts.sql` | Owner-designed clip layouts; recordings may choose one |
 
 ## Ownership
 
@@ -345,7 +346,7 @@ One row per capture session holding the serialized `LiveSignalState` (rolling au
 
 ### `recording_scans`
 
-The nullable `clip_layout` overrides the workspace layout for upcoming automated renders from this recording. Null inherits the workspace setting. Explicit values are `auto`, `blur`, `fill`, `react` and `stack`.
+The nullable `clip_layout` overrides the workspace layout for upcoming automated renders from this recording. Null inherits the workspace setting. Explicit values are `auto`, `blur`, `fill`, `react`, `stack` and `custom:<clip_layouts.id>`; a check constraint enforces the form, and the layout must exist when it is chosen.
 One owner-requested scan of a public YouTube recording or Twitch VOD. The scanner retrieves mono audio excerpts chunk by chunk, never a full copy of the recording.
 
 | Column | Type | Notes |
@@ -412,6 +413,22 @@ Per-second audio levels (dBFS) of each scanned chunk, committed with the chunk s
 | `scan_id` | text FK `recording_scans` | Part of the primary key |
 | `start_ms` | bigint, check `>= 0` | Chunk start; part of the primary key |
 | `levels` | real[], 1-3600 values | One level per second from `start_ms`, covering only the analyzed part of the chunk |
+
+## Custom layouts (`layouts` feature)
+
+### `clip_layouts`
+
+Owner-designed clip layouts. A run copies the description it renders with, so editing or deleting a layout never changes rendered clips.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | text PK | UUID; chosen as `custom:<id>` |
+| `name` | text, 1-80 characters | Shown in layout pickers |
+| `spec` | jsonb object | Validated `CustomLayoutSpec` (version 1): background, 1-4 panels, optional title band, caption line |
+| `created_at`, `updated_at` | timestamptz | |
+| `deleted_at` | timestamptz, null | Soft delete; deleting resets recordings and the workspace default that chose it |
+
+Partial index on `(lower(name), id) WHERE deleted_at IS NULL` for listing.
 
 ## Operational settings (`settings` feature)
 
