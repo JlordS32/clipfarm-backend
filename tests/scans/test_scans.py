@@ -1,4 +1,5 @@
 import itertools
+import json
 import shutil
 import subprocess
 import tempfile
@@ -507,6 +508,37 @@ class RecordingScanTests(unittest.TestCase):
         candidate = next(c for c in result["candidates"] if c["id"] == candidate_id)
         self.assertEqual(candidate["run_id"], run_id)
         self.assertEqual(candidate["run"]["state"], "cancelled")
+
+    def test_picked_moment_shows_why_the_editor_skipped_it(self) -> None:
+        scan = self.scan_all()
+        candidate_id = scan["candidates"][0]["id"]
+        service = self.service()
+        run_id = service.pick(scan["id"], [candidate_id])[0]["run_id"]
+        decision = {
+            "disposition": "reject",
+            "reason": "Routine map navigation with no payoff.",
+            "concerns": ["No clear reaction"],
+        }
+        with self.queue.db.connection() as connection:
+            connection.execute(
+                "UPDATE runs SET state='succeeded',disposition='reject',"
+                "context=context||jsonb_build_object('decision',%s::jsonb) WHERE id=%s",
+                (json.dumps(decision), run_id),
+            )
+
+        verdict = {
+            "stage": "select",
+            "outcome": "reject",
+            "reason": "Routine map navigation with no payoff.",
+            "concerns": ["No clear reaction"],
+        }
+        result = service.get(scan["id"])
+        assert result is not None
+        candidate = next(c for c in result["candidates"] if c["id"] == candidate_id)
+        self.assertEqual(candidate["run"]["editorial"], verdict)
+        run = self.queue.get_run(run_id)
+        assert run is not None
+        self.assertEqual(run["editorial"], verdict)
 
     def test_rejected_submission_returns_the_pick_for_retry(self) -> None:
         scan = self.scan_all()

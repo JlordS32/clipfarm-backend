@@ -1,6 +1,32 @@
+from typing import Any
+
 from clip_factory.infrastructure.database import Database
 
 from .records import ARTIFACT_PATTERN, Row
+
+
+def editorial_verdict(context: dict[str, Any] | None) -> dict[str, Any] | None:
+    """The editor's latest verdict on a run, so the owner can see why a moment was kept, skipped or sent
+    to review. The preview assessment supersedes the selection once it has run."""
+    context = context or {}
+    assessment = context.get("assessment")
+    decision = context.get("decision")
+    concerns = decision.get("concerns", []) if isinstance(decision, dict) else []
+    if isinstance(assessment, dict) and assessment.get("reason"):
+        return {
+            "stage": "assess",
+            "outcome": assessment.get("outcome"),
+            "reason": assessment["reason"],
+            "concerns": concerns,
+        }
+    if isinstance(decision, dict) and decision.get("reason"):
+        return {
+            "stage": "select",
+            "outcome": decision.get("disposition"),
+            "reason": decision["reason"],
+            "concerns": concerns,
+        }
+    return None
 
 
 def get_run(db: Database, run_id: str) -> Row | None:
@@ -9,6 +35,7 @@ def get_run(db: Database, run_id: str) -> Row | None:
             "SELECT * FROM runs WHERE id=%s AND deleted_at IS NULL", (run_id,)
         ).fetchone()
         if run:
+            run["editorial"] = editorial_verdict(run["context"])
             run["jobs"] = connection.execute(
                 "SELECT id,stage,revision,status,attempts,available_at,lease_until,error,created_at FROM jobs WHERE run_id=%s ORDER BY id",
                 (run_id,),
@@ -23,12 +50,16 @@ def get_run(db: Database, run_id: str) -> Row | None:
 
 def run_summaries(db: Database, run_ids: list[str]) -> list[Row]:
     with db.connection() as connection:
-        return connection.execute(
+        runs = connection.execute(
             "SELECT id,state,disposition,revision,current_revision_id,approved_revision_id,"
-            "clip_deleted_at,created_at,updated_at FROM runs "
-            "WHERE id=ANY(%s) AND deleted_at IS NULL ORDER BY created_at,id",
+            "clip_deleted_at,created_at,updated_at,"
+            "jsonb_build_object('decision',context->'decision','assessment',context->'assessment') AS verdict "
+            "FROM runs WHERE id=ANY(%s) AND deleted_at IS NULL ORDER BY created_at,id",
             (run_ids,),
         ).fetchall()
+    for run in runs:
+        run["editorial"] = editorial_verdict(run.pop("verdict"))
+    return runs
 
 
 def list_runs(
