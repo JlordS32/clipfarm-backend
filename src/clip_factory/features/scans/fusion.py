@@ -25,6 +25,11 @@ from clip_factory.features.providers import ChatReplayFetcher, ProviderError, Re
 Row = dict[str, Any]
 YOUTUBE_PREFIX = "https://www.youtube.com/"
 CHAT_WORDS_SHOWN = 3
+# The recording page draws each signal as one lane across the whole recording; this many points is enough for a
+# 1440px screen and keeps a 12-hour scan's lanes small.
+LANE_POINTS = 600
+LANE_DECIMALS = 2
+LANE_UNITS = {"audio_rise": "dB", "heatmap": "replay share", "chat": "weighted chatters"}
 
 
 @dataclass(frozen=True)
@@ -72,6 +77,32 @@ class ScanFusion:
     windows: list[FusedWindow]
     kept: dict[tuple[int, int], FusedWindow]
     signals: list[Row]
+    lanes: Row | None = None
+
+
+def signal_lanes(series: Sequence[SignalSeries], scan_end_ms: int) -> Row:
+    """Each signal downsampled to at most LANE_POINTS buckets on the recording timeline, keeping each bucket's
+    peak so a short spike stays visible. A bucket with nothing observed stays null. Chat is already shifted back by
+    its reaction delay, so its peaks line up with the moments they react to."""
+    steps = max(1, math.ceil(scan_end_ms / SIGNAL_STEP_MS))
+    per_bucket = max(1, math.ceil(steps / LANE_POINTS))
+    lanes = []
+    for item in series:
+        values: list[float | None] = []
+        for first in range(0, steps, per_bucket):
+            observed = [
+                value for value in item.values[first : first + per_bucket] if value is not None
+            ]
+            values.append(round(max(observed), LANE_DECIMALS) if observed else None)
+        lanes.append(
+            {
+                "name": item.name,
+                "family": item.family,
+                "unit": LANE_UNITS.get(item.name, ""),
+                "values": values,
+            }
+        )
+    return {"step_ms": per_bucket * SIGNAL_STEP_MS, "lanes": lanes}
 
 
 def gather_audience(
@@ -260,4 +291,6 @@ def fuse_scan(
             kept[bounds] = window(candidate)
         else:
             windows.append(window(candidate))
-    return ScanFusion(windows, kept, [status.as_json() for status in statuses])
+    return ScanFusion(
+        windows, kept, [status.as_json() for status in statuses], signal_lanes(series, scan_end_ms)
+    )

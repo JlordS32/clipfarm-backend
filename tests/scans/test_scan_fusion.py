@@ -162,6 +162,31 @@ class FuseScanTests(unittest.TestCase):
         chat_status = next(signal for signal in fusion.signals if signal["name"] == "chat")
         self.assertIn("reaction_delay_ms", chat_status)
 
+    def test_lanes_downsample_each_signal_and_keep_its_peak(self) -> None:
+        heatmap = [{"start_time": 0.0, "end_time": 600.0, "value": 0.2}]
+        fusion = self.fuse(AudienceSignals(heatmap=heatmap))
+        assert fusion is not None and fusion.lanes is not None
+        self.assertEqual(fusion.lanes["step_ms"], 1000)
+        lanes = {lane["name"]: lane for lane in fusion.lanes["lanes"]}
+        self.assertEqual(set(lanes), {"audio_rise", "heatmap"})
+        self.assertEqual(len(lanes["audio_rise"]["values"]), 600)
+        self.assertGreater(lanes["audio_rise"]["values"][100], 10)
+        self.assertEqual(lanes["heatmap"]["unit"], "replay share")
+
+        twelve_minutes = [{"start_ms": 0, "levels": [TALK_DBFS] * 1200}]
+        stretched = fuse_scan(
+            level_rows=twelve_minutes,
+            coverage=[[0, 1_200_000]],
+            scan_end_ms=1_200_000,
+            audience=AudienceSignals(),
+            keep=[],
+            max_candidates=10,
+            policy=FusionPolicy(),
+        )
+        assert stretched is not None and stretched.lanes is not None
+        self.assertEqual(stretched.lanes["step_ms"], 2000)
+        self.assertEqual(len(stretched.lanes["lanes"][0]["values"]), 600)
+
     def test_picked_windows_are_kept_apart_from_new_candidates(self) -> None:
         fusion = self.fuse(AudienceSignals(), keep=[(90_000, 130_000)])
         assert fusion is not None

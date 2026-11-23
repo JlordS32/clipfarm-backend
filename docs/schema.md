@@ -1,6 +1,6 @@
 # Database schema
 
-Current PostgreSQL schema after migrations 001-018. This document is a source of truth for table meaning, ownership and allowed values. The executable source is [the migrations](../src/clip_factory/infrastructure/migrations/).
+Current PostgreSQL schema after migrations 001-019. This document is a source of truth for table meaning, ownership and allowed values. The executable source is [the migrations](../src/clip_factory/infrastructure/migrations/).
 
 ## Migrations
 
@@ -29,6 +29,7 @@ Current PostgreSQL schema after migrations 001-018. This document is a source of
 | 16 | `016_streamer_profiles.sql` | Streamer profiles and links from watches, scans and runs |
 | 17 | `017_streamer_channels.sql` | Streamer channels with handle, name and avatar |
 | 18 | `018_scan_signal_fusion.sql` | Per-second scan audio levels, scan signal availability and fused candidate scores |
+| 19 | `019_scan_signal_lanes.sql` | Downsampled signal lanes for the recording page |
 
 ## Ownership
 
@@ -366,6 +367,7 @@ One owner-requested scan of a public YouTube recording or Twitch VOD. The scanne
 | `gaps` | jsonb, default `[]` | `{start_ms, end_ms, reason}` for chunks that could not be analyzed |
 | `detector` | jsonb | Detector ID, score semantics, chunk size and policy used for this scan. Fused scans name the fusion stage with the audio detector under `audio` |
 | `signals` | jsonb array, null | Signals the fusion stage tried when the scan finished: `name`, `family`, `producer`, `state` (`available`/`unavailable`), `reason`, and for chat `reaction_delay_ms` and, after a partial replay, `observed_until_ms`. Null for scans finished before fusion or whose audio was not stored per second |
+| `signal_lanes` | jsonb object, null | `step_ms` and `lanes` (`name`, `family`, `unit`, `values`): each fused signal as at most 600 per-step peaks across the recording, null where unobserved; written with `signals`, cleared by a rescan |
 | `detector_state` | jsonb | Serialized `LiveSignalState`, so the rolling baseline continues across chunks and restarts |
 | `open_candidate_id` | bigint, null | Candidate the next chunk may still extend |
 | `candidate_floor_ms` | bigint, default 0 | End of the latest candidate; new windows start at or after it, so candidates never overlap even after a pick or eviction |

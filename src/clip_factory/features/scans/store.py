@@ -326,9 +326,9 @@ class ScanStore:
                     (window.score, Jsonb(window.signals), kept[bounds]),
                 )
             connection.execute(
-                "UPDATE recording_scans SET signals=%s,open_candidate_id=NULL,updated_at=now() "
-                "WHERE id=%s",
-                (Jsonb(fusion.signals), scan_id),
+                "UPDATE recording_scans SET signals=%s,signal_lanes=%s,open_candidate_id=NULL,"
+                "updated_at=now() WHERE id=%s",
+                (Jsonb(fusion.signals), Jsonb(fusion.lanes), scan_id),
             )
             return True
 
@@ -371,7 +371,7 @@ class ScanStore:
                     (scan_id,),
                 )
             scan = connection.execute(
-                "UPDATE recording_scans SET state='queued',reason=NULL,signals=NULL,"
+                "UPDATE recording_scans SET state='queued',reason=NULL,signals=NULL,signal_lanes=NULL,"
                 "open_candidate_id=NULL,consecutive_failures=0,scan_elapsed_ms=0,worker_id=NULL,"
                 "lease_token=NULL,lease_until=NULL,finished_at=NULL,max_candidates=%s,detector=%s,"
                 "updated_at=now() WHERE id=%s RETURNING *",
