@@ -50,3 +50,21 @@ def render_layout_still(
         timeout=PREVIEW_TIMEOUT_SECONDS,
     )
     return destination
+
+
+def extract_source_frame(destination: Path, *, source: Path | None = None, at_ms: int = 0) -> Path:
+    """The untouched source frame a layout editor draws its panels over: `source` at `at_ms` (clamped into the
+    video), or the test card when there is no source."""
+    if source is None:
+        inputs = ["-f", "lavfi", "-i", TEST_PATTERN]
+    else:
+        media = inspect_media(source)
+        seconds = max(0, min(at_ms, media.duration_ms - 1)) / 1000
+        inputs = ["-ss", f"{seconds:.3f}", "-i", str(source.resolve())]
+    subprocess.run(
+        ["ffmpeg", "-v", "error", "-y", *inputs, "-frames:v", "1", str(destination.resolve())],
+        check=True,
+        capture_output=True,
+        timeout=PREVIEW_TIMEOUT_SECONDS,
+    )
+    return destination

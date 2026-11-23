@@ -2,13 +2,17 @@ import subprocess
 import tempfile
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import FastAPI, Response
+from fastapi import FastAPI, Query, Response
 
-from clip_factory.features.processing import NormalizedRectangle, render_layout_still
+from clip_factory.features.processing import (
+    NormalizedRectangle,
+    extract_source_frame,
+    render_layout_still,
+)
 
-from .contracts import LayoutCreate, LayoutPreviewRequest, LayoutUpdate
+from .contracts import MAXIMUM_PREVIEW_OFFSET_MS, LayoutCreate, LayoutPreviewRequest, LayoutUpdate
 from .store import LayoutStore
 
 # The footage and webcam box of a recording to preview a layout on: the source video of its newest clip, or
@@ -45,6 +49,21 @@ def register_layout_routes(
             except (subprocess.SubprocessError, OSError):
                 raise ValueError("The preview could not be rendered") from None
             return Response(content=still.read_bytes(), media_type="image/png")
+
+    @app.get("/v1/layouts/frame")
+    def source_frame(
+        scan_id: Annotated[str | None, Query(min_length=1, max_length=200)] = None,
+        at_ms: Annotated[int, Query(ge=0, le=MAXIMUM_PREVIEW_OFFSET_MS)] = 0,
+    ) -> Response:
+        source = preview_source(scan_id)[0] if scan_id else None
+        with tempfile.TemporaryDirectory(prefix="layout-frame-") as scratch:
+            try:
+                frame = extract_source_frame(
+                    Path(scratch) / "frame.png", source=source, at_ms=at_ms
+                )
+            except (subprocess.SubprocessError, OSError):
+                raise ValueError("The frame could not be read") from None
+            return Response(content=frame.read_bytes(), media_type="image/png")
 
     @app.get("/v1/layouts/{layout_id}")
     def get_layout(layout_id: str) -> Any:

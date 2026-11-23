@@ -72,6 +72,10 @@ class LayoutStoreTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.headers["content-type"], "image/png")
         self.assertTrue(response.content.startswith(PNG_SIGNATURE))
+        frame = self.client.get("/v1/layouts/frame")
+        self.assertEqual((frame.status_code, frame.headers["content-type"]), (200, "image/png"))
+        self.assertTrue(frame.content.startswith(PNG_SIGNATURE))
+        self.assertEqual(self.client.get("/v1/layouts/frame?scan_id=nope").status_code, 404)
         missing = self.client.post(
             "/v1/layouts/preview", json={"spec": layout_body()["spec"], "scan_id": "nope"}
         )

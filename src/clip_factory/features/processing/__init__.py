@@ -40,7 +40,7 @@ from .framing import (
     recording_box_plan,
 )
 from .inspection import MediaInfo, inspect_media
-from .layout_preview import render_layout_still
+from .layout_preview import extract_source_frame, render_layout_still
 from .layouts import (
     DEFAULT_CLIP_LAYOUT,
     FRAMED_LAYOUTS,
@@ -93,6 +93,7 @@ __all__ = [
     "custom_layout_id",
     "custom_preview_filter",
     "custom_render_filter",
+    "extract_source_frame",
     "inspect_media",
     "pcm_energy",
     "recording_box_plan",
