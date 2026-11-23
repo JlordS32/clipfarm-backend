@@ -4,7 +4,7 @@ from .channel_profiles import (
     resolve_channel_link,
     resolve_youtube_channel,
 )
-from .chat_replay import ChatReplay, ChatReplayFetcher, fetch_chat_replay
+from .chat_replay import ChatReplay, ChatReplayFetcher, ReplayProgress, fetch_chat_replay
 from .contracts import (
     ChannelIdentity,
     ChatAvailability,
@@ -34,6 +34,7 @@ __all__ = [
     "ProviderError",
     "ProviderObservation",
     "RecordedMedia",
+    "ReplayProgress",
     "ResolvedMedia",
     "StreamProvider",
     "TwitchCredentials",

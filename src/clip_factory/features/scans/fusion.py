@@ -20,7 +20,12 @@ from clip_factory.features.detection import (
     parse_youtube_chat_replay,
     reaction_delay_ms,
 )
-from clip_factory.features.providers import ChatReplayFetcher, ProviderError, RecordedMedia
+from clip_factory.features.providers import (
+    ChatReplayFetcher,
+    ProviderError,
+    RecordedMedia,
+    ReplayProgress,
+)
 
 Row = dict[str, Any]
 YOUTUBE_PREFIX = "https://www.youtube.com/"
@@ -113,6 +118,7 @@ def gather_audience(
     *,
     byte_limit: int,
     timeout_seconds: int,
+    progress: ReplayProgress | None = None,
 ) -> AudienceSignals:
     """Collects the audience signals a saved recording offers: YouTube's replay graph from the metadata already
     resolved, and the public chat replay when the recording was a live broadcast."""
@@ -129,7 +135,7 @@ def gather_audience(
     scratch_root.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=scratch_root, prefix="chat-") as scratch:
         try:
-            replay = fetch_chat(url, Path(scratch), byte_limit, timeout_seconds)
+            replay = fetch_chat(url, Path(scratch), byte_limit, timeout_seconds, progress)
             with replay.path.open(encoding="utf-8", errors="replace") as lines:
                 messages = parse_youtube_chat_replay(lines)
         except (ProviderError, OSError):

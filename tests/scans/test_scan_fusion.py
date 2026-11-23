@@ -68,7 +68,9 @@ class GatherAudienceTests(unittest.TestCase):
         self.assertEqual(audience.unavailable, {"heatmap": "no_heatmap", "chat": "no_chat_replay"})
 
     def test_partial_replay_marks_where_chat_stops(self) -> None:
-        def fetch(url: str, destination: Path, byte_limit: int, timeout: int) -> ChatReplay:
+        def fetch(
+            url: str, destination: Path, byte_limit: int, timeout: int, progress: object = None
+        ) -> ChatReplay:
             self.assertEqual(
                 (url, byte_limit, timeout), (YOUTUBE_URL, REPLAY_BYTES, REPLAY_SECONDS)
             )
@@ -90,7 +92,9 @@ class GatherAudienceTests(unittest.TestCase):
         self.assertEqual(audience.chat_observed_until_ms, 90_000)
 
     def test_failed_download_is_unavailable(self) -> None:
-        def fetch(url: str, destination: Path, byte_limit: int, timeout: int) -> ChatReplay:
+        def fetch(
+            url: str, destination: Path, byte_limit: int, timeout: int, progress: object = None
+        ) -> ChatReplay:
             raise ProviderError("chat_replay_unavailable")
 
         with TemporaryDirectory() as scratch:
@@ -105,7 +109,9 @@ class GatherAudienceTests(unittest.TestCase):
         self.assertIsNone(audience.chat)
         self.assertEqual(audience.unavailable["chat"], "fetch_failed")
 
-    def fail_fetch(self, url: str, destination: Path, byte_limit: int, timeout: int) -> ChatReplay:
+    def fail_fetch(
+        self, url: str, destination: Path, byte_limit: int, timeout: int, progress: object = None
+    ) -> ChatReplay:
         raise AssertionError("chat replay must not be fetched")
 
 

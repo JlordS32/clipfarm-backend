@@ -275,6 +275,16 @@ class ScanStore:
         ).fetchall()
         return {int(row["id"]) for row in rows}
 
+    def record_replay_progress(self, scan_id: str, token: str, offset_ms: int) -> None:
+        """How far into the recording the chat replay download has reached, for the ranking progress bar. Fenced
+        on the lease, so a cancelled or taken-over scan stops reporting."""
+        with self.db.connection() as connection:
+            connection.execute(
+                "UPDATE recording_scans SET chat_replay_through_ms=%s,updated_at=now() "
+                "WHERE id=%s AND lease_token=%s AND state='scanning'",
+                (offset_ms, scan_id, token),
+            )
+
     def apply_fusion(self, scan_id: str, token: str, build: FusionBuilder) -> bool:
         """Replaces the scan's unpicked candidates with the fused pool. Candidate rows are locked first, so a pick
         made meanwhile either lands before (and is kept) or waits and finds its candidate replaced. Returns False
@@ -372,6 +382,7 @@ class ScanStore:
                 )
             scan = connection.execute(
                 "UPDATE recording_scans SET state='queued',reason=NULL,signals=NULL,signal_lanes=NULL,"
+                "chat_replay_through_ms=NULL,"
                 "open_candidate_id=NULL,consecutive_failures=0,scan_elapsed_ms=0,worker_id=NULL,"
                 "lease_token=NULL,lease_until=NULL,finished_at=NULL,max_candidates=%s,detector=%s,"
                 "updated_at=now() WHERE id=%s RETURNING *",

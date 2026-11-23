@@ -230,6 +230,9 @@ class RecordingScanner:
             self.chat_replay,
             byte_limit=self.policy.chat_replay_byte_limit,
             timeout_seconds=self.policy.chat_replay_timeout_seconds,
+            progress=lambda offset_ms: self.store.record_replay_progress(
+                scan["id"], scan["lease_token"], offset_ms
+            ),
         )
         self.store.apply_fusion(
             scan["id"],
