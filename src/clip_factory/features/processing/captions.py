@@ -1,5 +1,6 @@
 from collections.abc import Sequence
 
+from .custom_layouts import CustomLayoutSpec
 from .evidence import Word
 from .layouts import (
     CAPTION_CENTRE_Y,
@@ -83,28 +84,39 @@ def _wrap(text: str, width: int) -> list[str]:
     return lines
 
 
-def _title_event(title: str, layout: str, duration: int) -> str:
+def _title_event(title: str, layout: str, duration: int, spec: CustomLayoutSpec | None) -> str:
     text = caption_text(title).strip()
     if not text:
         return ""
-    if layout != "stack":
+    band = spec.band if spec is not None else None
+    if layout != "stack" and band is None:
         return f"Dialogue: 2,0:00:00.00,{caption_time(duration)},Title,,0,0,0,,{text}\n"
     lines = _wrap(text, BAND_LINE_CHARACTERS)
     size = f"\\fs{BAND_SMALL_FONT}" if len(lines) > BAND_LINES else ""
-    centre = f"({TARGET_WIDTH // 2},{STACK_CAMERA_HEIGHT + STACK_BAND_HEIGHT // 2})"
+    band_centre = (
+        band.centre_y if band is not None else STACK_CAMERA_HEIGHT + STACK_BAND_HEIGHT // 2
+    )
+    # The band style is black text for the white stack band; a dark custom band gets white text instead.
+    colour = f"\\c{PLAIN}" if band is not None and band.dark else ""
+    centre = f"({TARGET_WIDTH // 2},{band_centre})"
     return (
         f"Dialogue: 2,0:00:00.00,{caption_time(duration)},Band,,0,0,0,,"
-        f"{{\\pos{centre}{size}}}{'\\N'.join(lines)}\n"
+        f"{{\\pos{centre}{size}{colour}}}{'\\N'.join(lines)}\n"
     )
 
 
 def build_captions(
-    words: Sequence[Word], start_ms: int, end_ms: int, title: str, layout: str
+    words: Sequence[Word],
+    start_ms: int,
+    end_ms: int,
+    title: str,
+    layout: str,
+    spec: CustomLayoutSpec | None = None,
 ) -> str:
     duration = end_ms - start_ms
-    centre_y = CAPTION_CENTRE_Y[layout]
+    centre_y = spec.captions.centre_y if spec is not None else CAPTION_CENTRE_Y[layout]
     spoken = [word for word in words if start_ms <= word.start_ms < end_ms and word.text.strip()]
-    events = [CAPTION_HEADER, _title_event(title, layout, duration)]
+    events = [CAPTION_HEADER, _title_event(title, layout, duration, spec)]
     groups = _groups(spoken)
     for index, group in enumerate(groups):
         last = group[-1]

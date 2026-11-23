@@ -59,7 +59,6 @@ def render_clip(
     framing: FramingPlan | None = None,
 ) -> Path:
     directory.mkdir(parents=True, exist_ok=True)
-    extra = {"framing": framing} if decision.layout in FRAMED_LAYOUTS else {}
     clip = renderer.render(
         source,
         transcript,
@@ -68,7 +67,7 @@ def render_clip(
         decision.title,
         decision.layout,
         directory,
-        **extra,
+        framing=framing if decision.layout in FRAMED_LAYOUTS else None,
     )
     duration = decision.end_ms - decision.start_ms
     validate_render(clip, duration)

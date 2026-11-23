@@ -1,0 +1,216 @@
+import math
+from pathlib import Path
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from .framing import FramingPlan, NormalizedRectangle
+from .inspection import inspect_media
+from .layouts import PIXEL_ALIGNMENT, TARGET_HEIGHT, TARGET_WIDTH, _webcam_crop
+
+CUSTOM_LAYOUT: Literal["custom"] = "custom"
+CUSTOM_LAYOUT_PREFIX = "custom:"
+CUSTOM_LAYOUT_VERSION: Literal[1] = 1
+MAXIMUM_PANELS = 4
+MINIMUM_PANEL_SIDE = 64
+MAXIMUM_BORDER = 24
+MINIMUM_BAND_HEIGHT = 40
+MAXIMUM_BAND_HEIGHT = 400
+MINIMUM_CAPTION_Y = 200
+MAXIMUM_CAPTION_Y = 1800
+# The smallest source region a panel may crop, as a share of each source side.
+MINIMUM_REGION_SIDE = 0.03
+HEX_COLOUR = r"^#[0-9a-fA-F]{6}$"
+# Below this relative luminance a band is dark, so its title is set in white.
+DARK_BAND_LUMINANCE = 0.5
+
+Colour = str
+
+
+def _strict() -> ConfigDict:
+    return ConfigDict(extra="forbid", strict=True, frozen=True)
+
+
+class CanvasRect(BaseModel):
+    """A rectangle on the 1080 x 1920 canvas, in whole even pixels so every filter keeps even dimensions."""
+
+    model_config = _strict()
+    x: int = Field(ge=0, lt=TARGET_WIDTH)
+    y: int = Field(ge=0, lt=TARGET_HEIGHT)
+    width: int = Field(ge=MINIMUM_PANEL_SIDE, le=TARGET_WIDTH)
+    height: int = Field(ge=MINIMUM_PANEL_SIDE, le=TARGET_HEIGHT)
+
+    @model_validator(mode="after")
+    def on_canvas(self) -> "CanvasRect":
+        if any(value % PIXEL_ALIGNMENT for value in (self.x, self.y, self.width, self.height)):
+            raise ValueError("Panel positions and sizes must be even pixels")
+        if self.x + self.width > TARGET_WIDTH or self.y + self.height > TARGET_HEIGHT:
+            raise ValueError("Panel must stay on the canvas")
+        return self
+
+
+class PanelBorder(BaseModel):
+    model_config = _strict()
+    width: int = Field(ge=0, le=MAXIMUM_BORDER, multiple_of=PIXEL_ALIGNMENT)
+    color: Colour = Field(pattern=HEX_COLOUR)
+
+
+class LayoutPanel(BaseModel):
+    model_config = _strict()
+    source: Literal["gameplay", "webcam", "region"]
+    # The part of the source a region panel shows; required for regions and only for them.
+    region: NormalizedRectangle | None = None
+    frame: CanvasRect
+    fit: Literal["cover", "contain"] = "cover"
+    border: PanelBorder | None = None
+
+    @model_validator(mode="after")
+    def region_matches_source(self) -> "LayoutPanel":
+        if (self.source == "region") != (self.region is not None):
+            raise ValueError("A region panel needs a region, and only region panels have one")
+        if (
+            self.region is not None
+            and min(self.region.width, self.region.height) < MINIMUM_REGION_SIDE
+        ):
+            raise ValueError("Region is too small to show")
+        return self
+
+
+class LayoutBackground(BaseModel):
+    model_config = _strict()
+    kind: Literal["blur", "fill", "color"]
+    color: Colour | None = Field(default=None, pattern=HEX_COLOUR)
+
+    @model_validator(mode="after")
+    def colour_when_solid(self) -> "LayoutBackground":
+        if (self.kind == "color") != (self.color is not None):
+            raise ValueError(
+                "A solid background needs a colour, and only a solid background has one"
+            )
+        return self
+
+
+class TitleBand(BaseModel):
+    model_config = _strict()
+    y: int = Field(ge=0, lt=TARGET_HEIGHT, multiple_of=PIXEL_ALIGNMENT)
+    height: int = Field(ge=MINIMUM_BAND_HEIGHT, le=MAXIMUM_BAND_HEIGHT, multiple_of=PIXEL_ALIGNMENT)
+    color: Colour = Field(pattern=HEX_COLOUR)
+
+    @model_validator(mode="after")
+    def on_canvas(self) -> "TitleBand":
+        if self.y + self.height > TARGET_HEIGHT:
+            raise ValueError("Title band must stay on the canvas")
+        return self
+
+    @property
+    def centre_y(self) -> int:
+        return self.y + self.height // 2
+
+    @property
+    def dark(self) -> bool:
+        red, green, blue = (int(self.color[index : index + 2], 16) / 255 for index in (1, 3, 5))
+        return 0.2126 * red + 0.7152 * green + 0.0722 * blue < DARK_BAND_LUMINANCE
+
+
+class CaptionPlacement(BaseModel):
+    model_config = _strict()
+    centre_y: int = Field(ge=MINIMUM_CAPTION_Y, le=MAXIMUM_CAPTION_Y)
+
+
+class CustomLayoutSpec(BaseModel):
+    """An owner-designed vertical layout: a background, up to four panels drawn in order (later on top), an
+    optional title band and where spoken captions sit."""
+
+    model_config = _strict()
+    version: Literal[1] = CUSTOM_LAYOUT_VERSION
+    background: LayoutBackground
+    panels: list[LayoutPanel] = Field(min_length=1, max_length=MAXIMUM_PANELS)
+    band: TitleBand | None = None
+    captions: CaptionPlacement
+
+    @property
+    def uses_webcam(self) -> bool:
+        return any(panel.source == "webcam" for panel in self.panels)
+
+
+def custom_layout_id(preference: str) -> str | None:
+    """The layout ID of a `custom:<id>` preference, or None for a built-in preference."""
+    if not preference.startswith(CUSTOM_LAYOUT_PREFIX):
+        return None
+    identifier = preference.removeprefix(CUSTOM_LAYOUT_PREFIX)
+    return identifier or None
+
+
+def _colour(value: str) -> str:
+    return f"0x{value.removeprefix('#')}"
+
+
+def _region_crop(region: NormalizedRectangle, width: int, height: int) -> str:
+    left = math.floor(region.x * width / PIXEL_ALIGNMENT) * PIXEL_ALIGNMENT
+    top = math.floor(region.y * height / PIXEL_ALIGNMENT) * PIXEL_ALIGNMENT
+    right = math.floor((region.x + region.width) * width / PIXEL_ALIGNMENT) * PIXEL_ALIGNMENT
+    bottom = math.floor((region.y + region.height) * height / PIXEL_ALIGNMENT) * PIXEL_ALIGNMENT
+    if right - left < PIXEL_ALIGNMENT or bottom - top < PIXEL_ALIGNMENT:
+        raise ValueError("Region is too small for this source")
+    return f"crop={right - left}:{bottom - top}:{left}:{top},"
+
+
+def custom_render_filter(
+    spec: CustomLayoutSpec, source: Path, framing: FramingPlan | None, *, captions: bool = True
+) -> str:
+    """Compiles a layout into one ffmpeg filter graph ending in `[v]`. Webcam panels take the recording's
+    verified webcam box, so a layout that needs one fails without supported framing evidence."""
+    spec = CustomLayoutSpec.model_validate(spec.model_dump())
+    webcam = f"{_webcam_crop(source, framing)}," if spec.uses_webcam else ""
+    media = (
+        inspect_media(source) if any(panel.source == "region" for panel in spec.panels) else None
+    )
+    count = len(spec.panels)
+    parts = [f"[0:v]split={count + 1}[bg]{''.join(f'[p{index}]' for index in range(count))}"]
+
+    # Background: gameplay cropped to the canvas, then blurred and darkened, or painted over in one colour.
+    canvas = f"scale={TARGET_WIDTH}:{TARGET_HEIGHT}:force_original_aspect_ratio=increase,crop={TARGET_WIDTH}:{TARGET_HEIGHT},setsar=1"
+    if spec.background.kind == "blur":
+        canvas += ",boxblur=24:2,eq=brightness=-0.08"
+    elif spec.background.kind == "color":
+        assert spec.background.color is not None
+        canvas += f",drawbox=x=0:y=0:w=iw:h=ih:color={_colour(spec.background.color)}:t=fill"
+    parts.append(f"[bg]{canvas}[c0]")
+
+    # Panels: crop the source, fit the frame, add the border, then lay it over the canvas in order.
+    for index, panel in enumerate(spec.panels):
+        frame = panel.frame
+        if panel.source == "webcam":
+            crop = webcam
+        elif panel.source == "region":
+            assert panel.region is not None and media is not None
+            crop = _region_crop(panel.region, media.width, media.height)
+        else:
+            crop = ""
+        if panel.fit == "cover":
+            fit = f"scale={frame.width}:{frame.height}:force_original_aspect_ratio=increase,crop={frame.width}:{frame.height}"
+            x, y = str(frame.x), str(frame.y)
+        else:
+            fit = f"scale={frame.width}:{frame.height}:force_original_aspect_ratio=decrease"
+            x, y = f"{frame.x}+({frame.width}-w)/2", f"{frame.y}+({frame.height}-h)/2"
+        border = ""
+        if panel.border is not None and panel.border.width:
+            edge = panel.border.width
+            border = f",pad=iw+{2 * edge}:ih+{2 * edge}:{edge}:{edge}:color={_colour(panel.border.color)}"
+            # A contained panel is centred by its padded size, which already keeps the border outside the
+            # picture; a covering panel moves back by the border so the picture stays on its frame.
+            if panel.fit == "cover":
+                x, y = f"{x}-{edge}", f"{y}-{edge}"
+        parts.append(f"[p{index}]{crop}{fit},setsar=1{border}[q{index}]")
+        parts.append(f"[c{index}][q{index}]overlay=x={x}:y={y}[c{index + 1}]")
+
+    finish = []
+    if spec.band is not None:
+        band = spec.band
+        finish.append(
+            f"drawbox=x=0:y={band.y}:w={TARGET_WIDTH}:h={band.height}:color={_colour(band.color)}:t=fill"
+        )
+    if captions:
+        finish.append("ass=captions.ass")
+    parts.append(f"[c{count}]{','.join(finish) or 'null'}[v]")
+    return ";".join(parts)
