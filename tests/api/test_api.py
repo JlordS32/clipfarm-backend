@@ -55,7 +55,7 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 202, response.text)
         return response.json()
 
-    def fixture_run(self, content: bytes = b"fixture") -> dict[str, object]:
+    def fixture_run(self, content: bytes = b"fixture", key: str = "fixture") -> dict[str, object]:
         return SourceRegistrar(
             JobQueue(self.db),
             FilesystemArtifactStore(self.settings.artifact_root, self.settings.storage_limit_bytes),
@@ -64,7 +64,7 @@ class ApiTests(unittest.TestCase):
             io.BytesIO(content),
             SourceCredit("Fixture", "https://example.com/video"),
             "gpt-5",
-            "fixture",
+            key,
         )
 
     def test_auth_precedes_parsing_and_docs_are_disabled(self) -> None:
@@ -279,6 +279,81 @@ class ApiTests(unittest.TestCase):
         )
         clip = self.client.get(f"/v1/clips/{run['id']}", headers=self.headers).json()
         self.assertEqual(clip["approved_revision_id"], revision_id)
+
+    def test_gallery_filters_apply_before_pagination(self) -> None:
+        fixtures = [
+            ("Night 100% replay", 12_000, "2026-09-02T00:00:00+00:00", "keep"),
+            ("Night 100% highlights", 20_000, "2026-09-01T00:00:00+00:00", "keep"),
+            ("Night 100X replay", 12_000, "2026-09-02T00:00:00+00:00", "keep"),
+            ("Night 100% changes", 12_000, "2026-09-04T00:00:00+00:00", "changes_requested"),
+        ]
+        runs = [self.fixture_run(title.encode(), key=title) for title, *_ in fixtures]
+        with self.db.connection() as connection:
+            for run, (title, duration, timestamp, disposition) in zip(runs, fixtures, strict=True):
+                artifact_id = run["source_metadata"]["artifacts"][0]["id"]
+                row = connection.execute(
+                    "INSERT INTO clip_revisions(run_id, revision, artifact_id, decision, technical, created_at) "
+                    "VALUES (%s, 0, %s, %s, %s, %s) RETURNING id",
+                    (
+                        run["id"],
+                        artifact_id,
+                        Jsonb({"title": title}),
+                        Jsonb({"duration_ms": duration}),
+                        timestamp,
+                    ),
+                ).fetchone()
+                assert row is not None
+                connection.execute(
+                    "UPDATE runs SET state='succeeded', disposition=%s, current_revision_id=%s WHERE id=%s",
+                    (disposition, row["id"], run["id"]),
+                )
+
+        def get(**params: str | int) -> list[dict]:
+            response = self.client.get("/v1/clips/gallery", params=params, headers=self.headers)
+            self.assertEqual(response.status_code, 200, response.text)
+            return response.json()
+
+        filters = {"q": "night 100%", "status": "review", "limit": 1}
+        newest = get(**filters)[0]
+        self.assertEqual(newest["run_id"], runs[0]["id"])
+        self.assertEqual(
+            get(**filters, cursor_at=newest["created_at"], cursor_id=newest["current_revision_id"])[
+                0
+            ]["run_id"],
+            runs[1]["id"],
+        )
+        oldest = get(**filters, sort="oldest")[0]
+        self.assertEqual(oldest["run_id"], runs[1]["id"])
+        self.assertEqual(
+            get(
+                **filters,
+                sort="oldest",
+                cursor_at=oldest["created_at"],
+                cursor_id=oldest["current_revision_id"],
+            )[0]["run_id"],
+            runs[0]["id"],
+        )
+        subset = get(
+            q="night 100%",
+            status="review",
+            max_duration_ms=15_000,
+            rendered_from="2026-09-01T00:00:00+00:00",
+            rendered_before="2026-09-03T00:00:00+00:00",
+        )
+        self.assertEqual([clip["run_id"] for clip in subset], [runs[0]["id"]])
+        tied = get(status="review", limit=1)[0]
+        self.assertEqual(tied["run_id"], runs[2]["id"])
+        self.assertEqual(
+            get(
+                status="review",
+                limit=1,
+                cursor_at=tied["created_at"],
+                cursor_id=tied["current_revision_id"],
+            )[0]["run_id"],
+            runs[0]["id"],
+        )
+        invalid = self.client.get("/v1/clips/gallery?cursor_id=1", headers=self.headers)
+        self.assertEqual(invalid.status_code, 422)
 
     def test_limits_missing_commands_and_validation_do_not_expose_input(self) -> None:
         response = self.client.post(

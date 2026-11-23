@@ -9,7 +9,7 @@ from fastapi import FastAPI, Header, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.responses import FileResponse
 
-from clip_factory.features.clips import ClipReviews
+from clip_factory.features.clips import ClipGalleryFilters, ClipReviews
 from clip_factory.features.imports import VideoLinkImport, submit_video_link
 from clip_factory.features.jobs import JobQueue
 from clip_factory.features.storage import FilesystemArtifactStore
@@ -128,6 +128,10 @@ def register_routes(
         profile_id: Annotated[str | None, Query(min_length=1, max_length=200)] = None,
     ) -> Any:
         return public_data(reviews.list_clips(limit=limit, before=before, profile_id=profile_id))
+
+    @app.get("/v1/clips/gallery")
+    def list_gallery(filters: Annotated[ClipGalleryFilters, Query()]) -> Any:
+        return public_data(reviews.list_gallery(filters))
 
     @app.get("/v1/clips/{run_id}")
     def get_clip(run_id: str) -> Any:

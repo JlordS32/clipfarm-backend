@@ -3,9 +3,9 @@ from typing import Any
 from clip_factory.features.jobs import record_event
 from clip_factory.infrastructure.database import Database
 
+from .listing import PAGE_SIZE, ClipGalleryFilters, clip_gallery_query, clip_list_query
+
 REVIEW_ACTIONS = {"approve", "reject", "changes_requested"}
-PAGE_SIZE = 50
-MAX_PAGE_SIZE = 100
 
 
 class ClipReviews:
@@ -13,22 +13,16 @@ class ClipReviews:
         self.db = db
 
     def list_clips(
-        self,
-        limit: int = PAGE_SIZE,
-        before: int | None = None,
-        profile_id: str | None = None,
+        self, limit: int = PAGE_SIZE, before: int | None = None, profile_id: str | None = None
     ) -> list[dict[str, Any]]:
+        query, parameters = clip_list_query(limit, before, profile_id)
         with self.db.connection() as connection:
-            return connection.execute(
-                "SELECT r.id AS run_id,r.state,r.disposition,r.current_revision_id,"
-                "r.approved_revision_id,r.profile_id,c.artifact_id,c.decision,c.technical,"
-                "c.assessment,c.created_at "
-                "FROM runs r JOIN clip_revisions c ON c.id=r.current_revision_id "
-                "WHERE r.deleted_at IS NULL AND r.clip_deleted_at IS NULL "
-                "AND (%s::bigint IS NULL OR c.id<%s) AND (%s::text IS NULL OR r.profile_id=%s) "
-                "ORDER BY c.id DESC LIMIT %s",
-                (before, before, profile_id, profile_id, max(1, min(limit, MAX_PAGE_SIZE))),
-            ).fetchall()
+            return connection.execute(query, parameters).fetchall()
+
+    def list_gallery(self, filters: ClipGalleryFilters) -> list[dict[str, Any]]:
+        query, parameters = clip_gallery_query(filters)
+        with self.db.connection() as connection:
+            return connection.execute(query, parameters).fetchall()
 
     def get_clip(self, run_id: str) -> dict[str, Any] | None:
         with self.db.connection() as connection:

@@ -49,6 +49,7 @@ All successful responses are 200 unless specified.
 | POST   | `/v1/jobs/{run_id}/cancel`      | Updated run                                                                           |
 | POST   | `/v1/jobs/{run_id}/retry`       | Requeued run, subject to policy                                                       |
 | GET    | `/v1/clips`                     | Current rendered revision summaries; optional `profile_id`                            |
+| GET    | `/v1/clips/gallery`             | Filtered render summaries ordered by render time                                      |
 | GET    | `/v1/clips/{run_id}`            | Current revision pointers, all revisions and reviews                                  |
 | POST   | `/v1/clips/{run_id}/reviews`    | Created review record                                                                 |
 | GET | `/v1/clips/{run_id}/edits` | Current edit inputs and recent edit requests |
@@ -188,6 +189,17 @@ Cancel/retry POSTs have no body. Cancel is harmless for already cancelled or suc
 
 `GET /v1/clips` returns `run_id`, `state`, `disposition`, current/approved revision IDs, `artifact_id`, `decision`, `technical`, `assessment`, `created_at`. A rendered revision can appear before its run finishes assessment, so disable owner review until the run is `succeeded`.
 
+`GET /v1/clips/gallery` returns the same summaries as `GET /v1/clips`. Gallery filters apply to all available clips before pagination. They can be combined:
+
+| Parameter | Meaning |
+| --- | --- |
+| `q` | Case-insensitive literal title substring |
+| `profile_id` | Exact streamer profile ID |
+| `status` | `review` (completed and awaiting a decision), `approved`, `rejected`, `changes_requested`, or `other` |
+| `rendered_from`, `rendered_before` | Inclusive start and exclusive end for the current revision's render time, as timezone-aware timestamps |
+| `min_duration_ms`, `max_duration_ms` | Inclusive positive duration bounds, in milliseconds. Clips without a recorded duration are excluded when either bound is supplied |
+| `sort` | `newest` (default) or `oldest`, by render timestamp and then by revision ID |
+
 `GET /v1/clips/{run_id}` returns the revision pointers plus `revisions` and `reviews` arrays. Each revision includes an integer database `id`, zero-based `revision` number, artifact digest, decision, technical checks, optional assessment and creation timestamp. These two revision identifiers are different: submit the database `id` as `expected_revision_id`.
 
 ```json
@@ -252,6 +264,7 @@ Rates are fractions. Each division returns `null` when its denominator is zero. 
 | -------------- | ------------------------------------------------------ | --------------------------------------------------------------------- |
 | `/v1/jobs`   | `limit`: 1-100, default 50; `before`: ISO datetime | Newest `created_at`, then ID; pass the last timestamp as `before` |
 | `/v1/clips`  | Same limit; `before`: positive integer               | Current revision ID descending; pass the last `current_revision_id` |
+| `/v1/clips/gallery` | Same limit; `cursor_at`: timestamp, `cursor_id`: positive integer | Pass the last `created_at` and `current_revision_id` together, with the same filters and sort |
 | `/v1/events` | Same limit; `before`: positive integer               | Event ID descending; pass the last `id`                             |
 
 The jobs cursor compares timestamps strictly. Runs with identical timestamps at a page boundary can be skipped; the current API has no composite cursor. Watches are bounded by configured watch capacity and have no pagination. Live status returns at most 100 recent sessions, without a history cursor.
