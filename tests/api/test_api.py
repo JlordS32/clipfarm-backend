@@ -355,6 +355,42 @@ class ApiTests(unittest.TestCase):
         invalid = self.client.get("/v1/clips/gallery?cursor_id=1", headers=self.headers)
         self.assertEqual(invalid.status_code, 422)
 
+    def test_recording_library_filters_and_pages_same_timestamp_rows(self) -> None:
+        with self.db.connection() as connection:
+            connection.execute(
+                "INSERT INTO streamer_profiles (id,name,name_key) VALUES ('streamer-one','Night Channel','night channel')"
+            )
+            for scan_id, provider, state, profile in (
+                ("a", "www.youtube.com/watch?v=iatsOnNoLiI", "ready", "streamer-one"),
+                ("b", "www.youtube.com/watch?v=iatsOnNoLiI", "ready", "streamer-one"),
+                ("c", "www.twitch.tv/videos/1234", "scanning", None),
+                ("d", "www.youtube.com/watch?v=iatsOnNoLiI", "failed", None),
+            ):
+                connection.execute(
+                    "INSERT INTO recording_scans (id,idempotency_key,url,model,state,profile_id,"
+                    "detector,max_candidates,created_at) VALUES (%s,%s,%s,'fixture',%s,%s,'{}',10,'2026-11-18T00:00:00Z')",
+                    (scan_id, scan_id, f"https://{provider}", state, profile),
+                )
+            connection.execute("UPDATE recording_scans SET deleted_at=now() WHERE id='d'")
+
+        def get(**params: str | int) -> list[dict]:
+            response = self.client.get("/v1/scans/library", params=params, headers=self.headers)
+            self.assertEqual(response.status_code, 200, response.text)
+            return response.json()
+
+        filters = {"q": "night channel", "provider": "youtube", "state": "ready", "limit": 1}
+        first = get(**filters)[0]
+        self.assertEqual(first["id"], "b")
+        next_page = get(**filters, cursor_at=first["created_at"], cursor_id=first["id"])
+        self.assertEqual([scan["id"] for scan in next_page], ["a"])
+        self.assertEqual(get(**filters, sort="oldest")[0]["id"], "a")
+        self.assertEqual([scan["id"] for scan in get(unassigned="true", state="active")], ["c"])
+        self.assertEqual(get(state="failed"), [])
+        invalid = self.client.get("/v1/scans/library?cursor_id=b", headers=self.headers)
+        self.assertEqual(invalid.status_code, 422)
+        invalid_text = self.client.get("/v1/scans/library?q=%00", headers=self.headers)
+        self.assertEqual(invalid_text.status_code, 422)
+
     def test_limits_missing_commands_and_validation_do_not_expose_input(self) -> None:
         response = self.client.post(
             "/v1/imports",

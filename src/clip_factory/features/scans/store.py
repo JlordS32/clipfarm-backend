@@ -17,7 +17,6 @@ from clip_factory.infrastructure.database import Database
 from .contracts import (
     ACTIVE_SCAN_STATES,
     DEFAULT_PAGE_SIZE,
-    MAXIMUM_PAGE_SIZE,
     MILLISECONDS_PER_SECOND,
     CandidateWindow,
     ScanLeaseLost,
@@ -25,6 +24,7 @@ from .contracts import (
     preview_url,
 )
 from .fusion import ScanFusion
+from .listing import RecordingLibraryFilters, recording_library_query, scan_list_query
 
 Row = dict[str, Any]
 SCAN_ADMISSION_LOCK = 73120304
@@ -467,18 +467,14 @@ class ScanStore:
         before: str | None = None,
         profile_id: str | None = None,
     ) -> list[Row]:
+        query, params = scan_list_query(limit, before, profile_id)
         with self.db.connection() as connection:
-            return connection.execute(
-                "SELECT s.id,s.url,s.model,s.name,s.state,s.reason,s.creator,s.profile_id,"
-                "s.duration_ms,s.scan_end_ms,s.scanned_through_ms,s.max_candidates,"
-                "s.suppressed_candidates,s.created_at,s.updated_at,s.finished_at,"
-                "(SELECT count(*) FROM scan_candidates c WHERE c.scan_id=s.id) AS candidate_count "
-                "FROM recording_scans s "
-                "WHERE s.deleted_at IS NULL AND (%s::timestamptz IS NULL OR s.created_at<%s::timestamptz) "
-                "AND (%s::text IS NULL OR s.profile_id=%s) "
-                "ORDER BY s.created_at DESC,s.id DESC LIMIT %s",
-                (before, before, profile_id, profile_id, max(1, min(limit, MAXIMUM_PAGE_SIZE))),
-            ).fetchall()
+            return connection.execute(query, params).fetchall()
+
+    def list_recording_library(self, filters: RecordingLibraryFilters) -> list[Row]:
+        query, params = recording_library_query(filters)
+        with self.db.connection() as connection:
+            return connection.execute(query, params).fetchall()
 
     def rename(self, scan_id: str, name: str | None) -> Row:
         with self.db.connection() as connection:

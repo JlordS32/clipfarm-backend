@@ -6,6 +6,7 @@ from clip_factory.features.jobs import JobQueue, QueueCapacityReached
 from clip_factory.features.processing import ClipLayoutPreference, NormalizedRectangle
 
 from .contracts import DEFAULT_PAGE_SIZE, ScanPolicy, ScanRequest
+from .listing import RecordingLibraryFilters
 from .store import ScanStore
 
 Row = dict[str, Any]
@@ -42,6 +43,9 @@ class ScanService:
         profile_id: str | None = None,
     ) -> list[Row]:
         return self.store.list_scans(limit=limit, before=before, profile_id=profile_id)
+
+    def list_recording_library(self, filters: RecordingLibraryFilters) -> list[Row]:
+        return self.store.list_recording_library(filters)
 
     def cancel(self, scan_id: str) -> Row:
         return self.store.cancel(scan_id)

@@ -17,6 +17,7 @@ from .contracts import (
     ScanStreamerCommand,
     WebcamBoxCommand,
 )
+from .listing import RecordingLibraryFilters
 from .service import ScanService
 
 MAXIMUM_IDEMPOTENCY_LENGTH = 200
@@ -46,6 +47,10 @@ def register_scan_routes(app: FastAPI, scans: ScanService, sanitize: Callable[[A
                 profile_id=profile_id,
             )
         )
+
+    @app.get("/v1/scans/library")
+    def list_recording_library(filters: Annotated[RecordingLibraryFilters, Query()]) -> Any:
+        return sanitize(scans.list_recording_library(filters))
 
     @app.get("/v1/scans/{scan_id}")
     def get_scan(scan_id: str) -> Any:
