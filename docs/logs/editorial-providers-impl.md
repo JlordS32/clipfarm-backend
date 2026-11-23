@@ -45,3 +45,15 @@ Goal (plan): move Codex under `providers/codex`; add the `editorial_runtime` set
 
 - Codex-specific helpers still in the shared `editorial/runtime.py` (`codex_command`, `subscription_environment`, `execution_usage`, `reported_failure`, `KNOWN_FAILURE_CODES`) move under `providers/codex` when Claude needs its own failure mapping (Phase 3).
 - Per-run runtime selection (frontend-driven) and a per-runtime model list stay for Phases 4/6.
+
+### Status: committed
+
+Commit `Select the editorial runtime per workspace and record it per run` on `main`.
+
+## Phase 2 - Account state per provider (blocked on verification)
+
+Planned work: migrate `account_state` to one row per provider (seed the existing row as `codex`); admission, resume, quota reset and ambiguous-invocation blocks act on the run's provider; invocation reservations record their provider; `GET /v1/agent/status` returns one entry per provider plus the current fields for the default provider; `POST /v1/operations/resume-account` gains an optional `provider`.
+
+This rewrites the admission/fencing core (`features/jobs/admission.py`, `outcomes.py`, the `JobQueue` wrappers and worker call sites) and adds a migration. The worker resolves the run's provider from its snapshot runtime via `provider_for_runtime` and passes it to `reserve_invocation`, so the jobs feature stays provider-agnostic.
+
+Blocked: every Phase 2 test is `@requires_postgres`, and this environment has no `CLIPFARM_TEST_DATABASE_URL`, no local `psql`, and Docker's daemon is not running. Committing unverified changes to budget/quota/fencing SQL is not safe. Paused for the owner to supply a disposable PostgreSQL DSN (or approve starting one) before writing Phase 2.
