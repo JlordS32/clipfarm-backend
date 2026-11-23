@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 from uuid import uuid4
@@ -19,9 +20,11 @@ from .contracts import (
     ScanRequest,
     preview_url,
 )
+from .fusion import ScanFusion
 
 Row = dict[str, Any]
 SCAN_ADMISSION_LOCK = 73120304
+FusionBuilder = Callable[[Row, list[Row], list[tuple[int, int]]], ScanFusion | None]
 
 
 @dataclass(frozen=True)
@@ -34,6 +37,8 @@ class ChunkOutcome:
     gap: tuple[int, int, str] | None = None
     open_window: CandidateWindow | None = None
     touched: tuple[CandidateWindow, ...] = ()
+    # Per-second audio levels of the covered part of the chunk, keyed by the chunk start.
+    levels: tuple[int, list[float]] | None = None
 
 
 def _with_interval(intervals: list[list[int]], start_ms: int, end_ms: int) -> list[list[int]]:
@@ -182,6 +187,13 @@ class ScanStore:
                 gaps = [*gaps, {"start_ms": start_ms, "end_ms": end_ms, "reason": reason}]
             failures = 0 if outcome.covered is not None else scan["consecutive_failures"] + 1
 
+            if outcome.levels is not None:
+                start_ms, levels = outcome.levels
+                connection.execute(
+                    "INSERT INTO scan_audio_levels(scan_id,start_ms,levels) VALUES(%s,%s,%s) "
+                    "ON CONFLICT(scan_id,start_ms) DO UPDATE SET levels=EXCLUDED.levels",
+                    (scan_id, start_ms, levels),
+                )
             for window in outcome.touched:
                 self._persist_window(connection, scan, window)
             suppressed = self._enforce_cap(connection, scan)
@@ -256,6 +268,63 @@ class ScanStore:
             (scan["id"], scan["max_candidates"], scan["id"]),
         ).fetchall()
         return {int(row["id"]) for row in rows}
+
+    def apply_fusion(self, scan_id: str, token: str, build: FusionBuilder) -> bool:
+        """Replaces the scan's unpicked candidates with the fused pool. Candidate rows are locked first, so a pick
+        made meanwhile either lands before (and is kept) or waits and finds its candidate replaced. Returns False
+        when the builder declines, leaving the audio candidates in place."""
+        with self.db.connection() as connection:
+            scan = self._owned(connection, scan_id, token)
+            if scan is None:
+                raise ScanLeaseLost("Scan lease is no longer active")
+            candidates = connection.execute(
+                "SELECT id,start_ms,end_ms,state FROM scan_candidates WHERE scan_id=%s "
+                "ORDER BY id FOR UPDATE",
+                (scan_id,),
+            ).fetchall()
+            levels = connection.execute(
+                "SELECT start_ms,levels FROM scan_audio_levels WHERE scan_id=%s ORDER BY start_ms",
+                (scan_id,),
+            ).fetchall()
+            kept = {
+                (row["start_ms"], row["end_ms"]): row["id"]
+                for row in candidates
+                if row["state"] != "available"
+            }
+            fusion = build(scan, levels, list(kept))
+            if fusion is None:
+                return False
+            connection.execute(
+                "DELETE FROM scan_candidates WHERE scan_id=%s AND state='available'", (scan_id,)
+            )
+            for window in fusion.windows:
+                connection.execute(
+                    "INSERT INTO scan_candidates(scan_id,start_ms,end_ms,anchor_ms,strength,"
+                    "evidence,preview_url,score,signals) VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                    (
+                        scan_id,
+                        window.start_ms,
+                        window.end_ms,
+                        window.anchor_ms,
+                        window.strength,
+                        Jsonb(window.evidence),
+                        preview_url(scan["url"], window.start_ms),
+                        window.score,
+                        Jsonb(window.signals),
+                    ),
+                )
+            # Picked candidates keep their window and evidence; they gain the fused breakdown.
+            for bounds, window in fusion.kept.items():
+                connection.execute(
+                    "UPDATE scan_candidates SET score=%s,signals=%s,updated_at=now() WHERE id=%s",
+                    (window.score, Jsonb(window.signals), kept[bounds]),
+                )
+            connection.execute(
+                "UPDATE recording_scans SET signals=%s,open_candidate_id=NULL,updated_at=now() "
+                "WHERE id=%s",
+                (Jsonb(fusion.signals), scan_id),
+            )
+            return True
 
     def finish(self, scan_id: str, token: str, state: str, reason: str | None = None) -> bool:
         with self.db.connection() as connection:

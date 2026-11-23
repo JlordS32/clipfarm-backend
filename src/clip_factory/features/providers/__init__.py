@@ -4,6 +4,7 @@ from .channel_profiles import (
     resolve_channel_link,
     resolve_youtube_channel,
 )
+from .chat_replay import ChatReplay, ChatReplayFetcher, fetch_chat_replay
 from .contracts import (
     ChannelIdentity,
     ChatAvailability,
@@ -26,6 +27,8 @@ __all__ = [
     "ChatAvailability",
     "ChatBatch",
     "ChatEvent",
+    "ChatReplay",
+    "ChatReplayFetcher",
     "ChatSource",
     "ProbeResult",
     "ProviderError",
@@ -39,6 +42,7 @@ __all__ = [
     "YouTubeProvider",
     "canonical_recording_url",
     "channel_page_url",
+    "fetch_chat_replay",
     "normalized_channel",
     "probe_metadata",
     "resolve_channel_link",

@@ -3,7 +3,13 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from clip_factory.features.detection import LIVE_SIGNAL_PRODUCER, LiveSignalPolicy
+from clip_factory.features.detection import (
+    FUSION_MEANING,
+    FUSION_PRODUCER,
+    LIVE_SIGNAL_PRODUCER,
+    FusionPolicy,
+    LiveSignalPolicy,
+)
 from clip_factory.features.processing import ClipLayoutPreference, NormalizedRectangle
 from clip_factory.features.providers import canonical_recording_url
 
@@ -33,6 +39,10 @@ class ScanPolicy:
     lease_seconds: int = 600
     chunk_byte_limit: int = 32 * 1024 * 1024
     detector: LiveSignalPolicy = field(default_factory=_scan_detector_policy)
+    fusion: FusionPolicy = field(default_factory=FusionPolicy)
+    # The chat replay download stays inside one lease period; a slower replay is used as far as it arrived.
+    chat_replay_timeout_seconds: int = 480
+    chat_replay_byte_limit: int = 256 * 1024 * 1024
 
     def __post_init__(self) -> None:
         if self.chunk_ms <= 0 or self.chunk_ms % MILLISECONDS_PER_SECOND:
@@ -41,13 +51,24 @@ class ScanPolicy:
             raise ValueError("Scan limits must be positive")
         if self.max_consecutive_failures < 1 or self.chunk_byte_limit <= 0:
             raise ValueError("Scan failure and scratch limits must be positive")
+        if not 0 < self.chat_replay_timeout_seconds < self.lease_seconds:
+            raise ValueError("Chat replay downloads must finish within one scan lease")
+        if self.chat_replay_byte_limit <= 0:
+            raise ValueError("Chat replay byte limit must be positive")
 
     def descriptor(self) -> dict[str, object]:
+        # The audio detector proposes candidates while the scan runs; the fusion stage rebuilds the pool from
+        # every available signal when it finishes.
         return {
-            "id": LIVE_SIGNAL_PRODUCER,
-            "semantics": "relative audio rise within this recording; not highlight probability",
+            "id": FUSION_PRODUCER,
+            "semantics": FUSION_MEANING,
             "chunk_ms": self.chunk_ms,
-            "policy": asdict(self.detector),
+            "policy": asdict(self.fusion),
+            "audio": {
+                "id": LIVE_SIGNAL_PRODUCER,
+                "semantics": "relative audio rise within this recording; not highlight probability",
+                "policy": asdict(self.detector),
+            },
         }
 
 

@@ -1,6 +1,6 @@
 # Database schema
 
-Current PostgreSQL schema after migrations 001-017. This document is a source of truth for table meaning, ownership and allowed values. The executable source is [the migrations](../src/clip_factory/infrastructure/migrations/).
+Current PostgreSQL schema after migrations 001-018. This document is a source of truth for table meaning, ownership and allowed values. The executable source is [the migrations](../src/clip_factory/infrastructure/migrations/).
 
 ## Migrations
 
@@ -27,6 +27,8 @@ Current PostgreSQL schema after migrations 001-017. This document is a source of
 | 14 | `014_recording_webcam_box.sql` | Webcam box shared by every clip of a recording |
 | 15 | `015_recording_clip_layout.sql` | Per-recording layout preference and dashboard change events |
 | 16 | `016_streamer_profiles.sql` | Streamer profiles and links from watches, scans and runs |
+| 17 | `017_streamer_channels.sql` | Streamer channels with handle, name and avatar |
+| 18 | `018_scan_signal_fusion.sql` | Per-second scan audio levels, scan signal availability and fused candidate scores |
 
 ## Ownership
 
@@ -66,6 +68,7 @@ erDiagram
     capture_sessions ||--o{ capture_windows : "session_id"
     capture_sessions ||--o| live_signal_state : "session_id"
     recording_scans ||--o{ scan_candidates : "scan_id"
+    recording_scans ||--o{ scan_audio_levels : "scan_id"
     streamer_profiles ||--o{ watched_channels : "profile_id"
     streamer_profiles ||--o{ streamer_channels : "profile_id"
     streamer_profiles ||--o{ recording_scans : "profile_id"
@@ -361,7 +364,8 @@ One owner-requested scan of a public YouTube recording or Twitch VOD. The scanne
 | `scanned_through_ms` | bigint, default 0 | Resume checkpoint; everything before it is committed as coverage or a gap |
 | `coverage` | jsonb, default `[]` | Scanned intervals as `[start_ms, end_ms]` pairs, contiguous chunks merged |
 | `gaps` | jsonb, default `[]` | `{start_ms, end_ms, reason}` for chunks that could not be analyzed |
-| `detector` | jsonb | Detector ID, score semantics, chunk size and policy used for this scan |
+| `detector` | jsonb | Detector ID, score semantics, chunk size and policy used for this scan. Fused scans name the fusion stage with the audio detector under `audio` |
+| `signals` | jsonb array, null | Signals the fusion stage tried when the scan finished: `name`, `family`, `producer`, `state` (`available`/`unavailable`), `reason`, and for chat `reaction_delay_ms` and, after a partial replay, `observed_until_ms`. Null for scans finished before fusion or whose audio was not stored per second |
 | `detector_state` | jsonb | Serialized `LiveSignalState`, so the rolling baseline continues across chunks and restarts |
 | `open_candidate_id` | bigint, null | Candidate the next chunk may still extend |
 | `candidate_floor_ms` | bigint, default 0 | End of the latest candidate; new windows start at or after it, so candidates never overlap even after a pick or eviction |
@@ -383,15 +387,27 @@ Distinct moments proposed by a scan, and the owner's pick of each.
 | `scan_id` | text FK `recording_scans` | Indexed with `id` |
 | `start_ms`, `end_ms` | bigint, check `0 <= start_ms < end_ms` | Original recording timestamps of the source window; candidates of one scan never overlap |
 | `anchor_ms` | bigint, check within the window | Strongest signal in the window |
-| `strength` | double precision | Peak audio rise in dB over the recording's rolling baseline; relative within the recording, not a highlight probability |
-| `evidence` | jsonb | `producer`, `kind`, `peak_rise_db`, `signals` and a human-readable `summary` |
+| `strength` | double precision | Peak audio rise in dB over the recording's rolling baseline; relative within the recording, not a highlight probability. Zero when the window had no audio rise |
+| `evidence` | jsonb | `producer`, `kind` (`audio` while scanning, `fused` after fusion), `peak_rise_db`, `signals` (nominating signal count) and a human-readable `summary`; fused candidates add `nominated_by`, `agreeing_families` and `chat_words` |
+| `score` | double precision, null | Fused score: reciprocal rank agreement across the recording's signals; relative within the scan, not a probability. Null until the scan is fused |
+| `signals` | jsonb array, null | Per-signal breakdown: `name`, `family`, `producer`, `percentile`, `rank`, `contribution`, `nominated`, `peak_ms` |
 | `preview_url` | text | Recording link opening at `start_ms` |
 | `state` | text, check `available`/`requested`/`queued` | `requested` = picked but waiting for queue capacity |
 | `reason` | text, null | Why a pick is waiting or was returned, e.g. `queue_capacity`, `submission_rejected` |
 | `run_id` | text, null | Production run; stays set even if that run fails, is cancelled or needs review |
 | `picked_at`, `queued_at`, `created_at`, `updated_at` | timestamptz | |
 
-Partial index on `(picked_at, id) WHERE state='requested'` drives admission of waiting picks. The cap keeps the strongest candidates and never evicts a picked one. Each pick submits with the idempotency key `scan:<scan_id>:<candidate_id>`, so repeated or concurrent picks converge on one run.
+Partial index on `(picked_at, id) WHERE state='requested'` drives admission of waiting picks. While scanning, the cap keeps the strongest audio candidates and never evicts a picked one. When the scan finishes, the fusion stage replaces unpicked candidates with the fused pool; picked candidates keep their window and gain `score` and `signals`. Each pick submits with the idempotency key `scan:<scan_id>:<candidate_id>`, so repeated or concurrent picks converge on one run.
+
+### `scan_audio_levels`
+
+Per-second audio levels (dBFS) of each scanned chunk, committed with the chunk so a resumed scan keeps them. The fusion stage reads them when the scan finishes.
+
+| Column | Type | Notes |
+|---|---|---|
+| `scan_id` | text FK `recording_scans` | Part of the primary key |
+| `start_ms` | bigint, check `>= 0` | Chunk start; part of the primary key |
+| `levels` | real[], 1-3600 values | One level per second from `start_ms`, covering only the analyzed part of the chunk |
 
 ## Operational settings (`settings` feature)
 

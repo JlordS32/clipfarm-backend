@@ -1,6 +1,6 @@
 # Detection roadmap
 
-Proposed 23 November 2026, revised the same day. Claude Code owns implementation. This document is not current operating behavior. Label each step proposed until it ships.
+Proposed 23 November 2026, revised the same day. Claude Code owns implementation. Each step is labeled proposed until it ships; shipped parts are labeled implemented and stay unvalidated until the evaluation below has run. [The API reference](api.md) describes current behavior.
 
 Find moments today is audio-only. Chat is disconnected. Transcript scoring already exists after a pick, not during the scan. Loudness finds fights and explosions, but meme-worthy clips are usually a setup and a payoff: a boast, a deadpan line or a sudden reversal that stays quiet until the last second. The audio baseline stays; the next detector work adds signals that find those moments.
 
@@ -24,7 +24,9 @@ A loud stretch can fill the candidate cap. A quiet NPC line or a boast followed 
 - Keep model output as a structured proposal that code validates. Never treat transcripts, chat, captions or imported metadata as instructions.
 - Record each nominator's and the ranker's version, and which signals were available, with the scan.
 
-## Aggregating signals - proposed
+## Aggregating signals - implemented, not yet validated
+
+Implemented 23 November 2026 for recording scans (`reciprocal-rank-fusion-v1`) with the audio rise, heatmap and chat replay signals. Live capture still uses the audio detector alone.
 
 Every nominator feeds one aggregation stage. The stage is its own replaceable component with a recorded version, so the fusion rule can change without touching detectors.
 
@@ -40,7 +42,9 @@ Each candidate stores its per-signal breakdown: normalized score, rank, contribu
 
 ## Proposed sequence
 
-### 1. Audience signals from saved recordings - proposed
+### 1. Audience signals from saved recordings - partly implemented
+
+Implemented: the YouTube heatmap and YouTube chat replay (distinct chatters, noise filter, top words, measured reaction delay, partial replays). Proposed: Twitch viewer clips, timestamped comments and chapters. Age-restricted YouTube recordings refuse chat replay without signing in, which ClipFarm never does, so their chat is reported as `fetch_failed`.
 
 Viewer behavior is the closest available measure of what is meme-worthy, and saved recordings often carry it for free. These are public, unauthenticated replay data, not live-chat ingestion.
 

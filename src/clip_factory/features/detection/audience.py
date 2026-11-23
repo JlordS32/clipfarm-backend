@@ -151,10 +151,13 @@ def chat_series(
     *,
     window_seconds: int = 10,
     hype_weight: float = 2.0,
+    observed_until_ms: int | None = None,
+    minimum_peak: float = 5.0,
 ) -> SignalSeries | None:
     """Distinct chatters reacting in the trailing window, per second. Each chatter counts once per window, and a
     chatter whose messages include a reaction counts `hype_weight`, so one spammer cannot make a spike. Noise is
-    dropped first. Returns None without any usable message, since an empty chat is not a quiet one."""
+    dropped first. Steps after `observed_until_ms` (a partial replay) are unavailable. Returns None without any
+    usable message, since an empty chat is not a quiet one."""
     steps = math.ceil(duration_ms / SIGNAL_STEP_MS)
     per_step: list[dict[str, bool]] = [{} for _ in range(steps)]
     for message in messages:
@@ -164,14 +167,18 @@ def chat_series(
             per_step[step][message.author] = per_step[step].get(message.author, False) or hyped
     if not any(per_step):
         return None
+    observed_steps = steps if observed_until_ms is None else observed_until_ms // SIGNAL_STEP_MS
     values: list[float | None] = []
     for step in range(steps):
+        if step >= observed_steps:
+            values.append(None)
+            continue
         window: dict[str, bool] = {}
         for earlier in per_step[max(0, step - window_seconds + 1) : step + 1]:
             for author, hyped in earlier.items():
                 window[author] = window.get(author, False) or hyped
         values.append(sum(hype_weight if hyped else 1.0 for hyped in window.values()))
-    return SignalSeries("chat", "audience", CHAT_PRODUCER, tuple(values))
+    return SignalSeries("chat", "audience", CHAT_PRODUCER, tuple(values), minimum_peak)
 
 
 def chat_top_words(

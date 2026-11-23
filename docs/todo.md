@@ -11,7 +11,8 @@ Updated 23 November 2026. Implemented backend behavior is summarized in [status]
 
 ## Next workstream
 
-- [ ] Claude Code: implement the proposed Find-moments nominators and payoff ranker in [the detection roadmap](detection-roadmap.md). Audio-only scanning stays until that work is selected and shipped.
+- [ ] Claude Code: continue [the detection roadmap](detection-roadmap.md). Recording scans now fuse audio, the YouTube heatmap and chat replay; next are audio events, dialogue patterns, the payoff ranker, and the evaluation on real GTA recordings.
+- [ ] Frontend agent: show scan signals and fused candidate evidence on the recording page per [the handover](detection-frontend-handover.md).
 
 ## Streamer profiles
 

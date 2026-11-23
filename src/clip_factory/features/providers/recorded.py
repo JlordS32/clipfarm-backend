@@ -1,6 +1,6 @@
 import math
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from urllib.parse import parse_qs, urlsplit
 
 from .contracts import ChannelIdentity, ResolvedMedia
@@ -43,6 +43,10 @@ class RecordedMedia:
     provider: str | None = None
     channel_id: str | None = None
     channel_handle: str | None = None
+    # YouTube's "Most replayed" graph as the provider sent it; detection validates it before use.
+    heatmap: object = field(default=None, repr=False, compare=False)
+    # The recording was a live broadcast, so a chat replay may exist.
+    was_live: bool = False
 
     @property
     def channel_identity(self) -> ChannelIdentity | None:
@@ -113,4 +117,6 @@ def resolve_recording(url: str, probe: MetadataProbe = probe_metadata) -> Record
         identity.provider if identity else ("youtube" if youtube else "twitch"),
         identity.channel_id if identity else None,
         identity.handle if identity else None,
+        heatmap=data.get("heatmap"),
+        was_live=bool(data.get("was_live")) or data.get("live_status") == "was_live",
     )

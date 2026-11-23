@@ -261,7 +261,7 @@ class RecordingScanTests(unittest.TestCase):
         self.assertTrue(all(anchor > 120_000 for anchor in anchors))
         boundary = [c for c in scan["candidates"] if c["start_ms"] <= CHUNK_MS <= c["end_ms"]]
         self.assertEqual(len(boundary), 1)
-        self.assertEqual(boundary[0]["evidence"]["kind"], "audio")
+        self.assertEqual(boundary[0]["evidence"]["kind"], "fused")
         self.assertTrue(boundary[0]["preview_url"].startswith(RECORDING_URL + "&t="))
         self.assertEqual(self.count("runs"), 0)
         self.assertEqual(self.count("invocations"), 0)

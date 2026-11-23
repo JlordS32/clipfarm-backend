@@ -78,14 +78,21 @@ def percentile_ranks(values: Sequence[float | None]) -> list[float | None]:
     ]
 
 
-def _peaks(percentiles: Sequence[float | None], policy: FusionPolicy) -> list[int]:
-    """Steps of the strongest local peaks, strongest first, kept apart by the separation."""
+def _peaks(
+    series: SignalSeries, percentiles: Sequence[float | None], policy: FusionPolicy
+) -> list[int]:
+    """Steps of the strongest local peaks, strongest first, kept apart by the separation. A peak needs both a
+    high percentile within the recording and a raw value above zero and the signal's own floor."""
     separation = policy.peak_separation_ms // SIGNAL_STEP_MS
     ordered = sorted(
         (
             step
             for step, value in enumerate(percentiles)
-            if value is not None and value >= policy.nominating_percentile
+            if value is not None
+            and value >= policy.nominating_percentile
+            and (raw := series.values[step]) is not None
+            and raw > 0
+            and raw >= series.minimum_peak
         ),
         key=lambda step: (-(percentiles[step] or 0.0), step),
     )
@@ -138,7 +145,7 @@ def fuse_signals(
         (
             (percentiles[item.name][step] or 0.0, step * SIGNAL_STEP_MS, item.name)
             for item in available
-            for step in _peaks(percentiles[item.name], policy)
+            for step in _peaks(item, percentiles[item.name], policy)
         ),
         key=lambda nomination: (-nomination[0], nomination[1], nomination[2]),
     )

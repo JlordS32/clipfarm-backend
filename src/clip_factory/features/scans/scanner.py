@@ -13,14 +13,17 @@ from clip_factory.features.detection import (
 from clip_factory.features.imports import transfer_audio
 from clip_factory.features.processing import pcm_energy
 from clip_factory.features.providers import (
+    ChatReplayFetcher,
     ProviderError,
     RecordedMedia,
+    fetch_chat_replay,
     resolve_recording,
     resolve_youtube_channel,
 )
 from clip_factory.features.streamers import channel_needs_avatar
 
 from .contracts import MILLISECONDS_PER_SECOND, CandidateWindow, ScanLeaseLost, ScanPolicy
+from .fusion import fuse_scan, gather_audience
 from .merging import merge_proposals
 from .store import ChunkOutcome, ScanStore
 
@@ -50,6 +53,7 @@ class RecordingScanner:
         resolver: RecordingResolver = resolve_recording,
         fetcher: AudioFetcher = transfer_audio,
         detector: LiveMomentDetector | None = None,
+        chat_replay: ChatReplayFetcher = fetch_chat_replay,
     ) -> None:
         self.store = store
         self.scratch_root = scratch_root
@@ -57,6 +61,7 @@ class RecordingScanner:
         self.resolver = resolver
         self.fetcher = fetcher
         self.detector = detector or RollingMomentDetector(self.policy.detector)
+        self.chat_replay = chat_replay
 
     def run(self, scan: Row, *, max_chunks: int | None = None) -> str:
         scan_id, token = scan["id"], scan["lease_token"]
@@ -110,9 +115,9 @@ class RecordingScanner:
             if max_chunks is not None and chunks >= max_chunks:
                 return "paused"
             if elapsed_ms >= self.policy.max_scan_seconds * MILLISECONDS_PER_SECOND:
-                return self._stop_early(scan, position, "scan_time_limit")
+                return self._stop_early(scan, recording, position, "scan_time_limit")
             if failures >= self.policy.max_consecutive_failures:
-                return self._stop_early(scan, position, "media_unavailable")
+                return self._stop_early(scan, recording, position, "media_unavailable")
 
             chunk_end = min(position + self.policy.chunk_ms, scan_end_ms)
             started = time.monotonic()
@@ -120,6 +125,7 @@ class RecordingScanner:
             elapsed_ms += round((time.monotonic() - started) * MILLISECONDS_PER_SECOND)
 
             covered: tuple[int, int] | None = None
+            covered_levels: tuple[int, list[float]] | None = None
             gap: tuple[int, int, str] | None = None
             touched: list[CandidateWindow] = []
             if levels is None:
@@ -132,6 +138,7 @@ class RecordingScanner:
                     covered_end = chunk_end
                 if covered_end > position:
                     covered = (position, covered_end)
+                    covered_levels = (position, levels)
                     open_window, touched, floor_ms = self._detect(
                         state, open_window, floor_ms, position, levels, duration_ms
                     )
@@ -152,12 +159,13 @@ class RecordingScanner:
                     gap=gap,
                     open_window=open_window,
                     touched=tuple(touched),
+                    levels=covered_levels,
                 ),
             )
             position = chunk_end
             chunks += 1
 
-        return self._complete(scan)
+        return self._complete(scan, recording)
 
     def _chunk_levels(
         self, scan: Row, recording: RecordedMedia, start_ms: int, end_ms: int
@@ -212,18 +220,49 @@ class RecordingScanner:
             touched += [window for window in changed if all(window is not seen for seen in touched)]
         return open_window, touched, floor_ms
 
-    def _stop_early(self, scan: Row, position: int, reason: str) -> str:
+    def _fuse(self, scan: Row, recording: RecordedMedia) -> None:
+        # The chat replay download can take minutes, so the lease is renewed before it starts.
+        self.store.renew(scan["id"], scan["lease_token"], self.policy.lease_seconds)
+        audience = gather_audience(
+            scan["url"],
+            recording,
+            self.scratch_root,
+            self.chat_replay,
+            byte_limit=self.policy.chat_replay_byte_limit,
+            timeout_seconds=self.policy.chat_replay_timeout_seconds,
+        )
+        self.store.apply_fusion(
+            scan["id"],
+            scan["lease_token"],
+            lambda current, levels, keep: fuse_scan(
+                level_rows=levels,
+                coverage=current["coverage"],
+                scan_end_ms=current["scan_end_ms"],
+                audience=audience,
+                keep=keep,
+                max_candidates=current["max_candidates"],
+                policy=self.policy.fusion,
+            ),
+        )
+
+    def _stop_early(self, scan: Row, recording: RecordedMedia, position: int, reason: str) -> str:
         current = self.store.get(scan["id"])
         assert current is not None
         has_coverage = bool(current["coverage"])
+        if has_coverage:
+            self._fuse(scan, recording)
         self.store.finish(
             scan["id"], scan["lease_token"], "partial" if has_coverage else "failed", reason
         )
         return "partial" if has_coverage else "failed"
 
-    def _complete(self, scan: Row) -> str:
+    def _complete(self, scan: Row, recording: RecordedMedia) -> str:
         current = self.store.get(scan["id"])
         assert current is not None
+        if current["coverage"]:
+            self._fuse(scan, recording)
+            current = self.store.get(scan["id"])
+            assert current is not None
         if current["gaps"] or current["scan_end_ms"] < current["duration_ms"]:
             # Gaps are listed individually, so the length limit is the reason worth naming.
             length_limited = current["scan_end_ms"] < current["duration_ms"]

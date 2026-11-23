@@ -19,6 +19,9 @@ class SignalSeries:
     family: SignalFamily
     producer: str
     values: tuple[float | None, ...]
+    # A step nominates a candidate only at or above this raw value, so a quiet recording's top percentile is not
+    # mistaken for a moment. It never stops the signal from supporting a candidate another signal nominated.
+    minimum_peak: float = 0.0
 
     def __post_init__(self) -> None:
         if not 0 < len(self.name) <= MAXIMUM_SIGNAL_NAME_LENGTH or not self.producer:
@@ -36,7 +39,7 @@ class SignalSeries:
         if not steps:
             return self
         values = self.values[steps:] + (None,) * min(steps, len(self.values))
-        return SignalSeries(self.name, self.family, self.producer, values)
+        return SignalSeries(self.name, self.family, self.producer, values, self.minimum_peak)
 
 
 def audio_rise_series(
@@ -45,6 +48,7 @@ def audio_rise_series(
     baseline_seconds: int = 300,
     warmup_seconds: int = 10,
     minimum_dbfs: float = -25.0,
+    minimum_peak_db: float = 6.0,
 ) -> SignalSeries:
     """Per-second dB rise over the rolling median of the preceding levels, the same measure the live detector
     thresholds. Quiet seconds score zero; seconds without audio stay unavailable."""
@@ -57,4 +61,4 @@ def audio_rise_series(
         rise = level - median(baseline) if len(baseline) >= warmup_seconds else 0.0
         values.append(max(0.0, rise) if level >= minimum_dbfs else 0.0)
         baseline = [*baseline, level][-baseline_seconds:]
-    return SignalSeries("audio_rise", "audio", AUDIO_RISE_PRODUCER, tuple(values))
+    return SignalSeries("audio_rise", "audio", AUDIO_RISE_PRODUCER, tuple(values), minimum_peak_db)
