@@ -52,9 +52,10 @@ def run_summaries(db: Database, run_ids: list[str]) -> list[Row]:
     with db.connection() as connection:
         runs = connection.execute(
             "SELECT id,state,disposition,revision,current_revision_id,approved_revision_id,"
-            "clip_deleted_at,created_at,updated_at,"
+            "clip_deleted_at,deleted_at,created_at,updated_at,"
             "jsonb_build_object('decision',context->'decision','assessment',context->'assessment') AS verdict "
-            "FROM runs WHERE id=ANY(%s) AND deleted_at IS NULL ORDER BY created_at,id",
+            # Deleted runs stay listed so a picked moment can say its job was deleted.
+            "FROM runs WHERE id=ANY(%s) ORDER BY created_at,id",
             (run_ids,),
         ).fetchall()
     for run in runs:

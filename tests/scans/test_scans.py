@@ -509,6 +509,24 @@ class RecordingScanTests(unittest.TestCase):
         self.assertEqual(candidate["run_id"], run_id)
         self.assertEqual(candidate["run"]["state"], "cancelled")
 
+    def test_picked_moment_reports_its_deleted_job(self) -> None:
+        scan = self.scan_all()
+        candidate_id = scan["candidates"][0]["id"]
+        service = self.service()
+        run_id = service.pick(scan["id"], [candidate_id])[0]["run_id"]
+        self.queue.cancel(run_id)
+        with self.db.connection() as connection:
+            connection.execute(
+                "UPDATE runs SET deleted_at=now(),clip_deleted_at=now() WHERE id=%s", (run_id,)
+            )
+
+        result = service.get(scan["id"])
+        assert result is not None
+        candidate = next(c for c in result["candidates"] if c["id"] == candidate_id)
+        self.assertEqual(candidate["run_id"], run_id)
+        self.assertIsNotNone(candidate["run"]["deleted_at"])
+        self.assertIsNone(self.queue.get_run(run_id))
+
     def test_picked_moment_shows_why_the_editor_skipped_it(self) -> None:
         scan = self.scan_all()
         candidate_id = scan["candidates"][0]["id"]
