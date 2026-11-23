@@ -77,6 +77,7 @@ def register_routes(
     detector_id: str,
     ranker_id: str,
     editorial_enabled: Callable[[], bool],
+    editorial_runtime: Callable[[], str],
 ) -> None:
     @app.post("/v1/imports", status_code=202)
     def submit_import(
@@ -88,7 +89,12 @@ def register_routes(
     ) -> Any:
         return public_data(
             submit_video_link(
-                queue, request, idempotency_key, detector_id=detector_id, ranker_id=ranker_id
+                queue,
+                request,
+                idempotency_key,
+                detector_id=detector_id,
+                ranker_id=ranker_id,
+                editorial_runtime=editorial_runtime(),
             )
         )
 

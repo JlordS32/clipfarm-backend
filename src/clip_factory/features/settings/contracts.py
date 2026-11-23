@@ -1,8 +1,10 @@
 from pydantic import BaseModel, ConfigDict, Field
 
+from clip_factory.features.editorial import RUNTIME_POLICY_VERSION
 from clip_factory.features.processing import DEFAULT_CLIP_LAYOUT, ClipLayoutPreference
 
 MODEL_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$"
+RUNTIME_PATTERN = MODEL_PATTERN
 MAXIMUM_MANUAL_CLIPS = 200
 MAXIMUM_RUNNING_SCANS = 8
 MAXIMUM_MEDIA_SLOTS = 64
@@ -15,6 +17,7 @@ class OperationalSettings(BaseModel):
 
     editorial_enabled: bool
     default_model: str = Field(pattern=MODEL_PATTERN)
+    editorial_runtime: str = Field(default=RUNTIME_POLICY_VERSION, pattern=RUNTIME_PATTERN)
     default_clip_layout: ClipLayoutPreference = DEFAULT_CLIP_LAYOUT
     manual_max_clips: int = Field(ge=1, le=MAXIMUM_MANUAL_CLIPS)
     max_running_scans: int = Field(ge=1, le=MAXIMUM_RUNNING_SCANS)
@@ -28,6 +31,7 @@ class SettingsPatch(BaseModel):
 
     editorial_enabled: bool | None = None
     default_model: str | None = Field(default=None, pattern=MODEL_PATTERN)
+    editorial_runtime: str | None = Field(default=None, pattern=RUNTIME_PATTERN)
     default_clip_layout: ClipLayoutPreference | None = None
     manual_max_clips: int | None = Field(default=None, ge=1, le=MAXIMUM_MANUAL_CLIPS)
     max_running_scans: int | None = Field(default=None, ge=1, le=MAXIMUM_RUNNING_SCANS)

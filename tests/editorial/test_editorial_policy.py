@@ -10,7 +10,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest.mock import patch
 
-from clip_factory.features.editorial.policy import editorial_arguments, restricted_catalog
+from clip_factory.features.editorial.providers.codex.policy import (
+    editorial_arguments,
+    restricted_catalog,
+)
 from clip_factory.features.editorial.runtime import (
     codex_command,
     run_editorial,

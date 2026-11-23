@@ -3,6 +3,7 @@ import subprocess
 from pathlib import Path
 
 CLI_VERSION = "codex-cli 0.154.0"
+CODEX_PROVIDER = "codex"
 RUNTIME_POLICY_VERSION = "codex-tool-free-v1"
 DISABLED_FEATURES = (
     "shell_tool",

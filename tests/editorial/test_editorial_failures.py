@@ -137,19 +137,19 @@ class EditorialFailurePropagationTests(unittest.TestCase):
 
                 with (
                     patch(
-                        "clip_factory.features.editorial.codex.codex_command",
+                        "clip_factory.features.editorial.providers.codex.agent.codex_command",
                         return_value=["fixture"],
                     ),
                     patch(
-                        "clip_factory.features.editorial.codex.subprocess.run",
+                        "clip_factory.features.editorial.providers.codex.agent.subprocess.run",
                         return_value=subprocess.CompletedProcess([], 0, "ChatGPT", ""),
                     ),
                     patch(
-                        "clip_factory.features.editorial.codex.restricted_catalog",
+                        "clip_factory.features.editorial.providers.codex.agent.restricted_catalog",
                         return_value=directory / "models.json",
                     ),
                     patch(
-                        "clip_factory.features.editorial.codex.run_editorial", side_effect=transport
+                        "clip_factory.features.editorial.providers.codex.agent.run_editorial", side_effect=transport
                     ),
                     patch.object(Path, "read_text", new=read),
                     self.assertRaises(EditorialFailure) as raised,
@@ -178,10 +178,10 @@ class EditorialFailurePropagationTests(unittest.TestCase):
         with (
             tempfile.TemporaryDirectory() as root,
             patch(
-                "clip_factory.features.editorial.codex.codex_command",
+                "clip_factory.features.editorial.providers.codex.agent.codex_command",
                 side_effect=RuntimeError("missing"),
             ),
-            patch("clip_factory.features.editorial.codex.run_editorial") as launch,
+            patch("clip_factory.features.editorial.providers.codex.agent.run_editorial") as launch,
             self.assertRaises(EditorialFailure) as raised,
         ):
             CodexAgent("fixture").select(self.packet(), root)
@@ -201,18 +201,18 @@ class EditorialFailurePropagationTests(unittest.TestCase):
             agent = CodexAgent("fixture")
             with (
                 patch(
-                    "clip_factory.features.editorial.codex.codex_command", return_value=["fixture"]
+                    "clip_factory.features.editorial.providers.codex.agent.codex_command", return_value=["fixture"]
                 ),
                 patch(
-                    "clip_factory.features.editorial.codex.subprocess.run",
+                    "clip_factory.features.editorial.providers.codex.agent.subprocess.run",
                     return_value=subprocess.CompletedProcess([], 0, "ChatGPT", ""),
                 ),
                 patch(
-                    "clip_factory.features.editorial.codex.restricted_catalog",
+                    "clip_factory.features.editorial.providers.codex.agent.restricted_catalog",
                     return_value=directory / "models.json",
                 ),
                 patch(
-                    "clip_factory.features.editorial.codex.run_editorial",
+                    "clip_factory.features.editorial.providers.codex.agent.run_editorial",
                     side_effect=failed_transport,
                 ),
                 self.assertRaises(EditorialFailure),
@@ -249,18 +249,18 @@ class EditorialFailurePropagationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             with (
                 patch(
-                    "clip_factory.features.editorial.codex.codex_command", return_value=["fixture"]
+                    "clip_factory.features.editorial.providers.codex.agent.codex_command", return_value=["fixture"]
                 ),
                 patch(
-                    "clip_factory.features.editorial.codex.subprocess.run",
+                    "clip_factory.features.editorial.providers.codex.agent.subprocess.run",
                     return_value=subprocess.CompletedProcess([], 0, "ChatGPT", ""),
                 ),
                 patch(
-                    "clip_factory.features.editorial.codex.restricted_catalog",
+                    "clip_factory.features.editorial.providers.codex.agent.restricted_catalog",
                     return_value=Path(root) / "models.json",
                 ),
                 patch(
-                    "clip_factory.features.editorial.codex.run_editorial",
+                    "clip_factory.features.editorial.providers.codex.agent.run_editorial",
                     side_effect=incomplete_transport,
                 ),
                 self.assertRaises(EditorialFailure) as raised,

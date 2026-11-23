@@ -124,6 +124,7 @@ def main() -> None:
                 settings.storage_limit_bytes,
                 detector_id=settings.detector_id,
                 ranker_id=settings.ranker_id,
+                editorial_runtime=settings.editorial_runtime,
             ).submit_file(
                 args.source, SourceCredit(args.creator, args.source_url), args.model, args.key
             )

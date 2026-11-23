@@ -7,9 +7,8 @@ from typing import TypeVar
 
 from pydantic import BaseModel
 
-from .contracts import Decision, EvidencePacket, PreviewAssessment
-from .policy import RUNTIME_POLICY_VERSION, editorial_arguments, restricted_catalog
-from .runtime import (
+from clip_factory.features.editorial.contracts import Decision, EvidencePacket, PreviewAssessment
+from clip_factory.features.editorial.runtime import (
     EditorialBudgetExhausted,
     EditorialFailure,
     codex_command,
@@ -17,6 +16,8 @@ from .runtime import (
     run_editorial,
     subscription_environment,
 )
+
+from .policy import RUNTIME_POLICY_VERSION, editorial_arguments, restricted_catalog
 
 Response = TypeVar("Response", bound=BaseModel)
 EDITORIAL_INSTRUCTIONS = (

@@ -1,4 +1,3 @@
-from .codex import CodexAgent
 from .contracts import (
     Decision,
     EditorialAgent,
@@ -7,7 +6,7 @@ from .contracts import (
     SourceFrameReference,
     validate_decision,
 )
-from .policy import RUNTIME_POLICY_VERSION
+from .providers.codex import CODEX_PROVIDER, RUNTIME_POLICY_VERSION, CodexAgent
 from .recording_box import with_recording_box
 from .runtime import (
     EditorialBudgetExhausted,
@@ -17,6 +16,7 @@ from .runtime import (
 )
 
 __all__ = [
+    "CODEX_PROVIDER",
     "RUNTIME_POLICY_VERSION",
     "CodexAgent",
     "Decision",

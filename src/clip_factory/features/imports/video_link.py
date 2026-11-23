@@ -5,6 +5,7 @@ from typing import Any, Self
 from psycopg import Connection
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from clip_factory.features.editorial import RUNTIME_POLICY_VERSION
 from clip_factory.features.jobs import JobQueue
 from clip_factory.features.providers import canonical_recording_url
 from clip_factory.limits import SOURCE_WINDOW_MAX_MS
@@ -44,6 +45,7 @@ def submit_video_link(
     *,
     detector_id: str,
     ranker_id: str,
+    editorial_runtime: str = RUNTIME_POLICY_VERSION,
     origin: dict[str, object] | None = None,
     admission_guard: Callable[[Connection[dict[str, Any]]], None] | None = None,
 ) -> dict[str, object]:
@@ -56,7 +58,12 @@ def submit_video_link(
     return queue.submit(
         source_id,
         metadata,
-        pipeline_snapshot(request.model, detector_id=detector_id, ranker_id=ranker_id),
+        pipeline_snapshot(
+            request.model,
+            detector_id=detector_id,
+            ranker_id=ranker_id,
+            editorial_runtime=editorial_runtime,
+        ),
         request.url,
         key,
         admission_guard=admission_guard,

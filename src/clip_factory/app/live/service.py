@@ -43,6 +43,7 @@ def build_registrar(database: Database, service: ServiceSettings) -> SourceRegis
         service.storage_limit_bytes,
         detector_id=service.detector_id,
         ranker_id=service.ranker_id,
+        editorial_runtime=service.editorial_runtime,
     )
 
 

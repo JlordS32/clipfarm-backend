@@ -22,6 +22,7 @@ class ScanService:
         max_candidates: Callable[[], int],
         detector_id: str,
         ranker_id: str,
+        editorial_runtime: Callable[[], str],
         policy: ScanPolicy | None = None,
     ) -> None:
         self.store = store
@@ -29,6 +30,7 @@ class ScanService:
         self.max_candidates = max_candidates
         self.detector_id = detector_id
         self.ranker_id = ranker_id
+        self.editorial_runtime = editorial_runtime
         self.policy = policy or ScanPolicy()
 
     def create(self, request: ScanRequest, key: str) -> Row:
@@ -116,6 +118,7 @@ class ScanService:
                 key,
                 detector_id=self.detector_id,
                 ranker_id=self.ranker_id,
+                editorial_runtime=self.editorial_runtime(),
                 origin=origin,
                 admission_guard=lambda conn: self.store.ensure_pickable(conn, candidate["scan_id"]),
             )

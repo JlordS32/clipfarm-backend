@@ -10,7 +10,12 @@ from clip_factory.features.detection import (
     MomentDetector,
     ScoreRanker,
 )
-from clip_factory.features.editorial import RUNTIME_POLICY_VERSION, CodexAgent, EditorialAgent
+from clip_factory.features.editorial import (
+    CODEX_PROVIDER,
+    RUNTIME_POLICY_VERSION,
+    CodexAgent,
+    EditorialAgent,
+)
 from clip_factory.features.processing import (
     FFMPEG_RENDERER_ID,
     FRAMING_ESTIMATOR_ID,
@@ -28,6 +33,14 @@ from clip_factory.features.processing import (
 )
 
 AgentFactory = Callable[[str, int], EditorialAgent]
+
+
+@dataclass(frozen=True)
+class RuntimeEntry:
+    """A registered editorial runtime: the provider it signs in through and its agent factory."""
+
+    provider: str
+    factory: AgentFactory
 
 
 @dataclass(frozen=True)
@@ -74,8 +87,10 @@ class ComponentRegistry:
             }
         )
     )
-    agents: Mapping[str, AgentFactory] = field(
-        default_factory=lambda: MappingProxyType({RUNTIME_POLICY_VERSION: _codex_agent})
+    agents: Mapping[str, RuntimeEntry] = field(
+        default_factory=lambda: MappingProxyType(
+            {RUNTIME_POLICY_VERSION: RuntimeEntry(CODEX_PROVIDER, _codex_agent)}
+        )
     )
 
 
@@ -145,4 +160,10 @@ def create_agent(
     max_calls: int,
     registry: ComponentRegistry | None = None,
 ) -> EditorialAgent:
-    return _factory(_registry(registry).agents, config.editorial_runtime)(model, max_calls)
+    return _factory(_registry(registry).agents, config.editorial_runtime).factory(model, max_calls)
+
+
+def provider_for_runtime(
+    editorial_runtime: str, registry: ComponentRegistry | None = None
+) -> str:
+    return _factory(_registry(registry).agents, editorial_runtime).provider

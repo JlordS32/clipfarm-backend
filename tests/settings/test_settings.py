@@ -64,6 +64,18 @@ class SettingsStoreTests(unittest.TestCase):
         self.assertEqual(current.default_clip_layout, "stack")
         self.assertEqual(current.database_url, self.base.database_url)
 
+    def test_editorial_runtime_round_trips_and_rejects_an_unknown_runtime(self) -> None:
+        self.assertEqual(
+            self.store.effective(self.base.operational()).editorial_runtime,
+            self.base.editorial_runtime,
+        )
+        saved = self.store.update(
+            self.base.operational(), SettingsPatch(editorial_runtime="codex-tool-free-v1")
+        )
+        self.assertEqual(saved.editorial_runtime, "codex-tool-free-v1")
+        with self.assertRaises(ValueError):
+            ServiceSettings(database_url=self.isolated.dsn, editorial_runtime="unknown-runtime-v9")
+
     def test_updates_are_audited(self) -> None:
         self.store.update(self.base.operational(), SettingsPatch(default_model="gpt-5.6-terra"))
         with self.db.connection() as connection:

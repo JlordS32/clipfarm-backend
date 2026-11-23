@@ -82,6 +82,7 @@ class SourceRegistrar:
         *,
         detector_id: str = DEFAULT_DETECTOR_ID,
         ranker_id: str = DEFAULT_RANKER_ID,
+        editorial_runtime: str = RUNTIME_POLICY_VERSION,
     ) -> None:
         self.queue = queue
         self.store = store
@@ -90,6 +91,7 @@ class SourceRegistrar:
         self.storage_limit_bytes = storage_limit_bytes
         self.detector_id = detector_id
         self.ranker_id = ranker_id
+        self.editorial_runtime = editorial_runtime
         if store.max_bytes is None or store.max_bytes > storage_limit_bytes:
             raise ValueError("Source registration requires a byte-bounded artifact store")
 
@@ -123,7 +125,12 @@ class SourceRegistrar:
         capture_context: CaptureSourceContext | None = None,
         admission_guard: Callable[[Connection[dict[str, Any]]], None] | None = None,
     ) -> dict[str, object]:
-        snapshot = pipeline_snapshot(model, detector_id=self.detector_id, ranker_id=self.ranker_id)
+        snapshot = pipeline_snapshot(
+            model,
+            detector_id=self.detector_id,
+            ranker_id=self.ranker_id,
+            editorial_runtime=self.editorial_runtime,
+        )
         if not idempotency_key.strip() or len(idempotency_key) > 200:
             raise ValueError("Idempotency key must contain 1-200 characters")
         staging = self.work_root / "ingest"

@@ -116,6 +116,7 @@ def create_app(settings: ServiceSettings, database: Database | None = None) -> F
         settings.detector_id,
         settings.ranker_id,
         lambda: effective_settings(db, settings).editorial_enabled,
+        lambda: effective_settings(db, settings).editorial_runtime,
     )
     live_settings = LiveSettings.from_env(settings)
     register_stream_routes(

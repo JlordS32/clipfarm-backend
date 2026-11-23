@@ -4,7 +4,6 @@ from typing import Any
 from psycopg.conninfo import conninfo_to_dict
 
 from clip_factory.app.settings import ServiceSettings
-from clip_factory.features.editorial import RUNTIME_POLICY_VERSION
 from clip_factory.features.settings import SettingsStore
 from clip_factory.infrastructure.database import Database
 
@@ -23,7 +22,7 @@ def environment_summary(settings: ServiceSettings) -> dict[str, Any]:
         "twitch_credentials_configured": bool(os.getenv("CLIPFARM_TWITCH_CLIENT_ID")),
         "storage_limit_bytes": settings.storage_limit_bytes,
         "upload_limit_bytes": settings.upload_limit_bytes,
-        "editorial_runtime": RUNTIME_POLICY_VERSION,
+        "editorial_runtime": settings.editorial_runtime,
         "detector_id": settings.detector_id,
         "ranker_id": settings.ranker_id,
     }

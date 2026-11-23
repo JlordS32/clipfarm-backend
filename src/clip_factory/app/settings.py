@@ -38,10 +38,15 @@ class ServiceSettings:
     manual_max_clips: int = 20
     max_running_scans: int = 1
     default_model: str = "gpt-5.6-sol"
+    editorial_runtime: str = ComponentConfig().editorial_runtime
     default_clip_layout: ClipLayoutPreference = DEFAULT_CLIP_LAYOUT
 
     def __post_init__(self) -> None:
-        validate_component_config(ComponentConfig(self.detector_id, self.ranker_id))
+        validate_component_config(
+            ComponentConfig(
+                self.detector_id, self.ranker_id, editorial_runtime=self.editorial_runtime
+            )
+        )
         self.queue_policy()
         if self.host not in {"127.0.0.1", "::1", "localhost"}:
             raise ValueError("The private service must bind to loopback")
@@ -106,6 +111,9 @@ class ServiceSettings:
                 os.getenv("CLIPFARM_MAX_RUNNING_SCANS", str(defaults.max_running_scans))
             ),
             default_model=os.getenv("CLIPFARM_DEFAULT_MODEL", defaults.default_model),
+            editorial_runtime=os.getenv(
+                "CLIPFARM_EDITORIAL_RUNTIME", defaults.editorial_runtime
+            ),
             default_clip_layout=TypeAdapter(ClipLayoutPreference).validate_python(
                 os.getenv("CLIPFARM_DEFAULT_CLIP_LAYOUT", defaults.default_clip_layout)
             ),

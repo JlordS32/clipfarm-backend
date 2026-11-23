@@ -16,6 +16,7 @@ from support.postgres import IsolatedSchema, requires_postgres
 from clip_factory.app.api import create_app
 from clip_factory.app.settings import ServiceSettings
 from clip_factory.features.detection import DEFAULT_DETECTOR_ID, DEFAULT_RANKER_ID, SignalProposal
+from clip_factory.features.editorial import RUNTIME_POLICY_VERSION
 from clip_factory.features.imports import transfer_audio
 from clip_factory.features.jobs import JobQueue, QueuePolicy
 from clip_factory.features.processing import audio_energy
@@ -221,6 +222,7 @@ class RecordingScanTests(unittest.TestCase):
             max_candidates=lambda: max_candidates,
             detector_id=DEFAULT_DETECTOR_ID,
             ranker_id=DEFAULT_RANKER_ID,
+            editorial_runtime=lambda: RUNTIME_POLICY_VERSION,
         )
 
     def scanner(self, **policy: Any) -> RecordingScanner:
