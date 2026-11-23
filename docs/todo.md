@@ -1,6 +1,6 @@
 # Current follow-up
 
-Updated 23 November 2026. Implemented backend behavior is summarized in [status](project-status.md); this list contains outstanding work only.
+Updated 24 November 2026. Implemented backend behavior is summarized in [status](project-status.md); this list contains outstanding work only.
 
 ## Before ongoing use
 
@@ -12,11 +12,6 @@ Updated 23 November 2026. Implemented backend behavior is summarized in [status]
 ## Next workstream
 
 - [ ] Claude Code: continue [the detection roadmap](detection-roadmap.md). Recording scans now fuse audio, the YouTube heatmap and chat replay; next are audio events, dialogue patterns, the payoff ranker, and the evaluation on real GTA recordings.
-- [ ] Frontend agent: show scan signals and fused candidate evidence on the recording page per [the handover](detection-frontend-handover.md).
-
-## Streamer profiles
-
-Implemented: recordings, clip jobs and clips group under auto-created streamer profiles. See [the API](api.md) and [schema](schema.md). Night Studio lists Streamers and can filter recordings, clips and clip jobs by `profile_id`.
 
 ## Deferred or optional
 

@@ -138,4 +138,4 @@ Authenticated live-chat ingestion and token refresh. YouTube live chat. Continuo
 - [API](api.md) scan candidates, detector descriptor and strength semantics
 - [PRD](PRD.md) FR-06, FR-07, FR-15 and quality evaluation
 - [Follow-up](todo.md)
-- [Frontend handover](detection-frontend-handover.md) for the recording page changes
+- [Frontend handover](archive/detection-frontend-handover.md) for the recording page changes

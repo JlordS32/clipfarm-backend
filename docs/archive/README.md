@@ -11,5 +11,8 @@ Use [the active documentation index](../README.md), [PRD](../PRD.md), [architect
 | [Reviews](reviews/p5-review.md) | Dated acceptance, recovery and milestone verification; P5 review is the latest implementation record |
 | [Workflow comparison](workflows/clip-generation.md) | Earlier manual sample versus planned automation |
 | [Video research](research/service-plan-video-review.md) | Historical comparison with external tutorials |
+| [Owner workflow plan](owner-workflow-plan.md), [implementation log](log/README.md) | Owner edits, deletion, SSE and quality figures, implemented 22 November 2026 |
+| [Detection frontend handover](detection-frontend-handover.md) | Recording page signals and fused evidence, implemented 23 November 2026 |
+| [Custom layouts plan](custom-layouts-plan.md) | Owner-designed clip layouts, implemented 23 November 2026 |
 
-P6 Discord and P7 operational pilots were deferred by the owner. The frontend is separately delegated. Keep new operating instructions in active docs; add historical evidence here only when it needs preserving.
+P6 Discord and P7 operational pilots were deferred by the owner. The frontend lives in its own repository. Keep new operating instructions in active docs; add historical evidence here only when it needs preserving.
