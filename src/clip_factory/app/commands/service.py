@@ -26,6 +26,11 @@ from clip_factory.features.storage import (
 )
 from clip_factory.infrastructure.database import Database
 
+# The dashboard keeps an event stream open, so shutdown would otherwise wait for the browser to disconnect.
+GRACEFUL_SHUTDOWN_SECONDS = 5
+# A child stopped by Ctrl+C exits with this code, which the supervisor treats as shutdown rather than a crash.
+INTERRUPTED_EXIT_CODE = 130
+
 
 def background_processes(workers: int) -> list[ChildSpec]:
     environment = dict(os.environ)
@@ -93,7 +98,12 @@ def main() -> None:
         if supervisor:
             supervisor.start()
         try:
-            uvicorn.run(create_app(settings), host=settings.host, port=settings.port)
+            uvicorn.run(
+                create_app(settings),
+                host=settings.host,
+                port=settings.port,
+                timeout_graceful_shutdown=GRACEFUL_SHUTDOWN_SECONDS,
+            )
         finally:
             if supervisor:
                 supervisor.stop()
@@ -128,8 +138,12 @@ def main() -> None:
             print(json.dumps(result))
         elif args.action in {"worker", "scanner"}:
             worker_id = str(uuid4())
-            with Heartbeat(HeartbeatStore(database), worker_id, args.action):
-                run_loop(args, database, settings, worker_id)
+            try:
+                with Heartbeat(HeartbeatStore(database), worker_id, args.action):
+                    run_loop(args, database, settings, worker_id)
+            except KeyboardInterrupt:
+                # Leases left behind expire and are reclaimed, so stopping mid-job loses no work.
+                raise SystemExit(INTERRUPTED_EXIT_CODE) from None
         else:
             actions: dict[str, Callable[[], Any]] = {
                 "status": lambda: queue.list_runs(),

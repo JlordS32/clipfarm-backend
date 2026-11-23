@@ -10,6 +10,9 @@ RESTART_MAXIMUM_SECONDS = 60.0
 # A child that stayed up this long is healthy again, so its restart backoff resets.
 STABLE_SECONDS = 60.0
 STOP_TIMEOUT_SECONDS = 15.0
+# Ctrl+C in the console reaches every child too. A child that exits this way is shutting down with the API, not
+# crashing: 130 is a handled interrupt, -2 is SIGINT on POSIX and 3221225786 is STATUS_CONTROL_C_EXIT on Windows.
+INTERRUPTED_EXIT_CODES = frozenset({130, -2, 3221225786})
 
 Launcher = Callable[[list[str], dict[str, str] | None], subprocess.Popen[bytes]]
 
@@ -68,6 +71,9 @@ class Supervisor:
             if child.process is not None:
                 code = child.process.returncode
                 child.process = None
+                if code in INTERRUPTED_EXIT_CODES:
+                    self.report(f"{child.spec.name} stopped by Ctrl+C")
+                    continue
                 child.restart_at = now + child.backoff
                 self.report(
                     f"{child.spec.name} exited with code {code}; restarting in {child.backoff:.0f}s"

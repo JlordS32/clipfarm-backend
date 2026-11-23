@@ -17,6 +17,7 @@ from clip_factory.features.processes.supervisor import RESTART_INITIAL_SECONDS, 
 TEST_TOKEN = "processes-owner-token-" + "x" * 32
 SLEEPER = [sys.executable, "-c", "import time; time.sleep(60)"]
 CRASHER = [sys.executable, "-c", "raise SystemExit(3)"]
+INTERRUPTED = [sys.executable, "-c", "raise SystemExit(130)"]
 
 
 class FakeClock:
@@ -66,6 +67,24 @@ class SupervisorTests(unittest.TestCase):
         self.assertEqual(child.backoff, RESTART_INITIAL_SECONDS)
         supervisor.stop()
         self.assertIsNotNone(launched[-1].poll())
+
+    def test_child_stopped_by_ctrl_c_is_not_restarted(self) -> None:
+        clock = FakeClock()
+        reports: list[str] = []
+        supervisor = Supervisor(
+            [ChildSpec("worker", INTERRUPTED)], clock=clock, report=reports.append
+        )
+        child = supervisor.children[0]
+        supervisor._spawn(child)
+        assert child.process is not None
+        child.process.wait(timeout=30)
+
+        supervisor.poll()
+        clock.now += RESTART_INITIAL_SECONDS * 10
+        supervisor.poll()
+        self.assertIsNone(child.process)
+        self.assertEqual(child.restarts, 0)
+        self.assertEqual(reports[-1], "worker stopped by Ctrl+C")
 
     def test_stop_terminates_running_children(self) -> None:
         supervisor = Supervisor(
