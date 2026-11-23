@@ -9,6 +9,10 @@ Updated 24 November 2026. Implemented backend behavior is summarized in [status]
 - [ ] Expand independently labeled/held-out footage, including clear reactions, quieter worthwhile moments, ordinary gameplay and scene/webcam changes.
 - [ ] Agree useful-clip quality thresholds from reviewed examples using [the rubric](evaluation/editorial-rubric.md).
 
+## Next workstream
+
+- [ ] Editorial providers: Claude as a second editor and sign-in from Night Studio, per [the plan](editorial-providers-plan.md). Phase 0 CLI gates need the owner's approval for a few real calls.
+
 ## Deferred or optional
 
 - [ ] P6 Discord operations, deferred by owner.

@@ -13,6 +13,7 @@ Active documentation describes the current local backend. The Night Studio front
 | [Live setup](live-service.md) | Watch configuration, observer/coordinator/recorder/moment processes and rolling buffer |
 | [Watch example](live-watch.example.json) | Sanitized channel configuration |
 | [Production setup (draft)](setup.md) | Proposed hosts, editorial CLIs, PostgreSQL, backups and network access for running beyond a development machine |
+| [Editorial providers plan](editorial-providers-plan.md) | Proposed: Claude beside Codex as the editor, and provider sign-in from Night Studio |
 | [Framing](framing.md) | Conservative webcam-region estimation and supported layouts |
 | [Evaluation guide](evaluation-guide.md) | Existing-report analysis and explicit bounded evaluations |
 | [Editorial rubric](evaluation/editorial-rubric.md) | Independent labels and quality-review requirements |
