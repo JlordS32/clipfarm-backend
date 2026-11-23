@@ -1,3 +1,4 @@
+import math
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
@@ -13,8 +14,10 @@ from clip_factory.features.streamers import ensure_profile, lock_profiles
 from clip_factory.infrastructure.database import Database
 
 from .contracts import (
+    ACTIVE_SCAN_STATES,
     DEFAULT_PAGE_SIZE,
     MAXIMUM_PAGE_SIZE,
+    MILLISECONDS_PER_SECOND,
     CandidateWindow,
     ScanLeaseLost,
     ScanRequest,
@@ -249,13 +252,16 @@ class ScanStore:
                 (*values, window.id),
             )
             return
+        # A rescan keeps picked candidates, so a new window never overlaps one of them.
         row = connection.execute(
             "INSERT INTO scan_candidates(scan_id,start_ms,end_ms,anchor_ms,strength,evidence,"
-            "preview_url) VALUES(%s,%s,%s,%s,%s,%s,%s) RETURNING id",
-            (scan["id"], *values),
+            "preview_url) SELECT %s,%s,%s,%s,%s,%s,%s WHERE NOT EXISTS (SELECT 1 FROM "
+            "scan_candidates WHERE scan_id=%s AND state<>'available' AND start_ms<%s AND end_ms>%s) "
+            "RETURNING id",
+            (scan["id"], *values, scan["id"], window.end_ms, window.start_ms),
         ).fetchone()
-        assert row is not None
-        window.id = int(row["id"])
+        if row is not None:
+            window.id = int(row["id"])
 
     def _enforce_cap(self, connection: Connection[Row], scan: Row) -> set[int]:
         # Keep the strongest candidates; picked candidates are never evicted.
@@ -325,6 +331,60 @@ class ScanStore:
                 (Jsonb(fusion.signals), scan_id),
             )
             return True
+
+    def rescan(self, scan_id: str, mode: str, max_candidates: int, detector: Row) -> Row:
+        """Queues a finished, partial, failed or cancelled scan again. Resuming keeps the scanned audio and its
+        per-second levels, so the scanner finishes any unscanned part and ranks again; starting over clears them.
+        Picked candidates and their clips are always kept."""
+        with self.db.connection() as connection:
+            scan = connection.execute(
+                "SELECT * FROM recording_scans WHERE id=%s AND deleted_at IS NULL FOR UPDATE",
+                (scan_id,),
+            ).fetchone()
+            if scan is None:
+                raise LookupError("Scan not found")
+            if scan["state"] in ACTIVE_SCAN_STATES:
+                raise ValueError("Scan is already running")
+            stored = connection.execute(
+                "SELECT count(*) AS chunks,coalesce(sum(cardinality(levels)),0) AS seconds "
+                "FROM scan_audio_levels WHERE scan_id=%s",
+                (scan_id,),
+            ).fetchone()
+            assert stored is not None
+            covered = sum(
+                math.ceil((end - start) / MILLISECONDS_PER_SECOND)
+                for start, end in scan["coverage"]
+            )
+            # One missing second per chunk is the encoder shortfall the scanner tolerates.
+            levels_cover = covered > 0 and (
+                stored["seconds"] + stored["chunks"] + len(scan["coverage"]) >= covered
+            )
+            resume = mode == "auto" and levels_cover
+            if not resume:
+                connection.execute("DELETE FROM scan_audio_levels WHERE scan_id=%s", (scan_id,))
+                connection.execute(
+                    "DELETE FROM scan_candidates WHERE scan_id=%s AND state='available'", (scan_id,)
+                )
+                connection.execute(
+                    "UPDATE recording_scans SET coverage='[]',gaps='[]',scanned_through_ms=0,"
+                    "detector_state='{}',candidate_floor_ms=0,suppressed_candidates=0 WHERE id=%s",
+                    (scan_id,),
+                )
+            scan = connection.execute(
+                "UPDATE recording_scans SET state='queued',reason=NULL,signals=NULL,"
+                "open_candidate_id=NULL,consecutive_failures=0,scan_elapsed_ms=0,worker_id=NULL,"
+                "lease_token=NULL,lease_until=NULL,finished_at=NULL,max_candidates=%s,detector=%s,"
+                "updated_at=now() WHERE id=%s RETURNING *",
+                (max_candidates, Jsonb(detector), scan_id),
+            ).fetchone()
+            assert scan is not None
+            record_event(
+                connection,
+                None,
+                "scan_restarted",
+                {**_scan_event(scan), "mode": "resume" if resume else "full"},
+            )
+            return scan
 
     def finish(self, scan_id: str, token: str, state: str, reason: str | None = None) -> bool:
         with self.db.connection() as connection:

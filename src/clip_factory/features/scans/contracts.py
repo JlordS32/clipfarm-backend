@@ -140,6 +140,14 @@ class ScanStreamerCommand(BaseModel):
     profile_id: str | None = Field(min_length=1, max_length=200)
 
 
+class RescanCommand(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    # `auto` keeps audio already scanned when its per-second levels were stored, finishing any unscanned part and
+    # ranking again; otherwise it starts over. `full` always starts over.
+    mode: Literal["auto", "full"] = "auto"
+
+
 class PickCommand(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 

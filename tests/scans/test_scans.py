@@ -379,6 +379,57 @@ class RecordingScanTests(unittest.TestCase):
         self.assertEqual(scan["suppressed_candidates"], 1)
         self.assertTrue(all(c["anchor_ms"] < 1_500_000 for c in scan["candidates"]))
 
+    def test_rescan_resumes_stored_audio_and_ranks_without_fetching_again(self) -> None:
+        scan = self.start_scan()
+        self.scanner().run(scan, max_chunks=2)
+        self.store.cancel(scan["id"])
+
+        restarted = self.service().rescan(scan["id"], "auto")
+        self.assertEqual(
+            (restarted["state"], restarted["scanned_through_ms"]), ("queued", 2 * CHUNK_MS)
+        )
+        claimed = self.store.claim("scanner", 1, 600)
+        assert claimed is not None
+        self.recording.fetched.clear()
+        self.assertEqual(self.scanner().run(claimed), "ready")
+        self.assertEqual(self.recording.fetched[0], 2 * CHUNK_MS)
+        result = self.store.get(scan["id"])
+        assert result is not None
+        self.assertEqual(result["coverage"], [[0, THIRTY_MINUTES_MS]])
+        self.assertIsNotNone(result["signals"])
+        self.assertTrue(all(c["score"] is not None for c in result["candidates"]))
+
+    def test_full_rescan_keeps_picks_and_never_overlaps_them(self) -> None:
+        scan = self.scan_all()
+        picked = scan["candidates"][0]
+        self.service().pick(scan["id"], [picked["id"]])
+
+        restarted = self.service().rescan(scan["id"], "full")
+        self.assertEqual((restarted["coverage"], restarted["scanned_through_ms"]), ([], 0))
+        claimed = self.store.claim("scanner", 1, 600)
+        assert claimed is not None
+        self.assertEqual(self.scanner().run(claimed), "ready")
+        result = self.store.get(scan["id"])
+        assert result is not None
+        kept = next(c for c in result["candidates"] if c["id"] == picked["id"])
+        self.assertEqual((kept["start_ms"], kept["end_ms"]), (picked["start_ms"], picked["end_ms"]))
+        windows = sorted((c["start_ms"], c["end_ms"]) for c in result["candidates"])
+        for (_, earlier_end), (later_start, _) in itertools.pairwise(windows):
+            self.assertLessEqual(earlier_end, later_start)
+        with self.db.connection() as connection:
+            kinds = [
+                row["kind"]
+                for row in connection.execute(
+                    "SELECT kind FROM events WHERE kind LIKE 'scan_%' ORDER BY id"
+                ).fetchall()
+            ]
+        self.assertIn("scan_restarted", kinds)
+
+    def test_running_scan_cannot_be_rescanned(self) -> None:
+        scan = self.start_scan()
+        with self.assertRaises(ValueError):
+            self.service().rescan(scan["id"], "auto")
+
     def test_cancelled_scan_stops_and_keeps_found_candidates(self) -> None:
         scan = self.start_scan()
         self.scanner().run(scan, max_chunks=2)

@@ -46,6 +46,9 @@ class ScanService:
     def cancel(self, scan_id: str) -> Row:
         return self.store.cancel(scan_id)
 
+    def rescan(self, scan_id: str, mode: str) -> Row:
+        return self.store.rescan(scan_id, mode, self.max_candidates(), self.policy.descriptor())
+
     def rename(self, scan_id: str, name: str | None) -> Row:
         return self.store.rename(scan_id, name)
 

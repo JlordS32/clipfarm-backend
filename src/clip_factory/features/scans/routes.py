@@ -12,6 +12,7 @@ from .contracts import (
     ClipLayoutCommand,
     PickCommand,
     RenameCommand,
+    RescanCommand,
     ScanRequest,
     ScanStreamerCommand,
     WebcamBoxCommand,
@@ -56,6 +57,10 @@ def register_scan_routes(app: FastAPI, scans: ScanService, sanitize: Callable[[A
     @app.post("/v1/scans/{scan_id}/cancel")
     def cancel_scan(scan_id: str) -> Any:
         return sanitize(scans.cancel(scan_id))
+
+    @app.post("/v1/scans/{scan_id}/rescan", status_code=202)
+    def rescan(scan_id: str, command: RescanCommand) -> Any:
+        return sanitize(scans.rescan(scan_id, command.mode))
 
     @app.post("/v1/scans/{scan_id}/name")
     def rename_scan(scan_id: str, command: RenameCommand) -> Any:
