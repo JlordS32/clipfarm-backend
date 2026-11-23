@@ -7,6 +7,7 @@ from uuid import uuid4
 from psycopg import Connection
 from psycopg.types.json import Jsonb
 
+from clip_factory.features.detection import KEPT_MOMENT_CLEARANCE_MS
 from clip_factory.features.jobs import record_event
 from clip_factory.features.layouts import ensure_layout_preference
 from clip_factory.features.processing import ClipLayoutPreference, NormalizedRectangle
@@ -28,6 +29,8 @@ from .listing import RecordingLibraryFilters, recording_library_query, scan_list
 
 Row = dict[str, Any]
 SCAN_ADMISSION_LOCK = 73120304
+# Picks that a rescan keeps. Retired picks produced nothing usable, so their windows are free again.
+KEPT_PICK_STATES = ("requested", "queued")
 FusionBuilder = Callable[[Row, list[Row], list[tuple[int, int]]], ScanFusion | None]
 
 
@@ -253,13 +256,20 @@ class ScanStore:
                 (*values, window.id),
             )
             return
-        # A rescan keeps picked candidates, so a new window never overlaps one of them.
+        # A rescan keeps picked candidates, so a new window stays clear of each of them.
         row = connection.execute(
             "INSERT INTO scan_candidates(scan_id,start_ms,end_ms,anchor_ms,strength,evidence,"
             "preview_url) SELECT %s,%s,%s,%s,%s,%s,%s WHERE NOT EXISTS (SELECT 1 FROM "
-            "scan_candidates WHERE scan_id=%s AND state<>'available' AND start_ms<%s AND end_ms>%s) "
+            "scan_candidates WHERE scan_id=%s AND state=ANY(%s) AND start_ms<%s AND end_ms>%s) "
             "RETURNING id",
-            (scan["id"], *values, scan["id"], window.end_ms, window.start_ms),
+            (
+                scan["id"],
+                *values,
+                scan["id"],
+                list(KEPT_PICK_STATES),
+                window.end_ms + KEPT_MOMENT_CLEARANCE_MS,
+                window.start_ms - KEPT_MOMENT_CLEARANCE_MS,
+            ),
         ).fetchone()
         if row is not None:
             window.id = int(row["id"])
@@ -271,8 +281,8 @@ class ScanStore:
             "DELETE FROM scan_candidates WHERE state='available' AND id IN (SELECT id "
             "FROM scan_candidates WHERE scan_id=%s AND state='available' "
             "ORDER BY strength DESC,id OFFSET GREATEST(0,%s-(SELECT count(*) "
-            "FROM scan_candidates WHERE scan_id=%s AND state<>'available'))) RETURNING id",
-            (scan["id"], scan["max_candidates"], scan["id"]),
+            "FROM scan_candidates WHERE scan_id=%s AND state=ANY(%s)))) RETURNING id",
+            (scan["id"], scan["max_candidates"], scan["id"], list(KEPT_PICK_STATES)),
         ).fetchall()
         return {int(row["id"]) for row in rows}
 
@@ -306,7 +316,7 @@ class ScanStore:
             kept = {
                 (row["start_ms"], row["end_ms"]): row["id"]
                 for row in candidates
-                if row["state"] != "available"
+                if row["state"] in KEPT_PICK_STATES
             }
             fusion = build(scan, levels, list(kept))
             if fusion is None:
@@ -346,7 +356,9 @@ class ScanStore:
     def rescan(self, scan_id: str, mode: str, max_candidates: int, detector: Row) -> Row:
         """Queues a finished, partial, failed or cancelled scan again. Resuming keeps the scanned audio and its
         per-second levels, so the scanner finishes any unscanned part and ranks again; starting over clears them.
-        Picked candidates and their clips are always kept."""
+        Picks with a clip or still in production are kept; picks that produced nothing usable (skipped,
+        failed, cancelled, or whose job or clip was deleted) are retired so their windows can be found again.
+        Retired rows keep the link to their runs."""
         with self.db.connection() as connection:
             scan = connection.execute(
                 "SELECT * FROM recording_scans WHERE id=%s AND deleted_at IS NULL FOR UPDATE",
@@ -371,6 +383,14 @@ class ScanStore:
                 stored["seconds"] + stored["chunks"] + len(scan["coverage"]) >= covered
             )
             resume = mode == "auto" and levels_cover
+            retired = connection.execute(
+                "UPDATE scan_candidates c SET state='retired',updated_at=now() FROM runs r "
+                "WHERE c.scan_id=%s AND c.state='queued' AND r.id=c.run_id AND ("
+                "r.deleted_at IS NOT NULL OR r.clip_deleted_at IS NOT NULL "
+                "OR r.state IN ('failed','cancelled','expired') "
+                "OR (r.state='succeeded' AND r.current_revision_id IS NULL)) RETURNING c.id",
+                (scan_id,),
+            ).fetchall()
             if not resume:
                 connection.execute("DELETE FROM scan_audio_levels WHERE scan_id=%s", (scan_id,))
                 connection.execute(
@@ -394,7 +414,11 @@ class ScanStore:
                 connection,
                 None,
                 "scan_restarted",
-                {**_scan_event(scan), "mode": "resume" if resume else "full"},
+                {
+                    **_scan_event(scan),
+                    "mode": "resume" if resume else "full",
+                    "retired_picks": len(retired),
+                },
             )
             return scan
 
@@ -408,7 +432,9 @@ class ScanStore:
             ).fetchone()
             if scan is not None:
                 count = connection.execute(
-                    "SELECT count(*) AS count FROM scan_candidates WHERE scan_id=%s", (scan_id,)
+                    "SELECT count(*) AS count FROM scan_candidates WHERE scan_id=%s "
+                    "AND state<>'retired'",
+                    (scan_id,),
                 ).fetchone()
                 assert count is not None
                 record_event(
@@ -448,7 +474,8 @@ class ScanStore:
             ).fetchone()
             if scan is not None:
                 scan["candidates"] = connection.execute(
-                    "SELECT * FROM scan_candidates WHERE scan_id=%s ORDER BY start_ms,id",
+                    "SELECT * FROM scan_candidates WHERE scan_id=%s AND state<>'retired' "
+                    "ORDER BY start_ms,id",
                     (scan_id,),
                 ).fetchall()
                 # The newest clip's source video is the footage the owner draws the webcam box on.

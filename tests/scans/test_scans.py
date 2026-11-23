@@ -426,6 +426,39 @@ class RecordingScanTests(unittest.TestCase):
             ]
         self.assertIn("scan_restarted", kinds)
 
+    def test_rescan_retires_picks_that_made_nothing_and_keeps_live_ones(self) -> None:
+        scan = self.scan_all()
+        skipped, deleted, producing = (c["id"] for c in scan["candidates"][:3])
+        results = self.service().pick(scan["id"], [skipped, deleted, producing])
+        runs = {result["candidate_id"]: result["run_id"] for result in results}
+        with self.db.connection() as connection:
+            connection.execute(
+                "UPDATE runs SET state='succeeded',disposition='reject' WHERE id=%s",
+                (runs[skipped],),
+            )
+            connection.execute(
+                "UPDATE runs SET state='cancelled',deleted_at=now(),clip_deleted_at=now() WHERE id=%s",
+                (runs[deleted],),
+            )
+
+        restarted = self.service().rescan(scan["id"], "auto")
+        self.assertEqual(restarted["state"], "queued")
+        claimed = self.store.claim("scanner", 1, 600)
+        assert claimed is not None
+        self.scanner().run(claimed)
+        result = self.store.get(scan["id"])
+        assert result is not None
+        listed = {c["id"] for c in result["candidates"]}
+        self.assertIn(producing, listed)
+        self.assertFalse({skipped, deleted} & listed)
+        with self.db.connection() as connection:
+            rows = connection.execute(
+                "SELECT id,state,run_id FROM scan_candidates WHERE id=ANY(%s)",
+                ([skipped, deleted],),
+            ).fetchall()
+        self.assertEqual({row["state"] for row in rows}, {"retired"})
+        self.assertEqual({row["run_id"] for row in rows}, {runs[skipped], runs[deleted]})
+
     def test_running_scan_cannot_be_rescanned(self) -> None:
         scan = self.start_scan()
         with self.assertRaises(ValueError):

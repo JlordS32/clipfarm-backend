@@ -15,6 +15,7 @@ class ClipGalleryFilters(BaseModel):
     cursor_at: AwareDatetime | None = None
     cursor_id: int | None = Field(default=None, gt=0)
     profile_id: str | None = Field(default=None, min_length=1, max_length=MAX_QUERY_LENGTH)
+    scan_id: str | None = Field(default=None, min_length=1, max_length=MAX_QUERY_LENGTH)
     q: str | None = Field(default=None, max_length=MAX_QUERY_LENGTH)
     status: ClipStatus | None = None
     rendered_from: AwareDatetime | None = None
@@ -72,6 +73,9 @@ DURATION = sql.SQL("""
 
 FILTERS = {
     "profile_id": sql.SQL("AND r.profile_id = %(profile_id)s"),
+    "scan_id": sql.SQL(
+        "AND EXISTS (SELECT 1 FROM scan_candidates sc WHERE sc.run_id = r.id AND sc.scan_id = %(scan_id)s)"
+    ),
     "q": sql.SQL("""
         AND strpos(lower(coalesce(nullif(c.decision->>'title', ''), 'Clip ' || c.id::text)),
                    lower(%(q)s)) > 0

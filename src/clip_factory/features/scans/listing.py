@@ -41,7 +41,8 @@ SCAN_SUMMARIES = sql.SQL("""
     SELECT s.id, s.url, s.model, s.name, s.state, s.reason, s.creator, s.profile_id,
            s.duration_ms, s.scan_end_ms, s.scanned_through_ms, s.max_candidates,
            s.suppressed_candidates, s.created_at, s.updated_at, s.finished_at,
-           (SELECT count(*) FROM scan_candidates c WHERE c.scan_id = s.id) AS candidate_count
+           (SELECT count(*) FROM scan_candidates c WHERE c.scan_id = s.id
+            AND c.state <> 'retired') AS candidate_count
     FROM recording_scans s
     WHERE s.deleted_at IS NULL
     {filters}

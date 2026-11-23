@@ -32,6 +32,7 @@ Current PostgreSQL schema after migrations 001-021. This document is a source of
 | 19 | `019_scan_signal_lanes.sql` | Downsampled signal lanes for the recording page |
 | 20 | `020_chat_replay_progress.sql` | Chat replay download progress while a scan ranks |
 | 21 | `021_custom_layouts.sql` | Owner-designed clip layouts; recordings may choose one |
+| 22 | `022_retired_candidates.sql` | `retired` candidate state for picks a rescan released |
 
 ## Ownership
 
@@ -397,12 +398,12 @@ Distinct moments proposed by a scan, and the owner's pick of each.
 | `score` | double precision, null | Fused score: reciprocal rank agreement across the recording's signals; relative within the scan, not a probability. Null until the scan is fused |
 | `signals` | jsonb array, null | Per-signal breakdown: `name`, `family`, `producer`, `percentile`, `rank`, `contribution`, `nominated`, `peak_ms` |
 | `preview_url` | text | Recording link opening at `start_ms` |
-| `state` | text, check `available`/`requested`/`queued` | `requested` = picked but waiting for queue capacity |
+| `state` | text, check `available`/`requested`/`queued`/`retired` | `requested` = picked but waiting for queue capacity; `retired` = a pick a rescan released because it produced nothing usable. Retired rows are not listed or counted but keep `run_id`, so recording deletion still finds their runs |
 | `reason` | text, null | Why a pick is waiting or was returned, e.g. `queue_capacity`, `submission_rejected` |
 | `run_id` | text, null | Production run; stays set even if that run fails, is cancelled or needs review |
 | `picked_at`, `queued_at`, `created_at`, `updated_at` | timestamptz | |
 
-Partial index on `(picked_at, id) WHERE state='requested'` drives admission of waiting picks. While scanning, the cap keeps the strongest audio candidates and never evicts a picked one. When the scan finishes, the fusion stage replaces unpicked candidates with the fused pool; picked candidates keep their window and gain `score` and `signals`. Each pick submits with the idempotency key `scan:<scan_id>:<candidate_id>`, so repeated or concurrent picks converge on one run.
+Partial index on `(picked_at, id) WHERE state='requested'` drives admission of waiting picks. While scanning, the cap keeps the strongest audio candidates and never evicts a picked one. When the scan finishes, the fusion stage replaces unpicked candidates with the fused pool; picked candidates keep their window and gain `score` and `signals`, and new candidates stay at least 30 seconds (`KEPT_MOMENT_CLEARANCE_MS`) from them. A rescan first retires queued picks whose run was skipped, failed, cancelled, expired or finished without a clip, or whose run or clip was deleted. Each pick submits with the idempotency key `scan:<scan_id>:<candidate_id>`, so repeated or concurrent picks converge on one run.
 
 ### `scan_audio_levels`
 

@@ -355,6 +355,19 @@ class ApiTests(unittest.TestCase):
         invalid = self.client.get("/v1/clips/gallery?cursor_id=1", headers=self.headers)
         self.assertEqual(invalid.status_code, 422)
 
+        # A recording's clips are the ones made from its picked moments.
+        with self.db.connection() as connection:
+            connection.execute(
+                "INSERT INTO recording_scans (id,idempotency_key,url,model,state,detector,max_candidates) "
+                "VALUES ('rec','rec','https://www.youtube.com/watch?v=iatsOnNoLiI','fixture','ready','{}',10)"
+            )
+            connection.execute(
+                "INSERT INTO scan_candidates (scan_id,start_ms,end_ms,anchor_ms,strength,evidence,preview_url,state,run_id) "
+                "VALUES ('rec',0,10000,5000,9,'{}','https://www.youtube.com/watch?v=iatsOnNoLiI','queued',%s)",
+                (runs[1]["id"],),
+            )
+        self.assertEqual([clip["run_id"] for clip in get(scan_id="rec")], [runs[1]["id"]])
+
     def test_recording_library_filters_and_pages_same_timestamp_rows(self) -> None:
         with self.db.connection() as connection:
             connection.execute(

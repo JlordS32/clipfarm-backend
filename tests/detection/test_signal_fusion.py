@@ -166,6 +166,18 @@ class FusionTests(unittest.TestCase):
         )
         self.assertEqual(pool[0].nominated_by, ["audio_rise"])
 
+    def test_peaks_near_a_kept_pick_join_it_instead_of_offering_the_same_event(self) -> None:
+        audio = series("audio_rise", spikes(TEN_MINUTES_S, {150: 30.0, 300: 25.0}))
+        kept = (90_000, 130_000)
+        pool = fuse_signals([audio], TEN_MINUTES_MS, FusionPolicy(), keep=[kept])
+        windows = [(candidate.start_ms, candidate.end_ms) for candidate in pool]
+        self.assertIn(kept, windows)
+        clearance = FusionPolicy().kept_clearance_ms
+        for start, end in windows:
+            if (start, end) != kept:
+                self.assertTrue(start >= kept[1] + clearance or end <= kept[0] - clearance)
+        self.assertTrue(any(start <= 300_000 < end for start, end in windows))
+
 
 if __name__ == "__main__":
     unittest.main()

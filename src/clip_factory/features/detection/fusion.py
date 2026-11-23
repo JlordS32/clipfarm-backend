@@ -9,6 +9,8 @@ from .signals import SIGNAL_STEP_MS, SignalFamily, SignalSeries
 
 FUSION_PRODUCER = "reciprocal-rank-fusion-v1"
 FUSION_MEANING = "rank agreement across this recording's signals; not a highlight probability"
+# A new moment stays at least this far from a moment the owner kept, so the same event is not offered again.
+KEPT_MOMENT_CLEARANCE_MS = 30_000
 
 
 @dataclass(frozen=True)
@@ -30,6 +32,7 @@ class FusionPolicy:
     agreement_bonus: float = 0.01
     reserved_per_signal: int = 2
     max_candidates: int = 20
+    kept_clearance_ms: int = KEPT_MOMENT_CLEARANCE_MS
 
     def __post_init__(self) -> None:
         if not 0 < self.preroll_ms + self.postroll_ms <= SOURCE_WINDOW_MAX_MS:
@@ -134,13 +137,15 @@ def fuse_signals(
     scores reciprocal rank fusion over the signals that support it, plus a small bonus per extra agreeing signal
     family. Missing signals are left out rather than scored zero. Each signal keeps a reserved number of its own
     best nominations so a dominant signal cannot crowd out the rest. `keep` lists windows already picked by the
-    owner: they are never dropped and new candidates never overlap them."""
+    owner: they are never dropped, and a peak within `kept_clearance_ms` of one joins it instead of starting a
+    new candidate."""
     policy = policy or FusionPolicy()
     available = [item for item in series if item.available]
     percentiles = {item.name: percentile_ranks(item.values) for item in available}
 
     # Nominate: strongest peaks across all signals first, so a weaker overlapping peak joins a stronger window.
     candidates = [FusedCandidate(start, end, start) for start, end in keep]
+    clearance = {id(candidate): policy.kept_clearance_ms for candidate in candidates}
     nominations = sorted(
         (
             (percentiles[item.name][step] or 0.0, step * SIGNAL_STEP_MS, item.name)
@@ -154,7 +159,9 @@ def fuse_signals(
             (
                 candidate
                 for candidate in candidates
-                if candidate.start_ms <= at_ms < candidate.end_ms
+                if candidate.start_ms - clearance.get(id(candidate), 0)
+                <= at_ms
+                < candidate.end_ms + clearance.get(id(candidate), 0)
             ),
             None,
         )
@@ -168,10 +175,11 @@ def fuse_signals(
         )
         # A peak beside an existing candidate gets the space up to it instead of overlapping it.
         for other in candidates:
+            gap = clearance.get(id(other), 0)
             if other.end_ms <= at_ms:
-                start_ms = max(start_ms, other.end_ms)
+                start_ms = max(start_ms, other.end_ms + gap)
             elif other.start_ms > at_ms:
-                end_ms = min(end_ms, other.start_ms)
+                end_ms = min(end_ms, other.start_ms - gap)
         if end_ms - start_ms >= policy.minimum_window_ms:
             candidates.append(FusedCandidate(start_ms, end_ms, at_ms, nominated_by=[name]))
 

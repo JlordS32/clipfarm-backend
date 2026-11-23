@@ -20,6 +20,7 @@ from .contracts import (
 from .fusion import (
     FUSION_MEANING,
     FUSION_PRODUCER,
+    KEPT_MOMENT_CLEARANCE_MS,
     FusedCandidate,
     FusionPolicy,
     SignalContribution,
@@ -52,6 +53,7 @@ __all__ = [
     "FUSION_MEANING",
     "FUSION_PRODUCER",
     "HEATMAP_PRODUCER",
+    "KEPT_MOMENT_CLEARANCE_MS",
     "LIVE_SIGNAL_PRODUCER",
     "SIGNAL_STEP_MS",
     "Candidate",
