@@ -42,14 +42,18 @@ Candidates are still listed by `start_ms`; sort by `score` (nulls last) for the 
 
 ## Proposed UI changes
 
-Recording page:
+Frontend files as of 23 November 2026: `src/features/recordings/recording-page.tsx` (header stats, moment list), `player.tsx` (caption under the player), `moment-timeline.tsx` (strip under the player), `presentation.ts` (`strengthLabel`) and `api.ts` (zod schemas).
 
-1. **Signals line** under the scan summary: which signals the scan used and which were unavailable, with the reason on hover or in a tooltip. Unavailable is not the same as zero; do not render an unavailable signal as an empty or flat bar.
-2. **Why chips** on each candidate: one chip per nominating signal ("Loud", "Most replayed", "Chat spike"), with agreeing families emphasized. Chat words appear as a short quoted line.
-3. **Order** by `score`, with the audio dB `strength` kept as secondary detail, not the headline.
-4. **Older scans** without `signals` render as today.
+1. **Schemas (`api.ts`).** Add the scan `signals` array and the candidate `score`, `signals`, `evidence.kind`, `evidence.nominated_by`, `evidence.agreeing_families` and `evidence.chat_words`, all optional or nullable so older scans still parse.
+2. **Signals line (header).** Under the "Moments found / Picked / Clips ready" stats, show one short line such as "Signals: Audio, Most replayed, Chat (delay 7 s)". Mark unavailable signals muted with their reason in a tooltip ("No chat replay", "Chat could not be downloaded", "Not available for Twitch"). After a partial chat replay, add "chat until 03:12:40". Hide the line while `signals` is null.
+3. **Moment rows (list).** Replace the single `+17.1 dB` badge with one chip per entry in `evidence.nominated_by`, labeled Loud, Most replayed or Chat spike. Emphasize the row when `evidence.agreeing_families` has two or more families. Keep `evidence.summary` as the second line and add `evidence.chat_words` as a short quoted line. The dB value moves to the tooltip or detail, not the headline.
+4. **Order (list).** Default to best first: `score` descending with nulls last, then `start_ms`. Offer a "By time" toggle. While the scan is still running, `score` is null, so the list stays in time order until it finishes.
+5. **Player caption (`player.tsx`).** Same chips and chat words as the row, beside the time range, instead of `strengthLabel`.
+6. **Timeline (`moment-timeline.tsx`).** Shade markers by `score` instead of `strength` when scores exist, falling back to `strength` for older scans. Optional: a faint heatmap band behind the track is out of scope until the API exposes the series.
+7. **Selection across the finish.** When the scan finishes, unpicked candidates are replaced and their ids change. On the `scan_updated` event that reports the finished state, clear ticked-but-not-submitted selections (or remap them by overlapping window) and refetch, so "Create clips" never sends a stale id. The pick endpoint answers a stale id with `status: "unknown"`; surface that as "This moment was re-ranked, pick it again".
+8. **Older scans.** Without `signals` or `score`, render exactly as today.
 
-Quality page (later, once the backend splits figures by signal): pick and approval rates per signal, so the owner can see which signals produce clips they post.
+Viewer text (`chat_words`) is untrusted: render it as plain text, never as HTML or links.
 
 ## Out of scope for the frontend
 
