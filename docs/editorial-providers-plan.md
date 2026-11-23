@@ -55,7 +55,17 @@ A provider is the account and CLI (`codex`, `claude`). A runtime is a pinned, lo
 
 ### Credentials on the host
 
-Each provider gets its own ignored, application-owned folder under the ClipFarm data root (for example `~/.clipfarm/providers/codex` as `CODEX_HOME`, `~/.clipfarm/providers/claude` as Claude Code's config directory). Workers and sign-in use the same folder. The owner's personal CLI logins stay untouched, and moving to a server means signing in once there.
+Each provider's credential folder is configurable, and workers and sign-in always use the same one:
+
+| Variable | When unset | When set |
+|---|---|---|
+| `CLIPFARM_CODEX_HOME` | The CLI's own folder (`CODEX_HOME`, else `~/.codex`) | Passed to Codex as `CODEX_HOME` |
+| `CLIPFARM_CLAUDE_CONFIG_DIR` | The CLI's own folder (`CLAUDE_CONFIG_DIR`, else `~/.claude`) | Passed to Claude Code as `CLAUDE_CONFIG_DIR` |
+
+- **Shared (unset, the local default).** ClipFarm uses the login the owner already has in a terminal, so a machine where both CLIs are signed in shows both as signed in with no extra step. On 24 November 2026 this machine reported `Logged in using ChatGPT` for Codex and `loggedIn: true`, `authMethod: claude.ai`, `subscriptionType: pro` for Claude. Signing out from Night Studio also signs the terminal CLI out, so the UI says so before it runs.
+- **Dedicated (set, the server default).** An ignored, application-owned folder such as `~/.clipfarm/providers/codex`, kept apart from any personal login on the host. Moving to a server means signing in once there.
+
+`GET /v1/editorial/providers` reports which mode each provider is in (`shared` or `dedicated`), never the path.
 
 ClipFarm never reads, copies or returns the files in these folders. The database stores only status: provider, signed-in flag, plan type as the CLI reports it, last check time and last error code.
 
@@ -80,7 +90,7 @@ All routes sit behind the owner bearer token. Responses never include URLs with 
 
 | Route | Purpose |
 |---|---|
-| `GET /v1/editorial/providers` | Per provider: installed CLI version and whether it matches the pinned one, signed in, plan type, last check, account admission state, runtimes and models |
+| `GET /v1/editorial/providers` | Per provider: installed CLI version and whether it matches the pinned one, signed in, plan type, credential mode (`shared` or `dedicated`), last check, account admission state, runtimes and models |
 | `POST /v1/editorial/providers/{provider}/check` | Re-run the status command now |
 | `POST /v1/editorial/providers/{provider}/sign-in` | Start an attempt; returns its ID, state, the sign-in URL and what the owner must do next |
 | `GET /v1/editorial/sign-ins/{attempt_id}` | Poll an attempt |
@@ -94,7 +104,7 @@ Changes of status publish dashboard events so Settings and the quota banner upda
 
 ### Night Studio
 
-- **Settings → General → Editor:** one row per provider with its status, plan, CLI version (flagged when it does not match the pinned version), and Sign in, Check and Sign out actions. The default editor (runtime) and default model pickers move here.
+- **Settings → General → Editor:** one row per provider with its status and plan ("Signed in · Claude Pro", "Signed in · ChatGPT"), CLI version (flagged when it does not match the pinned version), and Check plus either Sign in or Sign out. A provider already signed in shows as signed in on first load, with no sign-in step. In shared mode, Sign out first confirms that it also signs the terminal CLI out on this machine. The default editor (runtime) and default model pickers move here.
 - **Sign-in dialog:** step 1 opens the provider's link in a new tab; step 2 collects the code or the landing address; a waiting state while the broker verifies; success closes and refreshes. The Claude token field is a password input with a plain explanation of `claude setup-token`.
 - **Banners:** the out-of-quota banner and `auth_required` jobs name the provider and link to its Sign in.
 - **Find moments and edits:** the model picker groups models by editor. Run detail shows which editor judged it, next to the editorial verdict.
@@ -116,7 +126,7 @@ Each phase is its own verified commit.
 | 1. Runtime selection | Move Codex under `providers/codex`; `editorial_runtime` setting and snapshot; registry by runtime with provider | Existing runs unchanged; tests for snapshot and settings; Codex behaviour identical |
 | 2. Account state per provider | Migration, admission, resume and status per provider; compatible `agent/status` | Quota on one provider leaves the other admitting; schema and API docs updated |
 | 3. Claude adapter | `ClaudeAgent`, lockdown, environment, failure mapping, pinned version | Stubbed-CLI tests for success, tool activity, quota, auth and ambiguous failure; one bounded real call with approval |
-| 4. Provider folders and status | Provider config folders for workers, `GET /v1/editorial/providers`, check | Workers use the provider folder; status matches the CLI |
+| 4. Provider folders and status | Shared or dedicated credential folders for workers, `GET /v1/editorial/providers`, check | Unset variables reuse the existing terminal logins and report them signed in; set variables isolate them; status matches the CLI |
 | 5. Sign-in broker | Attempts, Claude login and token, Codex callback relay, sign-out, events | Broker tests with stub CLIs; one real sign-in per provider on a scratch folder |
 | 6. Night Studio | Editor settings, sign-in dialog, banners, model picker, run detail | E2E with fixture providers for each sign-in path |
 | 7. Docs | API, schema, service setup, status, PRD requirement | Links checked |
