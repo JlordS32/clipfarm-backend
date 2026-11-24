@@ -2,6 +2,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import uuid4
 
@@ -279,6 +280,80 @@ class OwnerWorkflowTests(unittest.TestCase):
         self.assertEqual(self.client.delete(scan_path, headers=self.headers).status_code, 200)
         self.assertEqual(self.client.get(scan_path, headers=self.headers).status_code, 404)
         self.assertEqual(self.client.get("/v1/scans", headers=self.headers).json(), [])
+
+    def test_clear_clips_limits_the_range_and_preserves_shared_files_and_active_work(self) -> None:
+        path = "/v1/storage/clips/clear"
+        source = self._artifact("source.mp4", b"source", "source")
+        shared = self._artifact("shared.mp4", b"shared render", "video")
+        unique = self._artifact("recent.mp4", b"recent render", "video")
+        recent, _ = self._seed_clip(source, unique)
+        shared_recent, _ = self._seed_clip(source, shared)
+        old, old_revision = self._seed_clip(source, shared)
+        active, _ = self._seed_clip(source, shared)
+        with self.db.connection() as connection:
+            connection.execute(
+                "UPDATE clip_revisions SET created_at=%s WHERE id=%s",
+                (datetime.now(UTC) - timedelta(days=8), old_revision),
+            )
+            connection.execute("UPDATE runs SET state='queued' WHERE id=%s", (active,))
+
+        start = (datetime.now(UTC) - timedelta(days=7)).isoformat()
+        self.assertEqual(self.client.get(path, params={"rendered_from": start}).status_code, 401)
+        preview = self.client.get(path, params={"rendered_from": start}, headers=self.headers)
+        self.assertEqual(preview.status_code, 200, preview.text)
+        data = preview.json()
+        self.assertEqual((data["clips"], data["skipped_clips"]), (2, 1))
+        command = {
+            "rendered_from": start, "rendered_before": data["rendered_before"], "selection": data["selection"],
+        }
+        self.assertEqual(self.client.post(path, json=command).status_code, 401)
+
+        cleared = self.client.post(path, json=command, headers=self.headers)
+        self.assertEqual(cleared.status_code, 200, cleared.text)
+        self.assertEqual(cleared.json(), {
+            "deleted_clips": 2, "skipped_clips": 1, "reclaimed_bytes": unique["size_bytes"],
+            "reclaimed_artifacts": 1, "deferred_artifacts": 0,
+        })
+        for run_id in (recent, shared_recent):
+            self.assertEqual(self.client.get(f"/v1/clips/{run_id}", headers=self.headers).status_code, 404)
+            self.assertEqual(self.client.get(f"/v1/jobs/{run_id}", headers=self.headers).status_code, 200)
+        for run_id in (old, active):
+            self.assertEqual(self.client.get(f"/v1/clips/{run_id}", headers=self.headers).status_code, 200)
+        self.assertFalse(self.store.path_for(unique["id"]).exists())
+        self.assertTrue(self.store.path_for(shared["id"]).exists())
+        self.assertTrue(self.store.path_for(source["id"]).exists())
+
+        full = self.client.get(path, headers=self.headers).json()
+        self.assertEqual((full["clips"], full["skipped_clips"]), (1, 1))
+        result = self.client.post(path, json={
+            "rendered_before": full["rendered_before"], "selection": full["selection"],
+        }, headers=self.headers)
+        self.assertEqual(result.status_code, 200, result.text)
+        self.assertEqual(result.json()["deleted_clips"], 1)
+        self.assertTrue(self.store.path_for(shared["id"]).exists())
+
+    def test_clear_clips_rejects_a_changed_preview(self) -> None:
+        path = "/v1/storage/clips/clear"
+        source = self._artifact("source.mp4", b"source", "source")
+        video = self._artifact("render.mp4", b"render", "video")
+        run, revision = self._seed_clip(source, video)
+        preview = self.client.get(path, headers=self.headers).json()
+        with self.db.connection() as connection:
+            new = connection.execute(
+                "INSERT INTO clip_revisions(run_id,revision,artifact_id,decision,technical,created_at) "
+                "SELECT run_id,revision+1,artifact_id,decision,technical,created_at FROM clip_revisions WHERE id=%s "
+                "RETURNING id",
+                (revision,),
+            ).fetchone()
+            assert new is not None
+            connection.execute("UPDATE runs SET current_revision_id=%s WHERE id=%s", (new["id"], run))
+
+        stale = self.client.post(path, json={
+            "rendered_before": preview["rendered_before"], "selection": preview["selection"],
+        }, headers=self.headers)
+        self.assertEqual(stale.status_code, 409)
+        self.assertEqual(self.client.get(f"/v1/clips/{run}", headers=self.headers).status_code, 200)
+        self.assertTrue(self.store.path_for(video["id"]).exists())
 
     def test_recording_delete_preserves_shared_run_until_last_recording_is_removed(self) -> None:
         source = self._artifact("recording.mp4", b"recording source", "source")

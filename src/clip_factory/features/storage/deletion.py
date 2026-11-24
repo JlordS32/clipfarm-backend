@@ -1,11 +1,15 @@
+import hashlib
+import json
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field
+from datetime import UTC, datetime
 from typing import Any
 
 from psycopg import Connection
 
 from clip_factory.features.jobs import lock_admission, record_event
+from clip_factory.features.streamers import lock_profiles
 from clip_factory.infrastructure.database import Database
 
 from .artifacts import FilesystemArtifactStore
@@ -13,6 +17,10 @@ from .artifacts import FilesystemArtifactStore
 Row = dict[str, Any]
 TERMINAL_RUN_STATES = frozenset({"succeeded", "failed", "cancelled", "expired"})
 ACTIVE_SCAN_STATES = frozenset({"queued", "scanning"})
+BLOCKING_WORK = (
+    "SELECT 1 FROM jobs j LEFT JOIN invocations i ON i.job_id=j.id "
+    "WHERE j.run_id=r.id AND (j.status IN ('queued','running') OR i.state IN ('reserved','ambiguous'))"
+)
 
 # Submission commands also cover a pick that queued a run just before its candidate link committed.
 SCAN_RUN_LINKS = """
@@ -33,6 +41,35 @@ class Reclamation:
 class Deletion:
     artifact_ids: list[str] = field(default_factory=list)
     reclamation: Reclamation = field(default_factory=Reclamation)
+
+
+@dataclass(frozen=True)
+class ClipClearPreview:
+    rendered_before: datetime
+    selection: str
+    clips: int
+    skipped_clips: int
+
+
+def _selection(clips: list[Row]) -> str:
+    revisions = [(clip["id"], clip["current_revision_id"]) for clip in clips]
+    return hashlib.sha256(json.dumps(revisions).encode()).hexdigest()
+
+
+def _clips_in_range(
+    connection: Connection[Row], rendered_from: datetime | None, rendered_before: datetime,
+    *, lock: bool = False,
+) -> tuple[list[Row], int]:
+    rows = connection.execute(
+        "SELECT r.id,r.current_revision_id,r.state=ANY(%s) AND NOT EXISTS (" + BLOCKING_WORK + ") AS removable "
+        "FROM runs r JOIN clip_revisions c ON c.id=r.current_revision_id "
+        "WHERE r.deleted_at IS NULL AND r.clip_deleted_at IS NULL "
+        "AND (%s::timestamptz IS NULL OR c.created_at>=%s) AND c.created_at<%s "
+        "ORDER BY r.id" + (" FOR UPDATE OF r" if lock else ""),
+        (list(TERMINAL_RUN_STATES), rendered_from, rendered_from, rendered_before),
+    ).fetchall()
+    clips = [row for row in rows if row["removable"]]
+    return clips, len(rows) - len(clips)
 
 
 def stage_writes_in_flight(connection: Connection[Row]) -> bool:
@@ -66,10 +103,7 @@ def _check_terminal(connection: Connection[Row], run: Row) -> None:
     if (
         run["state"] not in TERMINAL_RUN_STATES
         or connection.execute(
-            "SELECT 1 FROM jobs j LEFT JOIN invocations i ON i.job_id=j.id "
-            "WHERE j.run_id=%s AND (j.status IN ('queued','running') "
-            "OR i.state IN ('reserved','ambiguous')) LIMIT 1",
-            (run["id"],),
+            "SELECT 1 FROM runs r WHERE r.id=%s AND EXISTS (" + BLOCKING_WORK + ")", (run["id"],),
         ).fetchone()
     ):
         raise ValueError("Cancel active work and resolve pending invocations before removal")
@@ -121,6 +155,31 @@ class OwnerDeletion:
     def delete_clip(self, run_id: str) -> Row:
         return self._delete_run(run_id, clip_only=True)
 
+    def preview_clip_clear(self, rendered_from: datetime | None) -> ClipClearPreview:
+        rendered_before = datetime.now(UTC)
+        with self.db.connection() as connection:
+            clips, skipped = _clips_in_range(connection, rendered_from, rendered_before)
+        return ClipClearPreview(rendered_before, _selection(clips), len(clips), skipped)
+
+    def clear_clips(
+        self, rendered_from: datetime | None, rendered_before: datetime, selection: str,
+    ) -> Row:
+        with self._deleting() as (connection, deletion):
+            lock_profiles(connection)
+            clips, skipped = _clips_in_range(connection, rendered_from, rendered_before, lock=True)
+            if selection != _selection(clips):
+                raise ValueError("Matching clips changed. Review the updated selection before clearing")
+            run_ids = [clip["id"] for clip in clips]
+            if run_ids:
+                self._mark_clips_removed(connection, run_ids)
+                deletion.artifact_ids = _detach_artifacts(connection, run_ids, clip_only=True)
+                record_event(connection, None, "clips_cleared", {
+                    "clips": len(run_ids), "run_ids": run_ids,
+                    "rendered_from": rendered_from.isoformat() if rendered_from else None,
+                    "rendered_before": rendered_before.isoformat(),
+                })
+        return {"deleted_clips": len(run_ids), "skipped_clips": skipped, **asdict(deletion.reclamation)}
+
     def delete_run(self, run_id: str) -> Row:
         return self._delete_run(run_id, clip_only=False)
 
@@ -135,11 +194,7 @@ class OwnerDeletion:
             if run[timestamp] is None:
                 _check_terminal(connection, run)
                 if clip_only:
-                    connection.execute(
-                        "UPDATE runs SET clip_deleted_at=now(),approved_revision_id=NULL,updated_at=now() "
-                        "WHERE id=%s",
-                        (run_id,),
-                    )
+                    self._mark_clips_removed(connection, [run_id])
                 else:
                     self._mark_runs_removed(connection, [run_id])
                 deletion.artifact_ids = _detach_artifacts(connection, [run_id], clip_only=clip_only)
@@ -176,6 +231,14 @@ class OwnerDeletion:
             "run_ids": removed,
             **asdict(deletion.reclamation),
         }
+
+    @staticmethod
+    def _mark_clips_removed(connection: Connection[Row], run_ids: list[str]) -> None:
+        connection.execute(
+            "UPDATE runs SET clip_deleted_at=now(),approved_revision_id=NULL,updated_at=now() "
+            "WHERE id=ANY(%s)",
+            (run_ids,),
+        )
 
     @staticmethod
     def _mark_runs_removed(connection: Connection[Row], run_ids: list[str]) -> None:

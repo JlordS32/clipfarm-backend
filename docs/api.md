@@ -61,6 +61,8 @@ All successful responses are 200 unless specified.
 | GET | `/v1/analytics/overview` | Date-filtered recording analytics with the previous period, daily, streamer and stage breakdowns |
 | GET | `/v1/quality` | Recording scan pick rate, approval rate and clips per recording |
 | GET | `/v1/storage` | Artifact bytes used, limit and remaining allowance |
+| GET | `/v1/storage/clips/clear` | Preview clearing rendered clips by date |
+| POST | `/v1/storage/clips/clear` | Clear the previewed rendered clips |
 | DELETE | `/v1/clips/{run_id}` | Remove rendered clip versions and release their artifact references |
 | DELETE | `/v1/jobs/{run_id}` | Remove a terminal run and release its artifact references |
 | DELETE | `/v1/scans/{scan_id}` | Remove a terminal recording scan and its exclusively linked production runs |
@@ -299,6 +301,8 @@ The SSE cursor is separate from the activity event ID. Committed job, review, se
 ## Storage and deletion
 
 `GET /v1/storage` returns `used_bytes`, `limit_bytes` and `available_bytes` for the artifact store. The usage includes physically retained artifacts and excludes database files, raw capture, model caches and work directories.
+
+`GET /v1/storage/clips/clear` accepts an optional timezone-aware `rendered_from` bound. It returns `clips`, `skipped_clips` for work in progress, a snapshot cutoff `rendered_before` and a revision-based `selection`. The bounds use each clip's current render date, with an inclusive start and exclusive cutoff. `POST` takes the same `rendered_from` (or null), `rendered_before` and `selection` after confirmation. A changed selection returns 409 and requires a fresh preview. The result includes `deleted_clips`, `skipped_clips` and the same reclamation counts as an individual deletion.
 
 - Delete a clip to remove its rendered versions from the library while keeping the input and run history.
 - Delete a standalone run to remove the run and release all its artifact references. Delete a recording scan to remove it and its exclusively linked runs. A shared run owned by another recording or a standalone import remains available when its recording is deleted.
