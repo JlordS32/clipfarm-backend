@@ -54,8 +54,12 @@ class ScanService:
     def cancel(self, scan_id: str) -> Row:
         return self.store.cancel(scan_id)
 
-    def rescan(self, scan_id: str, mode: str) -> Row:
-        return self.store.rescan(scan_id, mode, self.max_candidates(), self.policy.descriptor())
+    def rescan(self, scan_id: str, mode: str, *, model: str | None = None) -> Row:
+        if model is not None:
+            editorial_runtime_for_model(model, self.editorial_runtime())
+        return self.store.rescan(
+            scan_id, mode, self.max_candidates(), self.policy.descriptor(), model=model,
+        )
 
     def rename(self, scan_id: str, name: str | None) -> Row:
         return self.store.rename(scan_id, name)
@@ -82,7 +86,7 @@ class ScanService:
         results: list[Row] = []
         for candidate_id in requested:
             row = rows.get(candidate_id)
-            if row is None:
+            if row is None or row["state"] == "retired":
                 results.append({"candidate_id": candidate_id, "status": "unknown"})
             elif row["run_deleted_at"] is not None:
                 results.append({"candidate_id": candidate_id, "status": "deleted"})
@@ -122,16 +126,16 @@ class ScanService:
                 ranker_id=self.ranker_id,
                 editorial_runtime=self.editorial_runtime(),
                 origin=origin,
-                admission_guard=lambda conn: self.store.ensure_pickable(conn, candidate["scan_id"]),
+                admission_guard=lambda conn: self.store.ensure_current_pick(conn, candidate),
             )
         except LookupError:
             return {"candidate_id": candidate_id, "status": "deleted"}
         except QueueCapacityReached:
-            self.store.mark_waiting(candidate_id, "queue_capacity")
+            self.store.mark_waiting(candidate_id, candidate["picked_at"], "queue_capacity")
             return {"candidate_id": candidate_id, "status": "waiting", "reason": "queue_capacity"}
         except ValueError:
             # A rejected submission will not succeed unattended; the owner can pick it again.
-            self.store.release_pick(candidate_id, "submission_rejected")
+            self.store.release_pick(candidate_id, candidate["picked_at"], "submission_rejected")
             return {
                 "candidate_id": candidate_id,
                 "status": "failed",

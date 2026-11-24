@@ -1,6 +1,7 @@
 import math
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 from uuid import uuid4
 
@@ -86,7 +87,8 @@ class ScanStore:
         assert scan is not None
         if scan["deleted_at"] is not None:
             raise ValueError("Idempotency key belongs to a removed recording")
-        if (scan["url"], scan["model"]) != (request.url, request.model):
+        initial_model = scan["initial_model"] or scan["model"]
+        if (scan["url"], initial_model) != (request.url, request.model):
             raise ValueError("Idempotency key already belongs to a different scan")
         return scan
 
@@ -353,7 +355,9 @@ class ScanStore:
             )
             return True
 
-    def rescan(self, scan_id: str, mode: str, max_candidates: int, detector: Row) -> Row:
+    def rescan(
+        self, scan_id: str, mode: str, max_candidates: int, detector: Row, *, model: str | None = None,
+    ) -> Row:
         """Queues a finished, partial, failed or cancelled scan again. Resuming keeps the scanned audio and its
         per-second levels, so the scanner finishes any unscanned part and ranks again; starting over clears them.
         Picks with a clip or still in production are kept; picks that produced nothing usable (skipped,
@@ -406,8 +410,9 @@ class ScanStore:
                 "chat_replay_through_ms=NULL,"
                 "open_candidate_id=NULL,consecutive_failures=0,scan_elapsed_ms=0,worker_id=NULL,"
                 "lease_token=NULL,lease_until=NULL,finished_at=NULL,max_candidates=%s,detector=%s,"
+                "initial_model=COALESCE(initial_model,model),model=COALESCE(%s,model),"
                 "updated_at=now() WHERE id=%s RETURNING *",
-                (max_candidates, Jsonb(detector), scan_id),
+                (max_candidates, Jsonb(detector), model, scan_id),
             ).fetchone()
             assert scan is not None
             record_event(
@@ -545,12 +550,13 @@ class ScanStore:
         with self.db.connection() as connection:
             self.ensure_pickable(connection, scan_id)
             connection.execute(
-                "UPDATE scan_candidates SET state='requested',reason=NULL,picked_at=now(),"
-                "updated_at=now() WHERE scan_id=%s AND id=ANY(%s) AND state='available'",
+                "UPDATE scan_candidates c SET state='requested',reason=NULL,picked_at=now(),"
+                "picked_model=s.model,updated_at=now() FROM recording_scans s "
+                "WHERE c.scan_id=s.id AND c.scan_id=%s AND c.id=ANY(%s) AND c.state='available'",
                 (scan_id, candidate_ids),
             )
             return connection.execute(
-                "SELECT c.*,s.url,s.model,r.deleted_at AS run_deleted_at "
+                "SELECT c.*,s.url,COALESCE(c.picked_model,s.model) AS model,r.deleted_at AS run_deleted_at "
                 "FROM scan_candidates c JOIN recording_scans s ON s.id=c.scan_id "
                 "LEFT JOIN runs r ON r.id=c.run_id "
                 "WHERE c.scan_id=%s AND c.id=ANY(%s) ORDER BY c.id",
@@ -566,10 +572,21 @@ class ScanStore:
         if scan is None:
             raise LookupError("Scan not found")
 
+    def ensure_current_pick(self, connection: Connection[Row], candidate: Row) -> None:
+        self.ensure_pickable(connection, candidate["scan_id"])
+        pick = connection.execute(
+            "SELECT 1 FROM scan_candidates WHERE id=%s AND state IN ('requested','queued') "
+            "AND picked_at IS NOT DISTINCT FROM %s FOR UPDATE",
+            (candidate["id"], candidate["picked_at"]),
+        ).fetchone()
+        if pick is None:
+            raise ValueError("Moment pick changed before admission")
+
     def waiting_picks(self, limit: int) -> list[Row]:
         with self.db.connection() as connection:
             return connection.execute(
-                "SELECT c.*,s.url,s.model FROM scan_candidates c JOIN recording_scans s "
+                "SELECT c.*,s.url,COALESCE(c.picked_model,s.model) AS model "
+                "FROM scan_candidates c JOIN recording_scans s "
                 "ON s.id=c.scan_id WHERE s.deleted_at IS NULL AND c.state='requested' "
                 "ORDER BY c.picked_at,c.id LIMIT %s",
                 (limit,),
@@ -586,18 +603,18 @@ class ScanStore:
                 (run_id, candidate_id),
             )
 
-    def mark_waiting(self, candidate_id: int, reason: str) -> None:
+    def mark_waiting(self, candidate_id: int, picked_at: datetime | None, reason: str) -> None:
         with self.db.connection() as connection:
             connection.execute(
                 "UPDATE scan_candidates SET reason=%s,updated_at=now() "
-                "WHERE id=%s AND state='requested'",
-                (reason, candidate_id),
+                "WHERE id=%s AND state='requested' AND picked_at IS NOT DISTINCT FROM %s",
+                (reason, candidate_id, picked_at),
             )
 
-    def release_pick(self, candidate_id: int, reason: str) -> None:
+    def release_pick(self, candidate_id: int, picked_at: datetime | None, reason: str) -> None:
         with self.db.connection() as connection:
             connection.execute(
-                "UPDATE scan_candidates SET state='available',reason=%s,updated_at=now() "
-                "WHERE id=%s AND state='requested'",
-                (reason, candidate_id),
+                "UPDATE scan_candidates SET state='available',reason=%s,picked_model=NULL,updated_at=now() "
+                "WHERE id=%s AND state='requested' AND picked_at IS NOT DISTINCT FROM %s",
+                (reason, candidate_id, picked_at),
             )

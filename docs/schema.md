@@ -1,6 +1,6 @@
 # Database schema
 
-Current PostgreSQL schema after migrations 001-021. This document is a source of truth for table meaning, ownership and allowed values. The executable source is [the migrations](../src/clip_factory/infrastructure/migrations).
+Current PostgreSQL schema after migrations 001-025. This document is a source of truth for table meaning, ownership and allowed values. The executable source is [the migrations](../src/clip_factory/infrastructure/migrations).
 
 ## Migrations
 
@@ -35,6 +35,7 @@ Current PostgreSQL schema after migrations 001-021. This document is a source of
 | 22 | `022_retired_candidates.sql` | `retired` candidate state for picks a rescan released |
 | 23 | `023_account_state_per_provider.sql` | Editorial provider on runs and invocations, with independent account admission |
 | 24 | `024_editorial_credential_mode.sql` | Persist the owner's chosen credential mode per provider |
+| 25 | `025_scan_editorial_models.sql` | Preserve scan creation identity and the model of a pick awaiting admission |
 
 ## Ownership
 
@@ -361,7 +362,8 @@ One owner-requested scan of a public YouTube recording or Twitch VOD. The scanne
 | `id` | text PK | UUID |
 | `idempotency_key` | text, unique | Repeating the key returns the same scan; a different URL or model is rejected |
 | `url` | text | Canonical recording URL |
-| `model` | text | Editorial model used for every production run picked from this scan |
+| `model` | text | Editorial model assigned to new picks |
+| `initial_model` | text, null | Original model for create-request replay, saved on the first rescan |
 | `name` | text, null, 1-120 characters | Owner-given name; null falls back to the creator |
 | `webcam_box` | jsonb, null | Normalized `{x, y, width, height}` webcam box for every clip of this recording; webcams do not move within a stream |
 | `webcam_box_origin` | text, null, check | `detected` (first clip whose v3 estimate found the box) or `owner` (drawn by the owner; detection never overwrites it); null exactly when `webcam_box` is null |
@@ -407,6 +409,7 @@ Distinct moments proposed by a scan, and the owner's pick of each.
 | `state` | text, check `available`/`requested`/`queued`/`retired` | `requested` = picked but waiting for queue capacity; `retired` = a pick a rescan released because it produced nothing usable. Retired rows are not listed or counted but keep `run_id`, so recording deletion still finds their runs |
 | `reason` | text, null | Why a pick is waiting or was returned, e.g. `queue_capacity`, `submission_rejected` |
 | `run_id` | text, null | Production run; stays set even if that run fails, is cancelled or needs review |
+| `picked_model` | text, null | Editorial model captured when a moment is picked; backfilled for picks awaiting admission |
 | `picked_at`, `queued_at`, `created_at`, `updated_at` | timestamptz | |
 
 Partial index on `(picked_at, id) WHERE state='requested'` drives admission of waiting picks. While scanning, the cap keeps the strongest audio candidates and never evicts a picked one. When the scan finishes, the fusion stage replaces unpicked candidates with the fused pool; picked candidates keep their window and gain `score` and `signals`, and new candidates stay at least 30 seconds (`KEPT_MOMENT_CLEARANCE_MS`) from them. A rescan first retires queued picks whose run was skipped, failed, cancelled, expired or finished without a clip, or whose run or clip was deleted. Each pick submits with the idempotency key `scan:<scan_id>:<candidate_id>`, so repeated or concurrent picks converge on one run.

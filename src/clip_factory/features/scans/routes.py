@@ -65,7 +65,7 @@ def register_scan_routes(app: FastAPI, scans: ScanService, sanitize: Callable[[A
 
     @app.post("/v1/scans/{scan_id}/rescan", status_code=202)
     def rescan(scan_id: str, command: RescanCommand) -> Any:
-        return sanitize(scans.rescan(scan_id, command.mode))
+        return sanitize(scans.rescan(scan_id, command.mode, model=command.model))
 
     @app.post("/v1/scans/{scan_id}/name")
     def rename_scan(scan_id: str, command: RenameCommand) -> Any:

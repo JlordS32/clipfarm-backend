@@ -743,6 +743,74 @@ class ScanApiTests(unittest.TestCase):
         self.assertEqual(run["snapshot"]["editorial_runtime"], CLAUDE_RUNTIME)
         self.assertEqual(run["editorial_provider"], "claude")
 
+    def test_rescan_changes_the_model_only_for_new_picks(self) -> None:
+        original_model = "gpt-test"
+        next_model = "claude-sonnet-5-5"
+        creation_headers = {**self.headers, "Idempotency-Key": "change-model-scan"}
+        created = self.client.post(
+            "/v1/scans", json={"url": RECORDING_URL, "model": original_model},
+            headers=creation_headers,
+        )
+        self.assertEqual(created.status_code, 202)
+        scan_id = created.json()["id"]
+        scan_path = f"/v1/scans/{scan_id}"
+
+        def seed_moments(*starts: int) -> list[int]:
+            with self.isolated.db.connection() as connection:
+                rows = connection.execute(
+                    "INSERT INTO scan_candidates (scan_id,start_ms,end_ms,anchor_ms,strength,evidence,preview_url) "
+                    "SELECT %s,start_ms,start_ms+1000,start_ms+500,1,'{}',%s "
+                    "FROM unnest(%s::bigint[]) AS moments(start_ms) RETURNING id",
+                    (scan_id, RECORDING_URL, list(starts)),
+                ).fetchall()
+            return [row["id"] for row in rows]
+
+        first, waiting = seed_moments(0, 40000)
+        picked = self.client.post(
+            f"{scan_path}/picks", json={"candidate_ids": [first]}, headers=self.headers,
+        )
+        self.assertEqual(picked.status_code, 200, picked.text)
+        previous_run = picked.json()["results"][0]["run_id"]
+        store = ScanStore(self.isolated.db)
+        store.request_picks(scan_id, [waiting])
+        self.assertEqual(self.client.post(f"{scan_path}/cancel", headers=self.headers).status_code, 200)
+        rejected = self.client.post(
+            f"{scan_path}/rescan", json={"model": "claude-unsupported"}, headers=self.headers,
+        )
+        self.assertEqual(rejected.status_code, 409)
+
+        restarted = self.client.post(
+            f"{scan_path}/rescan", json={"model": next_model}, headers=self.headers,
+        )
+        self.assertEqual(restarted.status_code, 202, restarted.text)
+        self.assertEqual(restarted.json()["model"], next_model)
+        replay = self.client.post(
+            "/v1/scans", json={"url": RECORDING_URL, "model": original_model}, headers=creation_headers,
+        )
+        self.assertEqual(replay.status_code, 202, replay.text)
+        self.assertEqual(replay.json()["id"], scan_id)
+        conflict = self.client.post(
+            "/v1/scans", json={"url": RECORDING_URL, "model": next_model}, headers=creation_headers,
+        )
+        self.assertEqual(conflict.status_code, 409)
+        self.assertEqual([(row["id"], row["model"]) for row in store.waiting_picks(2)], [(waiting, original_model)])
+        (new,) = seed_moments(80000)
+        result = self.client.post(
+            f"{scan_path}/picks", json={"candidate_ids": [waiting, new]}, headers=self.headers,
+        )
+        self.assertEqual(result.status_code, 200, result.text)
+        waiting_run, new_run = [item["run_id"] for item in result.json()["results"]]
+        with self.isolated.db.connection() as connection:
+            runs = connection.execute(
+                "SELECT id,snapshot,editorial_provider FROM runs WHERE id=ANY(%s)",
+                ([previous_run, waiting_run, new_run],),
+            ).fetchall()
+        self.assertEqual({row["id"]: (row["snapshot"]["model"], row["editorial_provider"]) for row in runs}, {
+            previous_run: (original_model, "codex"),
+            waiting_run: (original_model, "codex"),
+            new_run: (next_model, "claude"),
+        })
+
 
 if __name__ == "__main__":
     unittest.main()

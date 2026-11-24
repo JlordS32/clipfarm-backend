@@ -22,6 +22,7 @@ DEFAULT_PAGE_SIZE = 50
 MAXIMUM_PAGE_SIZE = 100
 MILLISECONDS_PER_SECOND = 1000
 MAXIMUM_NAME_LENGTH = 120
+MODEL_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$"
 
 
 def _scan_detector_policy() -> LiveSignalPolicy:
@@ -80,7 +81,7 @@ class ScanRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
 
     url: str = Field(min_length=1, max_length=2000)
-    model: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$")
+    model: str = Field(pattern=MODEL_PATTERN)
     name: str | None = Field(default=None, max_length=MAXIMUM_NAME_LENGTH)
 
     @field_validator("url")
@@ -146,6 +147,7 @@ class RescanCommand(BaseModel):
     # `auto` keeps audio already scanned when its per-second levels were stored, finishing any unscanned part and
     # ranking again; otherwise it starts over. `full` always starts over.
     mode: Literal["auto", "full"] = "auto"
+    model: str | None = Field(default=None, pattern=MODEL_PATTERN)
 
 
 class PickCommand(BaseModel):
