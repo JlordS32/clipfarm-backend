@@ -8,6 +8,7 @@ from typing import TypeVar
 from pydantic import BaseModel
 
 from clip_factory.features.editorial.contracts import Decision, EvidencePacket, PreviewAssessment
+from clip_factory.features.editorial.credentials import CredentialMode
 from clip_factory.features.editorial.runtime import (
     EditorialBudgetExhausted,
     EditorialFailure,
@@ -32,10 +33,14 @@ EDITORIAL_INSTRUCTIONS = (
 
 
 class CodexAgent:
-    def __init__(self, model: str, max_calls: int = 3, timeout_seconds: int = 180) -> None:
+    def __init__(
+        self, model: str, max_calls: int = 3, timeout_seconds: int = 180,
+        *, credential_mode: CredentialMode | None = None,
+    ) -> None:
         self.model = model
         self.max_calls = max_calls
         self.timeout_seconds = timeout_seconds
+        self.credential_mode = credential_mode
         self.calls = 0
         self.executions: list[dict[str, object]] = []
 
@@ -58,8 +63,8 @@ class CodexAgent:
         if self.calls >= self.max_calls:
             raise EditorialBudgetExhausted("Editorial invocation budget exhausted")
         try:
-            prefix = codex_command()
-            environment = subscription_environment()
+            prefix = codex_command(self.credential_mode)
+            environment = subscription_environment(self.credential_mode)
             login = subprocess.run(
                 prefix + ["login", "status"],
                 capture_output=True,

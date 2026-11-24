@@ -1,5 +1,6 @@
 import os
 import subprocess
+import sys
 import tempfile
 import unittest
 from dataclasses import asdict
@@ -7,12 +8,48 @@ from pathlib import Path
 from unittest.mock import patch
 
 from clip_factory.features.editorial import EDITORIAL_ACCOUNTS
+from clip_factory.features.editorial.providers.codex.usage import read_usage
 from clip_factory.features.editorial.runtime import codex_command, subscription_environment
 
 ACCOUNTS_MODULE = "clip_factory.features.editorial.accounts"
 
 
 class EditorialAccountTests(unittest.TestCase):
+    def test_explicit_dedicated_profile_uses_the_app_folder_and_can_switch_back(self) -> None:
+        with tempfile.TemporaryDirectory() as root:
+            home = {"HOME": root, "USERPROFILE": root}
+            with patch.dict(os.environ, home, clear=True):
+                expected = Path(root, ".clipfarm", "providers", "codex").resolve()
+                self.assertEqual(subscription_environment("dedicated")["CODEX_HOME"], str(expected))
+                self.assertNotIn("CODEX_HOME", subscription_environment("shared"))
+
+    def test_codex_usage_only_reads_the_app_server_subscription_limits(self) -> None:
+        script = """
+import json, sys
+expected = ("initialize", "initialized", "account/rateLimits/read")
+for method, line in zip(expected, sys.stdin, strict=False):
+    message = json.loads(line)
+    assert message["method"] == method
+    if "id" in message:
+        result = {} if method == "initialize" else {"rateLimits": {
+            "primary": {"usedPercent": 17, "windowDurationMins": 300, "resetsAt": 1795480000},
+            "secondary": {"usedPercent": 24, "windowDurationMins": 10080, "resetsAt": None},
+        }, "account": "private"}
+        print(json.dumps({"id": message["id"], "result": result}), flush=True)
+"""
+        with tempfile.TemporaryDirectory() as root:
+            fixture = Path(root, "app-server.py")
+            fixture.write_text(script, encoding="utf-8")
+            with patch(
+                "clip_factory.features.editorial.providers.codex.usage.codex_command",
+                return_value=[sys.executable, str(fixture)],
+            ):
+                windows = read_usage("shared")
+        self.assertIsNotNone(windows)
+        assert windows is not None
+        self.assertEqual([window["used_percent"] for window in windows], [17, 24])
+        self.assertNotIn("private", str(windows))
+
     def test_codex_worker_and_login_share_dedicated_storage(self) -> None:
         with tempfile.TemporaryDirectory() as root:
             personal = Path(root) / "personal"

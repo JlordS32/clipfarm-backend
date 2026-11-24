@@ -22,7 +22,7 @@ PRIVATE_DIRECTORY_MODE = 0o700
 AuthAction = Literal["login", "logout"]
 
 
-def _claude_command() -> list[str]:
+def _claude_command(_mode: CredentialMode | None) -> list[str]:
     executable = shutil.which(CLAUDE_PROVIDER)
     if executable is None or Path(executable).suffix.lower() in {".cmd", ".bat", ".ps1"}:
         raise FileNotFoundError("Native Claude Code CLI unavailable")
@@ -70,22 +70,22 @@ class ProviderStatus:
 class ProviderAccount:
     provider: str
     credentials: CredentialProfile
-    command: Callable[[], list[str]]
+    command: Callable[[CredentialMode | None], list[str]]
     pinned_version: str
     status_arguments: tuple[str, ...]
     login_arguments: tuple[str, ...]
     logout_arguments: tuple[str, ...]
     parse_status: Callable[[subprocess.CompletedProcess[str]], tuple[bool | None, str | None]]
 
-    def status(self) -> ProviderStatus:
+    def status(self, mode: CredentialMode | None = None) -> ProviderStatus:
         checked_at = datetime.now(UTC)
         version = None
         signed_in = None
         plan = None
         error = None
         try:
-            environment = self.credentials.environment()
-            command = self.command()
+            environment = self.credentials.environment(mode)
+            command = self.command(mode)
             version_result = _probe(command + ["--version"], environment)
             if not version_result.returncode:
                 match = CLI_VERSION_PATTERN.fullmatch(version_result.stdout.strip())
@@ -109,7 +109,7 @@ class ProviderAccount:
             error = "status_unavailable"
         return ProviderStatus(
             self.provider,
-            self.credentials.mode,
+            mode or self.credentials.mode,
             version,
             self.pinned_version,
             version == self.pinned_version,
@@ -119,10 +119,10 @@ class ProviderAccount:
             error,
         )
 
-    def run_auth(self, action: AuthAction) -> int:
-        command = self.command()
-        environment = self.credentials.environment()
-        directory = self.credentials.dedicated_directory()
+    def run_auth(self, action: AuthAction, mode: CredentialMode | None = None) -> int:
+        command = self.command(mode)
+        environment = self.credentials.environment(mode)
+        directory = self.credentials.dedicated_directory(mode)
         if directory is not None and action == "login":
             directory.mkdir(parents=True, exist_ok=True, mode=PRIVATE_DIRECTORY_MODE)
         arguments = self.login_arguments if action == "login" else self.logout_arguments

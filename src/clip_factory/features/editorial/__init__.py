@@ -7,6 +7,7 @@ from .contracts import (
     SourceFrameReference,
     validate_decision,
 )
+from .credentials import CredentialMode
 from .providers.codex import CODEX_PROVIDER, RUNTIME_POLICY_VERSION, CodexAgent
 from .recording_box import with_recording_box
 from .routes import register_editorial_provider_routes
@@ -22,6 +23,7 @@ __all__ = [
     "EDITORIAL_ACCOUNTS",
     "RUNTIME_POLICY_VERSION",
     "CodexAgent",
+    "CredentialMode",
     "Decision",
     "EditorialAgent",
     "EditorialBudgetExhausted",

@@ -1,12 +1,14 @@
 import json
 import os
 import shutil
+import signal
 import subprocess
+import sys
 from contextlib import suppress
 from pathlib import Path
 from typing import Literal
 
-from .credentials import CODEX_CREDENTIALS
+from .credentials import CODEX_CREDENTIALS, CredentialMode
 
 FailureState = Literal["blocked", "waiting_quota", "auth_required"]
 KNOWN_FAILURE_CODES: dict[str, FailureState] = {
@@ -78,7 +80,7 @@ def execution_usage(events_path: Path) -> dict[str, object]:
     return usage
 
 
-def codex_command() -> list[str]:
+def codex_command(mode: CredentialMode | None = None) -> list[str]:
     executable = shutil.which("codex")
     if executable is None:
         raise FileNotFoundError("Codex CLI unavailable")
@@ -91,19 +93,35 @@ def codex_command() -> list[str]:
         command = [node, str(script)]
     else:
         command = [executable]
-    if CODEX_CREDENTIALS.mode == "dedicated":
+    if (mode or CODEX_CREDENTIALS.mode) == "dedicated":
         command.extend(["-c", FILE_CREDENTIAL_STORE])
     return command
 
 
-def subscription_environment() -> dict[str, str]:
-    return CODEX_CREDENTIALS.environment()
+def subscription_environment(mode: CredentialMode | None = None) -> dict[str, str]:
+    return CODEX_CREDENTIALS.environment(mode)
 
 
 def codex_subscription_active(result: subprocess.CompletedProcess[str]) -> bool:
     return result.returncode == 0 and "logged in using chatgpt" in (
         result.stdout + result.stderr
     ).casefold()
+
+
+def stop_editorial_process(
+    process: subprocess.Popen[str], *, process_group: bool = False, timeout_seconds: int = 15
+) -> None:
+    if sys.platform == "win32":
+        with suppress(OSError, subprocess.SubprocessError):
+            subprocess.run(
+                ["taskkill", "/PID", str(process.pid), "/T", "/F"],
+                check=False, capture_output=True, timeout=timeout_seconds,
+            )
+    elif process_group:
+        with suppress(OSError):
+            os.killpg(process.pid, signal.SIGKILL)
+    with suppress(OSError):
+        process.kill()
 
 
 def run_editorial(
@@ -138,20 +156,9 @@ def run_editorial(
         try:
             process.communicate(prompt, timeout=timeout_seconds)
         except BaseException as error:
-            try:
-                if os.name == "nt":
-                    with suppress(OSError, subprocess.SubprocessError):
-                        subprocess.run(
-                            ["taskkill", "/PID", str(process.pid), "/T", "/F"],
-                            check=False,
-                            capture_output=True,
-                            timeout=15,
-                        )
-            finally:
-                with suppress(OSError):
-                    process.kill()
-                with suppress(OSError, UnicodeError, subprocess.SubprocessError):
-                    process.communicate()
+            stop_editorial_process(process)
+            with suppress(OSError, UnicodeError, subprocess.SubprocessError):
+                process.communicate()
             if isinstance(error, subprocess.TimeoutExpired):
                 raise EditorialTimeoutFailure(command, timeout_seconds) from error
             if isinstance(error, (OSError, UnicodeError)):

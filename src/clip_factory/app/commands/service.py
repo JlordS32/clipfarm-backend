@@ -80,6 +80,7 @@ def main() -> None:
     editorial_auth = commands.add_parser("editorial-auth", help="Manage an editorial CLI login")
     editorial_auth.add_argument("provider", choices=EDITORIAL_ACCOUNTS)
     editorial_auth.add_argument("operation", choices=("login", "status", "logout"))
+    editorial_auth.add_argument("--profile", choices=("shared", "dedicated"))
     for name in ["worker", "scanner"]:
         commands.add_parser(name).add_argument("--once", action="store_true")
     submit = commands.add_parser("submit")
@@ -102,10 +103,10 @@ def main() -> None:
     if args.action == "editorial-auth":
         account = EDITORIAL_ACCOUNTS[args.provider]
         if args.operation == "status":
-            print(json.dumps(jsonable_encoder(account.status())))
+            print(json.dumps(jsonable_encoder(account.status(args.profile))))
             return
         try:
-            exit_code = account.run_auth(args.operation)
+            exit_code = account.run_auth(args.operation, args.profile)
         except (OSError, RuntimeError, ValueError) as error:
             raise SystemExit(str(error)) from None
         if exit_code:

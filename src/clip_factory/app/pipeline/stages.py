@@ -170,7 +170,10 @@ class StageActions:
         self.queue.reserve_invocation(
             self.claim["id"], self.claim["lease_token"], str(self.workspace)
         )
-        return create_agent(self.components, self.claim["snapshot"]["model"], max_calls=1)
+        mode = self.queue.account_status(provider).get("credential_mode") if provider else None
+        return create_agent(
+            self.components, self.claim["snapshot"]["model"], max_calls=1, credential_mode=mode
+        )
 
     def select(self) -> tuple[dict[str, Any], str | None]:
         packet = self.artifacts.packet(self.context["packet_artifact_id"])

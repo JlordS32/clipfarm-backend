@@ -40,23 +40,23 @@ The local API binds to `127.0.0.1:8000`. Upload defaults are 128 MiB per file an
 
 ## Editorial accounts
 
-ClipFarm inherits each CLI's terminal login by default. To use separate accounts, add either or both entries to the ignored `.env` in the repository root. Use folders under your home directory so they inherit your user permissions.
+ClipFarm inherits each CLI's terminal login by default. Use **Settings → General → Editorial accounts → Switch account** in Night Studio to select a separate ClipFarm account or return to the terminal account. The default dedicated profile folders are under your home directory. Add these entries to the ignored `.env` if you want to choose the profile paths explicitly.
 
 ```dotenv
 CLIPFARM_CODEX_HOME=~/.clipfarm/providers/codex
 CLIPFARM_CLAUDE_CONFIG_DIR=~/.clipfarm/providers/claude
 ```
 
-From the repository root, run the login command for the account you want to set up. Choose the ClipFarm account in the provider's sign-in flow. Restart a running ClipFarm service after changing either directory.
+From the backend repository root, run the login command for the profile you want to set up, then choose the account in the provider's sign-in flow. Changes to `.env` require a backend restart. Night Studio profile changes apply without a restart.
 
 ```powershell
-clipfarm editorial-auth codex login
-clipfarm editorial-auth codex status
-clipfarm editorial-auth claude login
-clipfarm editorial-auth claude status
+clipfarm editorial-auth codex login --profile dedicated
+clipfarm editorial-auth codex status --profile dedicated
+clipfarm editorial-auth claude login --profile dedicated
+clipfarm editorial-auth claude status --profile dedicated
 ```
 
-Use `logout` in place of `status` to clear a provider's login. In shared mode, this also signs that provider out of the terminal CLI. The Codex worker uses the same credential profile as these commands. Claude's CLI account commands are available while its editorial runtime is still pending.
+Use `--profile shared` for the terminal account. Use `logout` in place of `status` to clear the selected CLI profile. The default CLI command profile follows `.env`, while the server uses Night Studio's saved selection when present. **Usage** reads the rate-limit windows for the selected Codex account. Claude account management is available while its editorial runtime is pending.
 
 ## Scan recordings for moments
 

@@ -88,6 +88,9 @@ class JobQueue:
     def account_statuses(self) -> dict[str, Row]:
         return admission.account_statuses(self.db)
 
+    def switch_credential_mode(self, provider: str, mode: str) -> None:
+        admission.switch_credential_mode(self.db, provider, mode)
+
     def register_accounts(self, providers: list[str]) -> None:
         with self.db.connection() as connection:
             register_accounts(connection, providers)

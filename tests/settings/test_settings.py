@@ -10,6 +10,7 @@ from support.postgres import IsolatedSchema, requires_postgres
 from clip_factory.app.api import create_app
 from clip_factory.app.operational import effective_settings
 from clip_factory.app.settings import ServiceSettings
+from clip_factory.features.editorial import CredentialMode
 from clip_factory.features.editorial.accounts import ProviderAccount, ProviderStatus
 from clip_factory.features.scans import recording_clip_layout
 from clip_factory.features.settings import SettingsPatch, SettingsStore
@@ -147,9 +148,9 @@ class SettingsApiTests(unittest.TestCase):
         path = "/v1/editorial/providers"
         self.assertEqual(self.client.get(path).status_code, 401)
 
-        def fixture_status(account: ProviderAccount) -> ProviderStatus:
+        def fixture_status(account: ProviderAccount, mode: CredentialMode | None) -> ProviderStatus:
             return ProviderStatus(
-                account.provider, "dedicated", account.pinned_version, account.pinned_version,
+                account.provider, mode or "dedicated", account.pinned_version, account.pinned_version,
                 True, False, None, datetime.now(UTC),
             )
 
@@ -168,6 +169,30 @@ class SettingsApiTests(unittest.TestCase):
             )
             self.assertEqual(
                 self.client.post(f"{path}/unknown/check", headers=self.headers).status_code, 404
+            )
+            switched = self.client.post(
+                f"{path}/codex/profile", json={"credential_mode": "shared"}, headers=self.headers,
+            )
+            self.assertEqual(switched.status_code, 200)
+            self.assertEqual(switched.json()["credential_mode"], "shared")
+            latest = self.client.get(path, headers=self.headers).json()["providers"]
+            self.assertEqual(latest[0]["credential_mode"], "shared")
+            self.assertEqual(latest[1]["credential_mode"], "dedicated")
+            usage_path = f"{path}/codex/usage"
+            self.assertEqual(
+                self.client.get(f"{usage_path}?credential_mode=dedicated", headers=self.headers).status_code,
+                409,
+            )
+            self.assertEqual(
+                self.client.get(f"{usage_path}?credential_mode=shared", headers=self.headers).json(),
+                {"credential_mode": "shared", "windows": None},
+            )
+            self.assertEqual(
+                self.client.post(
+                    f"{path}/codex/profile", json={"credential_mode": "dedicated", "path": "ignored"},
+                    headers=self.headers,
+                ).status_code,
+                422,
             )
 
         with self.isolated.db.connection() as connection:

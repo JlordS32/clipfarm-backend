@@ -14,6 +14,7 @@ from clip_factory.features.editorial import (
     CODEX_PROVIDER,
     RUNTIME_POLICY_VERSION,
     CodexAgent,
+    CredentialMode,
     EditorialAgent,
 )
 from clip_factory.features.processing import (
@@ -32,7 +33,7 @@ from clip_factory.features.processing import (
     WhisperTranscriber,
 )
 
-AgentFactory = Callable[[str, int], EditorialAgent]
+AgentFactory = Callable[[str, int, CredentialMode | None], EditorialAgent]
 
 
 @dataclass(frozen=True)
@@ -63,8 +64,8 @@ class ComponentConfig:
         return cls(**{name: str(value) for name, value in identifiers.items()})
 
 
-def _codex_agent(model: str, max_calls: int) -> EditorialAgent:
-    return CodexAgent(model, max_calls=max_calls)
+def _codex_agent(model: str, max_calls: int, credential_mode: CredentialMode | None) -> EditorialAgent:
+    return CodexAgent(model, max_calls=max_calls, credential_mode=credential_mode)
 
 
 @dataclass(frozen=True)
@@ -158,9 +159,12 @@ def create_agent(
     model: str,
     *,
     max_calls: int,
+    credential_mode: CredentialMode | None = None,
     registry: ComponentRegistry | None = None,
 ) -> EditorialAgent:
-    return _factory(_registry(registry).agents, config.editorial_runtime).factory(model, max_calls)
+    return _factory(_registry(registry).agents, config.editorial_runtime).factory(
+        model, max_calls, credential_mode
+    )
 
 
 def provider_for_runtime(

@@ -3,7 +3,7 @@ from clip_factory.infrastructure.database import Database
 from .errors import InvocationBudgetExhausted, InvocationSlotOccupied, ModelAccountUnavailable
 from .leases import owned
 from .policy import MODEL_STAGES, WAIT_STATES, QueuePolicy
-from .records import Row, lock_admission, record_event
+from .records import Row, lock_admission, record_event, register_accounts
 
 
 def reserve_invocation(
@@ -99,6 +99,29 @@ def account_status(db: Database, provider: str) -> Row:
     if provider not in accounts:
         raise LookupError("Editorial provider account not found")
     return accounts[provider]
+
+
+def switch_credential_mode(db: Database, provider: str, mode: str) -> None:
+    with db.connection() as connection:
+        lock_admission(connection)
+        busy = connection.execute(
+            "SELECT EXISTS (SELECT 1 FROM invocations WHERE provider=%s "
+            "AND state IN ('reserved','ambiguous')) OR EXISTS (SELECT 1 FROM jobs j "
+            "JOIN runs r ON r.id=j.run_id WHERE r.editorial_provider=%s "
+            "AND j.stage=ANY(%s::text[]) AND j.status='running' "
+            "AND j.lease_until>clock_timestamp()) AS busy",
+            (provider, provider, list(MODEL_STAGES)),
+        ).fetchone()
+        if busy and busy["busy"]:
+            raise ValueError("Wait for editorial calls to finish or reconcile an unresolved call")
+        register_accounts(connection, [provider])
+        connection.execute(
+            "UPDATE account_state SET credential_mode=%s WHERE provider=%s", (mode, provider)
+        )
+        record_event(
+            connection, None, "editorial_credential_mode_changed",
+            {"provider": provider, "credential_mode": mode},
+        )
 
 
 def resume_account(db: Database, provider: str) -> Row:

@@ -132,7 +132,8 @@ def create_app(settings: ServiceSettings, database: Database | None = None) -> F
             record_event(connection, None, "editorial_provider_checked", {"provider": provider})
 
     register_editorial_provider_routes(
-        app, queue.account_statuses, editorial_runtimes_by_provider(), publish_editorial_check
+        app, queue.account_statuses, editorial_runtimes_by_provider(),
+        publish_editorial_check, queue.switch_credential_mode,
     )
     live_settings = LiveSettings.from_env(settings)
     register_stream_routes(

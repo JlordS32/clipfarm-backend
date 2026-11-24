@@ -37,16 +37,21 @@ class CredentialProfile:
     setting: str
     cli_variable: str
     default_folder: str
+    provider_folder: str
 
     @property
     def mode(self) -> CredentialMode:
         return "dedicated" if os.environ.get(self.setting) else "shared"
 
-    def dedicated_directory(self) -> Path | None:
-        override = os.environ.get(self.setting)
-        if not override:
+    def dedicated_directory(self, mode: CredentialMode | None = None) -> Path | None:
+        if (mode or self.mode) == "shared":
             return None
-        path = Path(override).expanduser()
+        override = os.environ.get(self.setting)
+        path = (
+            Path(override).expanduser()
+            if override
+            else Path.home() / ".clipfarm" / "providers" / self.provider_folder
+        )
         if not path.is_absolute():
             raise ValueError(f"{self.setting} must be an absolute path")
         directory = path.resolve()
@@ -56,11 +61,11 @@ class CredentialProfile:
             raise ValueError(f"{self.setting} must use a folder separate from the terminal login")
         return directory
 
-    def environment(self) -> dict[str, str]:
+    def environment(self, mode: CredentialMode | None = None) -> dict[str, str]:
         environment = {
             key: value for key, value in os.environ.items() if key.upper() in CLI_ENVIRONMENT
         }
-        directory = self.dedicated_directory()
+        directory = self.dedicated_directory(mode)
         if directory is not None:
             environment[self.cli_variable] = str(directory)
         elif shared := os.environ.get(self.cli_variable):
@@ -68,5 +73,7 @@ class CredentialProfile:
         return environment
 
 
-CODEX_CREDENTIALS = CredentialProfile("CLIPFARM_CODEX_HOME", "CODEX_HOME", ".codex")
-CLAUDE_CREDENTIALS = CredentialProfile("CLIPFARM_CLAUDE_CONFIG_DIR", "CLAUDE_CONFIG_DIR", ".claude")
+CODEX_CREDENTIALS = CredentialProfile("CLIPFARM_CODEX_HOME", "CODEX_HOME", ".codex", "codex")
+CLAUDE_CREDENTIALS = CredentialProfile(
+    "CLIPFARM_CLAUDE_CONFIG_DIR", "CLAUDE_CONFIG_DIR", ".claude", "claude"
+)

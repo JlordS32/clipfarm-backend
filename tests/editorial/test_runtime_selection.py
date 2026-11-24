@@ -22,7 +22,7 @@ FIXTURE_PROVIDER = "fixture"
 class FixtureAgent:
     calls = 0
 
-    def __init__(self, model: str, max_calls: int) -> None:
+    def __init__(self, model: str, max_calls: int, credential_mode: str | None = None) -> None:
         self.model = model
         self.max_calls = max_calls
 

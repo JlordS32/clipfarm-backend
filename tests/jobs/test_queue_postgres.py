@@ -184,6 +184,20 @@ class PostgresQueueTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "budget"):
             self.queue.reserve_invocation(second["id"], second["lease_token"], "other-work")
 
+    def test_credential_mode_switch_is_fenced_by_active_calls(self) -> None:
+        self.submit()
+        job = self.prepare()
+        with self.assertRaises(ValueError):
+            self.queue.switch_credential_mode("codex", "dedicated")
+        self.queue.reserve_invocation(job["id"], job["lease_token"], "private-workspace")
+        with self.assertRaises(ValueError):
+            self.queue.switch_credential_mode("codex", "dedicated")
+        self.queue.fail(job["id"], job["lease_token"], "waiting_quota", {})
+        self.queue.switch_credential_mode("codex", "dedicated")
+        status = self.queue.account_status()
+        self.assertEqual(status["credential_mode"], "dedicated")
+        self.assertEqual(status["state"], "waiting_quota")
+
     def test_provider_migration_preserves_legacy_account_and_invocation(self) -> None:
         with patch("clip_factory.infrastructure.database.MIGRATIONS", MIGRATIONS[:22]):
             legacy = IsolatedSchema("legacy_account_test")

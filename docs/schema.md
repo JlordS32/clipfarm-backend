@@ -34,6 +34,7 @@ Current PostgreSQL schema after migrations 001-021. This document is a source of
 | 21 | `021_custom_layouts.sql` | Owner-designed clip layouts; recordings may choose one |
 | 22 | `022_retired_candidates.sql` | `retired` candidate state for picks a rescan released |
 | 23 | `023_account_state_per_provider.sql` | Editorial provider on runs and invocations, with independent account admission |
+| 24 | `024_editorial_credential_mode.sql` | Persist the owner's chosen credential mode per provider |
 
 ## Ownership
 
@@ -171,6 +172,7 @@ One row per editorial provider gates that provider's model stages. The existing 
 | -------------- | ------------------------- | ------------------------------------------------------------ |
 | `id`         | integer identity PK | Codex retains ID 1 |
 | `provider`   | text, unique | Editorial provider ID |
+| `credential_mode` | text, null | `shared` or `dedicated`. Null inherits the provider folder setting |
 | `state`      | text, default `ready`   | `ready`, `waiting_quota`, `auth_required`, `blocked` |
 | `reason`     | text, null                | e.g. `ambiguous_invocation`, `cancelled_invocation`      |
 | `reset_at`   | timestamptz, null         | Provider-reported reset time when known                      |

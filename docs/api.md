@@ -68,6 +68,8 @@ All successful responses are 200 unless specified.
 | POST   | `/v1/operations/resume-account` | Updated account state                                                                 |
 | GET    | `/v1/editorial/providers` | Editorial CLI versions, credential modes and subscription sign-in status |
 | POST   | `/v1/editorial/providers/{provider}/check` | Fresh status for one editorial provider |
+| POST   | `/v1/editorial/providers/{provider}/profile` | Switch the credential profile used by one provider |
+| GET    | `/v1/editorial/providers/codex/usage` | Codex subscription rate-limit windows for the selected profile |
 | GET    | `/v1/watches`                   | Configured watch array                                                                |
 | POST   | `/v1/watches`                   | 201; created or updated watch                                                         |
 | POST   | `/v1/watches/{watch_id}/state`  | Updated watch                                                                         |
@@ -307,6 +309,10 @@ Deletion returns `deleted`, the relevant ID, and `reclaimed_bytes`, `reclaimed_a
 `GET /v1/editorial/providers` returns a `providers` array for Codex and Claude. Each entry contains `provider`, `credential_mode` (`shared` or `dedicated`), `cli_version`, `pinned_cli_version`, `version_matches`, nullable `signed_in` and `plan_type`, `checked_at`, nullable `error_code`, registered `runtimes` and the provider's `admission` entry if it has one. A null `signed_in` means the CLI could not confirm status. Claude's `runtimes` is empty until its editorial adapter is available. The endpoint requires the owner bearer token.
 
 `POST /v1/editorial/providers/{provider}/check` accepts `codex` or `claude`, returns a fresh entry and publishes an `editorial_provider_checked` event. Responses omit credential paths, account identifiers and CLI output.
+
+`POST /v1/editorial/providers/{provider}/profile` accepts `{"credential_mode":"shared"}` or `{"credential_mode":"dedicated"}` and returns the refreshed provider entry. The worker uses the selection on its next model stage. An active or unresolved invocation returns 409. A switch preserves provider admission state and source budgets.
+
+`GET /v1/editorial/providers/codex/usage` takes the current `credential_mode` query parameter and echoes it alongside `windows`, the Codex subscription's reported primary and secondary windows. Each includes `used_percent`, nullable `window_minutes` and nullable `resets_at`. A null `windows` means usage could not be read. A profile mismatch returns 409. This read makes no editorial call.
 
 `GET /v1/agent/status` returns `default_provider`, `editorial_enabled` and a `providers` array. Each account entry contains `id`, `provider`, `state`, nullable `reason`/`reset_at`, `updated_at` and `active_invocations`. The response also includes the default provider's account fields at the top level for existing clients. Account states include `ready`, `waiting_quota`, `auth_required` and `blocked`. These describe queue admission.
 

@@ -11,7 +11,7 @@ Updated 24 November 2026. Backend through P5 is implemented locally. Streamer pr
 | Live intake | Persisted observation/intent, recorder assignment, rolling segments, pinned source windows and automatic queue submission |
 | Providers | Public YouTube development; optional Twitch metadata/media adapters. Authenticated chat and token refresh are not implemented |
 | Detection and framing | Recording scans fuse audio rise, the YouTube heatmap and chat replay into ranked candidates, with rescans. Audio-change live proposals, saved-source heuristics and conservative static webcam framing. No live chat scanning or webcam tracking |
-| Model access | Subscription-authenticated Codex adapter with optional dedicated login, per-provider admission and CLI status for Codex and Claude. Editorial execution is disabled by default. The Claude adapter and Night Studio sign-in are planned |
+| Model access | Subscription-authenticated Codex adapter, per-provider admission and selectable terminal or dedicated credential profiles. The owner can check both CLI logins and read Codex subscription limits from Night Studio. CLI sign-in and status work for Claude, whose editorial runtime is planned |
 
 The owner workflow verification ran 246 tests against PostgreSQL with three opt-in skips. Native FFmpeg recovery, lint, typing and wheel packaging passed. See the [implementation log](archive/log/codex-181215-2026-11-22.md).
 
