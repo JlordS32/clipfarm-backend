@@ -1,6 +1,6 @@
 # Editorial providers plan: Codex and Claude, signed in from Night Studio
 
-Proposed 24 November 2026. Runtime selection and per-provider queue admission are implemented. The remaining work adds a Claude Code editorial runtime beside Codex and provider sign-in from Night Studio. See the [implementation log](logs/editorial-providers-impl.md) for verified changes and open gates.
+Proposed 24 November 2026. Runtime selection, per-provider queue admission, credential profiles and provider status are implemented. The remaining work adds a Claude Code editorial runtime beside Codex and provider sign-in from Night Studio. See the [implementation log](logs/editorial-providers-impl.md) for verified changes and open gates.
 
 ## Goal
 
@@ -26,9 +26,9 @@ Read from `--help` on the installed CLIs, 24 November 2026. No login or model ca
 
 | | Codex `codex-cli 0.154.0` | Claude Code `2.1.331` |
 |---|---|---|
-| Sign in | `codex login` (browser, local callback); `--with-access-token` and `--with-api-key` read stdin | `claude auth login` with `--claudeai` (subscription, default), `--console` (API billing), `--sso`, `--email` |
+| Sign in | `codex login` (browser, local callback) or `codex login --device-auth` (device-code flow) | `claude auth login` with `--claudeai` (subscription, default), `--console` (API billing), `--sso`, `--email` |
 | Status | `codex login status` | `claude auth status --json` |
-| Sign out | `codex logout` (to confirm) | `claude auth logout` |
+| Sign out | `codex logout` | `claude auth logout` |
 | Long-lived token | Not offered | `claude setup-token` (requires a subscription) |
 | Headless call | `codex exec` with output schema, `--image` per frame | `claude -p` with `--output-format json` or `stream-json`, `--json-schema`, `--input-format stream-json` |
 | Tool lockdown | Feature switches and catalogue patch in `policy.py` | `--tools ""`, `--strict-mcp-config`, `--setting-sources` (empty), `--disable-slash-commands`, `--no-session-persistence`, `--system-prompt` |
@@ -76,7 +76,7 @@ A sign-in attempt is a short-lived process the API starts and a worker-independe
 
 - **Claude, subscription login.** Start `claude auth login --claudeai` in the provider folder, capture the sign-in URL it prints, show it in Night Studio. If the CLI asks for the code shown after approval, Night Studio collects it and the broker writes it to the CLI's stdin. Then `claude auth status --json` confirms it.
 - **Claude, long-lived token.** Fallback when the interactive login cannot complete on a server: the owner runs `claude setup-token` on any signed-in machine and pastes the token once into a password field. The broker passes it to the CLI's supported store, or to workers as `CLAUDE_CODE_OAUTH_TOKEN`, kept in a file in the provider folder with owner-only permissions. It is never echoed, logged or stored in the database. Gate: confirm how Claude Code expects this token to be supplied.
-- **Codex, browser login with callback relay.** Start `codex login` in the provider folder, capture the authorisation URL and the local callback port. The owner approves in any browser. That browser then fails to reach the server's `localhost` callback, so Night Studio asks the owner to paste the address it landed on. The broker forwards that request to the CLI's own local callback listener, and the CLI completes its normal exchange. Then `codex login status` confirms it. Gate: confirm the callback is a plain local HTTP listener the broker can reach, with no other host check.
+- **Codex, device-code login.** The pinned CLI supports `codex login --device-auth`. The proposed broker starts it in the configured profile and shows the verification URL and one-time code. The owner signs in and enters the code in the provider's browser page. The CLI completes the exchange and `codex login status` confirms it. Gate: verify the output and end-to-end flow in a scratch profile with device-code login enabled. [Codex authentication documentation](https://learn.chatgpt.com/docs/auth?surface=cli)
 - **Codex, access token.** `codex login --with-access-token` reads a token on stdin. Kept as a fallback only once its supported source is confirmed; ClipFarm does not take tokens out of another machine's `auth.json`.
 - Attempts expire after 10 minutes and kill their process. One attempt per provider at a time. Starting a new one cancels the old.
 
@@ -94,7 +94,7 @@ All routes sit behind the owner bearer token. Responses never include URLs with 
 | `POST /v1/editorial/providers/{provider}/check` | Re-run the status command now |
 | `POST /v1/editorial/providers/{provider}/sign-in` | Start an attempt; returns its ID, state, the sign-in URL and what the owner must do next |
 | `GET /v1/editorial/sign-ins/{attempt_id}` | Poll an attempt |
-| `POST /v1/editorial/sign-ins/{attempt_id}/complete` | Owner's step: `{ "code": "..." }` for Claude, `{ "callback_url": "..." }` for Codex |
+| `POST /v1/editorial/sign-ins/{attempt_id}/complete` | Submit Claude's code if the CLI prompts for it |
 | `POST /v1/editorial/providers/{provider}/token` | Claude long-lived token, write-only |
 | `DELETE /v1/editorial/sign-ins/{attempt_id}` | Cancel an attempt |
 | `POST /v1/editorial/providers/{provider}/sign-out` | Run the CLI's own logout |
@@ -105,7 +105,7 @@ Changes of status publish dashboard events so Settings and the quota banner upda
 ### Night Studio
 
 - **Settings → General → Editor:** one row per provider with its status and plan ("Signed in · Claude Pro", "Signed in · ChatGPT"), CLI version (flagged when it does not match the pinned version), and Check plus either Sign in or Sign out. A provider already signed in shows as signed in on first load, with no sign-in step. In shared mode, Sign out first confirms that it also signs the terminal CLI out on this machine. The default editor (runtime) and default model pickers move here.
-- **Sign-in dialog:** step 1 opens the provider's link in a new tab; step 2 collects the code or the landing address; a waiting state while the broker verifies; success closes and refreshes. The Claude token field is a password input with a plain explanation of `claude setup-token`.
+- **Sign-in dialog:** open the provider's link in a new tab, display the Codex device code or collect Claude's returned code as required, and show a waiting state while the broker verifies. Success closes and refreshes. The Claude token field is a password input with an explanation of `claude setup-token`.
 - **Banners:** the out-of-quota banner and `auth_required` jobs name the provider and link to its Sign in.
 - **Find moments and edits:** the model picker groups models by editor. Run detail shows which editor judged it, next to the editorial verdict.
 
@@ -122,19 +122,19 @@ Each phase is its own verified commit.
 
 | Phase | Work | Acceptance |
 |---|---|---|
-| 0. CLI gates | On a scratch provider folder, confirm: Claude image blocks over stream-json, `--json-schema` output shape, error and usage events, how a `setup-token` token is supplied; Codex callback relay works end to end; both status commands' outputs. Needs a few real calls on the owner's subscriptions, with approval | A dated record in `docs/` of each answer; any failed gate changes the plan before code |
+| 0. CLI gates | In scratch provider folders, verify Claude image blocks over stream-json, structured output, error and usage events, supported `setup-token` input and the Codex device-code flow. Confirm signed-in status for each CLI | A dated record in `docs/` of each answer, with owner approval for live sign-ins and subscription calls |
 | 1. Runtime selection | Move Codex under `providers/codex`; `editorial_runtime` setting and snapshot; registry by runtime with provider | Existing runs unchanged; tests for snapshot and settings; Codex behaviour identical |
 | 2. Account state per provider | Migration, admission, resume and status per provider; compatible `agent/status` | Quota on one provider leaves the other admitting; schema and API docs updated |
 | 3. Claude adapter | `ClaudeAgent`, lockdown, environment, failure mapping, pinned version | Stubbed-CLI tests for success, tool activity, quota, auth and ambiguous failure; one bounded real call with approval |
 | 4. Provider folders and status | Shared or dedicated credential folders for workers, `GET /v1/editorial/providers`, check | Unset variables reuse the existing terminal logins and report them signed in; set variables isolate them; status matches the CLI |
-| 5. Sign-in broker | Attempts, Claude login and token, Codex callback relay, sign-out, events | Broker tests with stub CLIs; one real sign-in per provider on a scratch folder |
+| 5. Sign-in broker | Attempts, Claude login and token, Codex device-code login, sign-out, events | Broker tests with stub CLIs and one real sign-in per provider in a scratch folder |
 | 6. Night Studio | Editor settings, sign-in dialog, banners, model picker, run detail | E2E with fixture providers for each sign-in path |
 | 7. Docs | API, schema, service setup, status, PRD requirement | Links checked |
 
 ## Open questions
 
 1. Is a `setup-token` token accepted through `CLAUDE_CODE_OAUTH_TOKEN` alone, or does the CLI expect it stored another way?
-2. Does Codex's browser login accept a relayed callback, and does it bind only to `localhost`?
+2. What output does the pinned Codex CLI produce during device-code login, and how does it report disabled device-code access?
 3. Where does a supported Codex access token for `--with-access-token` come from? Until answered, that path is not built.
 4. Should the workspace allow both editors at once, so a run can fall back to the other provider when one is out of quota? This plan assumes no automatic fallback; a choice per run only.
 5. Do both subscriptions' terms cover the owner's own automated, server-hosted use? This plan assumes one owner using their own accounts for their own pipeline, as today.

@@ -170,4 +170,11 @@ def provider_for_runtime(
 
 
 def registered_editorial_providers(registry: ComponentRegistry | None = None) -> list[str]:
-    return sorted({entry.provider for entry in _registry(registry).agents.values()})
+    return sorted(editorial_runtimes_by_provider(registry))
+
+
+def editorial_runtimes_by_provider(registry: ComponentRegistry | None = None) -> dict[str, list[str]]:
+    runtimes: dict[str, list[str]] = {}
+    for runtime, entry in _registry(registry).agents.items():
+        runtimes.setdefault(entry.provider, []).append(runtime)
+    return runtimes

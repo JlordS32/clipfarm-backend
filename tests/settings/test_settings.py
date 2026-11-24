@@ -1,6 +1,8 @@
 import tempfile
 import unittest
+from datetime import UTC, datetime
 from pathlib import Path
+from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 from support.postgres import IsolatedSchema, requires_postgres
@@ -8,6 +10,7 @@ from support.postgres import IsolatedSchema, requires_postgres
 from clip_factory.app.api import create_app
 from clip_factory.app.operational import effective_settings
 from clip_factory.app.settings import ServiceSettings
+from clip_factory.features.editorial.accounts import ProviderAccount, ProviderStatus
 from clip_factory.features.scans import recording_clip_layout
 from clip_factory.features.settings import SettingsPatch, SettingsStore
 
@@ -139,6 +142,39 @@ class SettingsApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 409)
         state = self.client.get("/v1/settings", headers=self.headers).json()
         self.assertEqual(state["operational"]["editorial_runtime"], self.settings.editorial_runtime)
+
+    def test_editorial_provider_status_is_owner_only_and_lists_registered_runtimes(self) -> None:
+        path = "/v1/editorial/providers"
+        self.assertEqual(self.client.get(path).status_code, 401)
+
+        def fixture_status(account: ProviderAccount) -> ProviderStatus:
+            return ProviderStatus(
+                account.provider, "dedicated", account.pinned_version, account.pinned_version,
+                True, False, None, datetime.now(UTC),
+            )
+
+        with patch.object(ProviderAccount, "status", fixture_status):
+            response = self.client.get(path, headers=self.headers)
+            self.assertEqual(response.status_code, 200)
+            providers = {entry["provider"]: entry for entry in response.json()["providers"]}
+            self.assertEqual(providers["codex"]["runtimes"], [self.settings.editorial_runtime])
+            self.assertEqual(providers["codex"]["admission"]["provider"], "codex")
+            self.assertEqual(providers["claude"]["runtimes"], [])
+            self.assertIsNone(providers["claude"]["admission"])
+            self.assertEqual(providers["claude"]["credential_mode"], "dedicated")
+            self.assertNotIn(str(self.settings.work_root), response.text)
+            self.assertEqual(
+                self.client.post(f"{path}/claude/check", headers=self.headers).status_code, 200
+            )
+            self.assertEqual(
+                self.client.post(f"{path}/unknown/check", headers=self.headers).status_code, 404
+            )
+
+        with self.isolated.db.connection() as connection:
+            event = connection.execute(
+                "SELECT data FROM events WHERE kind='editorial_provider_checked'"
+            ).fetchone()
+        self.assertEqual(event, {"data": {"provider": "claude"}})
 
     def test_scan_cap_follows_saved_setting_and_invalid_values_are_rejected(self) -> None:
         self.client.post("/v1/settings", json={"manual_max_clips": 7}, headers=self.headers)

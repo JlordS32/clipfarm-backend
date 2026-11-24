@@ -443,7 +443,7 @@ Singleton row (`id = 1`) holding the owner's saved operational settings as JSON.
 | Column | Type | Notes |
 |---|---|---|
 | `id` | integer PK, check `= 1` | |
-| `settings` | jsonb | Only keys the owner saved: `editorial_enabled`, `default_model`, `manual_max_clips`, `max_running_scans`, `max_running_prepare`, `max_running_render`, `max_running_media` |
+| `settings` | jsonb | Only keys the owner saved, including `editorial_enabled`, `editorial_runtime`, `default_model` and the scan and worker limits |
 | `updated_at` | timestamptz | |
 
 Effective settings are the `.env` defaults overlaid with saved keys; a key never saved keeps following `.env`. The API reads them per request; the worker and scanner re-read them before each claim, so a change applies to the next job without a restart. Runs keep their own configuration snapshot, so a change never alters work already queued. Each update records a `settings_updated` event listing the changed keys.

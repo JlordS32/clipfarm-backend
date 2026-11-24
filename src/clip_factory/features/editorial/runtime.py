@@ -6,6 +6,8 @@ from contextlib import suppress
 from pathlib import Path
 from typing import Literal
 
+from .credentials import CODEX_CREDENTIALS
+
 FailureState = Literal["blocked", "waiting_quota", "auth_required"]
 KNOWN_FAILURE_CODES: dict[str, FailureState] = {
     "usage_limit_reached": "waiting_quota",
@@ -14,6 +16,7 @@ KNOWN_FAILURE_CODES: dict[str, FailureState] = {
     "unauthorized": "auth_required",
     "model_not_found": "blocked",
 }
+FILE_CREDENTIAL_STORE = 'cli_auth_credentials_store="file"'
 
 
 class EditorialFailure(RuntimeError):
@@ -78,44 +81,29 @@ def execution_usage(events_path: Path) -> dict[str, object]:
 def codex_command() -> list[str]:
     executable = shutil.which("codex")
     if executable is None:
-        raise RuntimeError("Codex CLI unavailable")
+        raise FileNotFoundError("Codex CLI unavailable")
     if Path(executable).suffix.lower() in {".cmd", ".bat"}:
         node = shutil.which("node")
         script = Path(executable).parent / "node_modules" / "@openai" / "codex" / "bin" / "codex.js"
         if node is None or not script.is_file():
-            raise RuntimeError("Cannot safely resolve the npm Codex launcher")
+            raise FileNotFoundError("Cannot safely resolve the npm Codex launcher")
         # Avoid cmd.exe argument interpretation when model names or paths contain shell syntax.
-        return [node, str(script)]
-    return [executable]
+        command = [node, str(script)]
+    else:
+        command = [executable]
+    if CODEX_CREDENTIALS.mode == "dedicated":
+        command.extend(["-c", FILE_CREDENTIAL_STORE])
+    return command
 
 
 def subscription_environment() -> dict[str, str]:
-    allowed = {
-        "PATH",
-        "PATHEXT",
-        "SYSTEMROOT",
-        "WINDIR",
-        "COMSPEC",
-        "TEMP",
-        "TMP",
-        "USERPROFILE",
-        "HOMEDRIVE",
-        "HOMEPATH",
-        "APPDATA",
-        "LOCALAPPDATA",
-        "PROGRAMFILES",
-        "PROGRAMFILES(X86)",
-        "PROGRAMDATA",
-        "OS",
-        "PROCESSOR_ARCHITECTURE",
-        "NUMBER_OF_PROCESSORS",
-        "HOME",
-        "CODEX_HOME",
-        "LANG",
-        "LC_ALL",
-        "PYTHONIOENCODING",
-    }
-    return {key: value for key, value in os.environ.items() if key.upper() in allowed}
+    return CODEX_CREDENTIALS.environment()
+
+
+def codex_subscription_active(result: subprocess.CompletedProcess[str]) -> bool:
+    return result.returncode == 0 and "logged in using chatgpt" in (
+        result.stdout + result.stderr
+    ).casefold()
 
 
 def run_editorial(

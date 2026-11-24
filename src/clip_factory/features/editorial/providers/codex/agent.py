@@ -12,6 +12,7 @@ from clip_factory.features.editorial.runtime import (
     EditorialBudgetExhausted,
     EditorialFailure,
     codex_command,
+    codex_subscription_active,
     execution_usage,
     run_editorial,
     subscription_environment,
@@ -67,7 +68,7 @@ class CodexAgent:
                 timeout=15,
                 check=False,
             )
-            if login.returncode or "ChatGPT" not in login.stdout + login.stderr:
+            if not codex_subscription_active(login):
                 raise EditorialFailure(
                     "ChatGPT subscription authentication expected",
                     state="auth_required",

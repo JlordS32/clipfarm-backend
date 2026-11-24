@@ -59,3 +59,10 @@ This rewrites the admission/fencing core (`features/jobs/admission.py`, `outcome
 Implemented migration 023 and provider-scoped claiming, recovery, reservation, failure, cancellation, resume and status. The migration preserves the existing Codex row and backfills existing runs and invocations. The registry initializes its provider accounts before the API serves requests. The source-wide budget and admission lock still cover every provider. Settings writes validate the runtime before persistence.
 
 Verification used a disposable loopback PostgreSQL 18.7 cluster from the bundled test tooling. The 31 targeted queue, settings and acceptance tests passed, including legacy migration, independent provider resume and a shared source budget. Ruff, mypy and the Git whitespace check passed.
+
+## Phase 4 - Credential profiles and provider status
+
+- Shared mode uses each CLI's existing profile. Dedicated mode resolves and uses a separate directory for each configured provider. Codex selects its file-based credential store in dedicated mode. Its worker, local account commands and status probes use the same profile and subscription-only environment.
+- The owner can use `clipfarm editorial-auth <provider> <login|status|logout>`. The private API lists installed and pinned CLI versions, profile mode, subscription status and registered runtimes. Explicit checks publish a dashboard event with the provider identifier.
+- On 24 November 2026, installed Codex 0.154.0 and Claude Code 2.1.331 each reported signed out in a separate empty dedicated profile. Stub tests cover routing, environment filtering, output sanitization and API authorization. Live sign-in, calls, and shared-mode Codex verification with a custom keyring remain open.
+- The installed Codex CLI and its documentation confirm device-code login is supported. The plan now uses that supported flow for the future Night Studio broker. The Claude runtime and the broker still need the live CLI gates.

@@ -7,7 +7,11 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from starlette.responses import JSONResponse
 
-from clip_factory.app.components import provider_for_runtime, registered_editorial_providers
+from clip_factory.app.components import (
+    editorial_runtimes_by_provider,
+    provider_for_runtime,
+    registered_editorial_providers,
+)
 from clip_factory.app.live.service import live_status
 from clip_factory.app.live.settings import LiveSettings
 from clip_factory.app.operational import effective_settings, environment_summary
@@ -21,7 +25,8 @@ from clip_factory.features.api import (
     register_routes,
 )
 from clip_factory.features.clips import ClipReviews, register_edit_routes
-from clip_factory.features.events import register_event_stream_routes
+from clip_factory.features.editorial import register_editorial_provider_routes
+from clip_factory.features.events import record_event, register_event_stream_routes
 from clip_factory.features.jobs import JobQueue
 from clip_factory.features.layouts import LayoutStore, PreviewSource, register_layout_routes
 from clip_factory.features.processes import HeartbeatStore, register_process_routes
@@ -120,6 +125,14 @@ def create_app(settings: ServiceSettings, database: Database | None = None) -> F
         lambda: effective_settings(db, settings).editorial_enabled,
         lambda: effective_settings(db, settings).editorial_runtime,
         lambda: provider_for_runtime(effective_settings(db, settings).editorial_runtime),
+    )
+
+    def publish_editorial_check(provider: str) -> None:
+        with db.connection() as connection:
+            record_event(connection, None, "editorial_provider_checked", {"provider": provider})
+
+    register_editorial_provider_routes(
+        app, queue.account_statuses, editorial_runtimes_by_provider(), publish_editorial_check
     )
     live_settings = LiveSettings.from_env(settings)
     register_stream_routes(

@@ -8,6 +8,7 @@ from typing import Any
 from uuid import uuid4
 
 import uvicorn
+from fastapi.encoders import jsonable_encoder
 
 from clip_factory.app.api import create_app
 from clip_factory.app.commands import offline
@@ -17,6 +18,7 @@ from clip_factory.app.operational import effective_settings
 from clip_factory.app.scanning import scan_once
 from clip_factory.app.settings import ServiceSettings
 from clip_factory.app.worker.supervisor import stage_python, worker_once
+from clip_factory.features.editorial import EDITORIAL_ACCOUNTS
 from clip_factory.features.imports import SourceCredit, SourceRegistrar
 from clip_factory.features.jobs import JobQueue
 from clip_factory.features.processes import ChildSpec, Heartbeat, HeartbeatStore, Supervisor
@@ -75,6 +77,9 @@ def main() -> None:
     for name in ["migrate", "status"]:
         commands.add_parser(name)
     commands.add_parser("resume-account").add_argument("--provider")
+    editorial_auth = commands.add_parser("editorial-auth", help="Manage an editorial CLI login")
+    editorial_auth.add_argument("provider", choices=EDITORIAL_ACCOUNTS)
+    editorial_auth.add_argument("operation", choices=("login", "status", "logout"))
     for name in ["worker", "scanner"]:
         commands.add_parser(name).add_argument("--once", action="store_true")
     submit = commands.add_parser("submit")
@@ -90,10 +95,22 @@ def main() -> None:
     cleanup.add_argument("--apply", action="store_true")
     cleanup.add_argument("--include-orphans", action="store_true")
     args = parser.parse_args()
+    load_local_environment(Path.cwd())
     if args.action == "offline":
         offline.run(args, offline_parser)
         return
-    load_local_environment(Path.cwd())
+    if args.action == "editorial-auth":
+        account = EDITORIAL_ACCOUNTS[args.provider]
+        if args.operation == "status":
+            print(json.dumps(jsonable_encoder(account.status())))
+            return
+        try:
+            exit_code = account.run_auth(args.operation)
+        except (OSError, RuntimeError, ValueError) as error:
+            raise SystemExit(str(error)) from None
+        if exit_code:
+            raise SystemExit(exit_code)
+        return
     settings = ServiceSettings.from_env()
     if args.action == "start":
         supervisor = None if args.api_only else Supervisor(background_processes(args.workers))

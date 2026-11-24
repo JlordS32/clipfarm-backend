@@ -142,7 +142,7 @@ class EditorialFailurePropagationTests(unittest.TestCase):
                     ),
                     patch(
                         "clip_factory.features.editorial.providers.codex.agent.subprocess.run",
-                        return_value=subprocess.CompletedProcess([], 0, "ChatGPT", ""),
+                        return_value=subprocess.CompletedProcess([], 0, "Logged in using ChatGPT", ""),
                     ),
                     patch(
                         "clip_factory.features.editorial.providers.codex.agent.restricted_catalog",
@@ -205,7 +205,7 @@ class EditorialFailurePropagationTests(unittest.TestCase):
                 ),
                 patch(
                     "clip_factory.features.editorial.providers.codex.agent.subprocess.run",
-                    return_value=subprocess.CompletedProcess([], 0, "ChatGPT", ""),
+                    return_value=subprocess.CompletedProcess([], 0, "Logged in using ChatGPT", ""),
                 ),
                 patch(
                     "clip_factory.features.editorial.providers.codex.agent.restricted_catalog",
@@ -253,7 +253,7 @@ class EditorialFailurePropagationTests(unittest.TestCase):
                 ),
                 patch(
                     "clip_factory.features.editorial.providers.codex.agent.subprocess.run",
-                    return_value=subprocess.CompletedProcess([], 0, "ChatGPT", ""),
+                    return_value=subprocess.CompletedProcess([], 0, "Logged in using ChatGPT", ""),
                 ),
                 patch(
                     "clip_factory.features.editorial.providers.codex.agent.restricted_catalog",

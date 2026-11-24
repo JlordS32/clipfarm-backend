@@ -29,12 +29,34 @@ Use the actual database credentials in place of the example. The `clipfarm` serv
 | `CLIPFARM_MAX_RUNNING_MEDIA` | `2`; combined media slots, separate from model admission |
 | `CLIPFARM_EDITORIAL_ENABLED` | `false`; real editorial admission remains explicitly gated pending remaining acceptance |
 | `CLIPFARM_DEFAULT_MODEL` | `gpt-5.6-sol`; model the UI preselects for new scans |
+| `CLIPFARM_CODEX_HOME` | Optional dedicated Codex profile directory. Use an absolute path or a path starting with `~/` |
+| `CLIPFARM_CLAUDE_CONFIG_DIR` | Optional dedicated Claude Code profile directory for account commands. Use an absolute path or a path starting with `~/` |
 | `CLIPFARM_MANUAL_MAX_CLIPS` | `20` (1-200); most candidates a manual recording scan keeps, and so the most clips produced from one scan |
 | `CLIPFARM_MAX_RUNNING_SCANS` | `1` (1-8); concurrent recording scans across scanner processes |
 
 Editorial on/off, the default model, the default clip layout, the manual clip cap, concurrent scans and the media slots are first-run defaults. Once saved from Night Studio Settings (or `POST /v1/settings`), the database value wins and the worker and scanner apply it from their next claim. `CLIPFARM_DEFAULT_CLIP_LAYOUT` defaults to `auto`. A recording can override it for its upcoming automated renders. Database, token, Twitch credentials, folders and storage limits stay `.env`-only.
 
 The local API binds to `127.0.0.1:8000`. Upload defaults are 128 MiB per file and a 5 GiB artifact-storage budget. Queue policy defaults include 100 pending runs globally, 25 per creator stream, a 24-hour pending age, 120-second leases, three attempts, three editorial invocations per source and one automatic rerender. These are implementation defaults, not measured sustainable production capacity or a guaranteed account allowance.
+
+## Editorial accounts
+
+ClipFarm inherits each CLI's terminal login by default. To use separate accounts, add either or both entries to the ignored `.env` in the repository root. Use folders under your home directory so they inherit your user permissions.
+
+```dotenv
+CLIPFARM_CODEX_HOME=~/.clipfarm/providers/codex
+CLIPFARM_CLAUDE_CONFIG_DIR=~/.clipfarm/providers/claude
+```
+
+From the repository root, run the login command for the account you want to set up. Choose the ClipFarm account in the provider's sign-in flow. Restart a running ClipFarm service after changing either directory.
+
+```powershell
+clipfarm editorial-auth codex login
+clipfarm editorial-auth codex status
+clipfarm editorial-auth claude login
+clipfarm editorial-auth claude status
+```
+
+Use `logout` in place of `status` to clear a provider's login. In shared mode, this also signs that provider out of the terminal CLI. The Codex worker uses the same credential profile as these commands. Claude's CLI account commands are available while its editorial runtime is still pending.
 
 ## Scan recordings for moments
 

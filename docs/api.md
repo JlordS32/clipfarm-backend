@@ -66,6 +66,8 @@ All successful responses are 200 unless specified.
 | DELETE | `/v1/scans/{scan_id}` | Remove a terminal recording scan and its exclusively linked production runs |
 | GET    | `/v1/agent/status`              | Account admission state and editorial switch                                          |
 | POST   | `/v1/operations/resume-account` | Updated account state                                                                 |
+| GET    | `/v1/editorial/providers` | Editorial CLI versions, credential modes and subscription sign-in status |
+| POST   | `/v1/editorial/providers/{provider}/check` | Fresh status for one editorial provider |
 | GET    | `/v1/watches`                   | Configured watch array                                                                |
 | POST   | `/v1/watches`                   | 201; created or updated watch                                                         |
 | POST   | `/v1/watches/{watch_id}/state`  | Updated watch                                                                         |
@@ -150,6 +152,7 @@ Every clip of a recording shares one webcam box, because a streamer's cam does n
 |---|---|---|
 | `editorial_enabled` | Whether select/assess stages may call the editorial model | boolean |
 | `default_model` | Model the UI preselects for new scans | model identifier |
+| `editorial_runtime` | Runtime recorded on new runs | registered runtime ID |
 | `manual_max_clips` | Candidates kept per scan, and so clips producible from one scan | 1-200 |
 | `max_running_scans` | Concurrent recording scans | 1-8 |
 | `max_running_prepare`, `max_running_render`, `max_running_media` | Concurrent media stage slots | 1-64 each |
@@ -300,6 +303,10 @@ The SSE cursor is separate from the activity event ID. Committed job, review, se
 Deletion returns `deleted`, the relevant ID, and `reclaimed_bytes`, `reclaimed_artifacts` and `deferred_artifacts`. Recording deletion also returns `run_ids`. Shared artifacts are preserved. If reclaiming bytes must wait for a publisher or an open file handle, the item is hidden immediately and its unreferenced files can be reclaimed by running `clipfarm cleanup --apply`. A run retained after clip deletion exposes `clip_deleted_at`. Picking a recording candidate that points to a deleted run returns `status: "deleted"` for that candidate. Review and scan history stay available for aggregate figures.
 
 ## Account operations
+
+`GET /v1/editorial/providers` returns a `providers` array for Codex and Claude. Each entry contains `provider`, `credential_mode` (`shared` or `dedicated`), `cli_version`, `pinned_cli_version`, `version_matches`, nullable `signed_in` and `plan_type`, `checked_at`, nullable `error_code`, registered `runtimes` and the provider's `admission` entry if it has one. A null `signed_in` means the CLI could not confirm status. Claude's `runtimes` is empty until its editorial adapter is available. The endpoint requires the owner bearer token.
+
+`POST /v1/editorial/providers/{provider}/check` accepts `codex` or `claude`, returns a fresh entry and publishes an `editorial_provider_checked` event. Responses omit credential paths, account identifiers and CLI output.
 
 `GET /v1/agent/status` returns `default_provider`, `editorial_enabled` and a `providers` array. Each account entry contains `id`, `provider`, `state`, nullable `reason`/`reset_at`, `updated_at` and `active_invocations`. The response also includes the default provider's account fields at the top level for existing clients. Account states include `ready`, `waiting_quota`, `auth_required` and `blocked`. These describe queue admission.
 

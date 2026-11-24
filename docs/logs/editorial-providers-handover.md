@@ -4,9 +4,10 @@ Handover for continuing [editorial-providers-plan.md](../editorial-providers-pla
 
 ## State
 
-- Phase 1 (runtime selection) is implemented, verified and committed on `main` as `Select the editorial runtime per workspace and record it per run`.
-- A log checkpoint commit follows it. Working tree is clean.
-- Nothing else from the plan is started.
+- Phase 1 added runtime selection and snapshots.
+- Phase 2 added independent provider admission, preserving the Codex account row and source invocation limits. Migration and queue tests ran on a disposable PostgreSQL cluster.
+- The credential and status work adds dedicated profiles, local CLI login/logout commands and owner-authenticated status routes for Codex and Claude. Codex workers use the configured profile.
+- Claude editorial execution, per-run editor choice and sign-in from Night Studio await the remaining phases.
 
 ## What Phase 1 delivered
 
@@ -30,7 +31,7 @@ Handover for continuing [editorial-providers-plan.md](../editorial-providers-pla
 - Lint/type: `uv run ruff check src tests` and `uv run mypy`. Both are clean as of Phase 1.
 - `rtk pytest` reports "No tests collected" here because the suite is unittest-based; use the `unittest` commands above. Prefix other shell commands with `rtk` per AGENTS.md.
 
-## Next: Phase 2 - account state per provider (not started)
+## Phase 2 reference
 
 Goal: quota or a sign-in wait on one provider must not block the other. Scope the single-row gate to the run's provider.
 
@@ -44,11 +45,11 @@ Goal: quota or a sign-in wait on one provider must not block the other. Scope th
 
 Acceptance (plan): quota on one provider leaves the other admitting; schema and API docs updated.
 
-## After Phase 2 (still no real calls needed, partially blocked)
+## Remaining gates
 
-- Phase 4 (provider folders and `GET /v1/editorial/providers` status) can be built; the status commands (`codex login status`, `claude auth status --json`) are read-only and do not spend model quota, but confirm with the owner before running them against real logins.
-- Phase 3 (Claude adapter) can be scaffolded with stub-CLI tests, but its CLI-fact assumptions (image blocks over stream-json, `--json-schema` output shape, error/usage events) are Phase 0 gates the owner has deferred; building against unverified facts risks rework. Prefer to wait for Phase 0.
-- Phase 5 (sign-in broker) stub tests likewise; the real sign-in is deferred.
+- Phase 0 signed-in checks and the Claude adapter's stream-JSON image, schema and usage checks still require scratch-profile sign-in and owner approval. Both pinned CLIs reported signed out from empty dedicated scratch profiles.
+- Use the pinned Codex CLI's supported device-code flow for the proposed Night Studio broker. Verify it with a scratch login before enabling it.
+- The credential profiles and local account commands are documented in [service setup](../service-setup.md).
 
 ## Key files
 

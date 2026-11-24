@@ -37,7 +37,8 @@ class RuntimePolicyTests(unittest.TestCase):
             clear=True,
         ):
             self.assertEqual(
-                subscription_environment(), {"PATH": "native-tools", "CODEX_HOME": "auth-home"}
+                subscription_environment(),
+                {"PATH": "native-tools", "CODEX_HOME": str(Path("auth-home").resolve())},
             )
 
     def test_unverified_cli_fails_before_launching_model(self) -> None:
