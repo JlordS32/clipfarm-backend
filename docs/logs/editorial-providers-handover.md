@@ -1,0 +1,59 @@
+# Editorial providers - handover
+
+Handover for continuing [editorial-providers-plan.md](../editorial-providers-plan.md). Full working trace is in [editorial-providers-impl.md](editorial-providers-impl.md); read it before starting. Follow AGENTS.md / CLAUDE.md, keep dumping your thought process into the impl log, and commit each verified unit.
+
+## State
+
+- Phase 1 (runtime selection) is implemented, verified and committed on `main` as `Select the editorial runtime per workspace and record it per run`.
+- A log checkpoint commit follows it. Working tree is clean.
+- Nothing else from the plan is started.
+
+## What Phase 1 delivered
+
+- Codex adapter and lockdown moved to `src/clip_factory/features/editorial/providers/codex/` (`agent.py`, `policy.py`) via `git mv`. The feature's public API (`clip_factory.features.editorial`) is unchanged and still exports `CodexAgent`, `RUNTIME_POLICY_VERSION`, and now `CODEX_PROVIDER`.
+- `app/components.py`: `RuntimeEntry(provider, factory)`; `ComponentRegistry.agents` maps runtime id -> `RuntimeEntry`; new `provider_for_runtime(editorial_runtime, registry=None)`.
+- `editorial_runtime` is an operational setting (`OperationalSettings`, `SettingsPatch`, `ServiceSettings`, env `CLIPFARM_EDITORIAL_RUNTIME`), validated against the registry in `ServiceSettings.__post_init__`.
+- The selected runtime is recorded in each run snapshot at submission (`SourceRegistrar`, `submit_video_link`, `ScanService`, wired at the API import route, CLI submit, live registrar and scan builders). `operational.environment_summary` reports the configured runtime.
+
+## Owner decisions (24 Nov 2026)
+
+- Database for verification: the owner will provide a disposable `CLIPFARM_TEST_DATABASE_URL`. Do not run Phase 2+ tests without it; do not commit admission/fencing SQL unverified.
+- Real provider calls are deferred: the owner's Claude weekly limit is at ~95%. Do not run Phase 0 gates, the Phase 3 bounded Claude call, or the Phase 5 real sign-in until the owner approves. This blocks completing Phase 0, which in turn gates the Claude-fact-dependent parts of Phases 3 and 5.
+- Frontend (Phase 6) is out of scope here; it belongs to the separate frontend agent.
+
+## Environment notes
+
+- Tests use `unittest`, not pytest (pytest is not installed). Run, from the repo root:
+  - No DB, no ffmpeg: `uv run python -m unittest discover -s tests/editorial -t tests`
+  - A single module: `uv run python -m unittest discover -s tests/<dir> -t tests -p "test_x.py"`
+  - DB-backed tests (`tests/settings`, `tests/scans`, API, jobs) skip unless `CLIPFARM_TEST_DATABASE_URL` is set to a disposable DSN; they create and drop schemas.
+- Lint/type: `uv run ruff check src tests` and `uv run mypy`. Both are clean as of Phase 1.
+- `rtk pytest` reports "No tests collected" here because the suite is unittest-based; use the `unittest` commands above. Prefix other shell commands with `rtk` per AGENTS.md.
+
+## Next: Phase 2 - account state per provider (not started)
+
+Goal: quota or a sign-in wait on one provider must not block the other. Scope the single-row gate to the run's provider.
+
+1. Migration `src/clip_factory/infrastructure/migrations/023_account_state_per_provider.sql`: give `account_state` a `provider` key with one row per provider; drop the `id=1` singleton check; migrate the existing row to `provider='codex'`. Update `invocations` to record a `provider`. Keep it forward-only; follow the existing migration style. Update `docs/schema.md` in the same unit.
+2. `features/jobs/admission.py`: `reserve_invocation` takes the run's `provider` and checks `account_state` for that provider; the "one invocation at a time" slot and the source budget stay as designed but the account gate and slot occupancy become per-provider. `set_account_state`, `account_status`, `resume_account`, `reconcile_invocation` act on one provider; `resume_account` and `POST /v1/operations/resume-account` gain an optional `provider`.
+3. `features/jobs/outcomes.py`: `fail` and `cancel` set `account_state` for the invocation's own provider (read it from the invocation/run), not the global row.
+4. `JobQueue` wrappers (`features/jobs/queue.py`) thread `provider` through; keep the jobs feature provider-agnostic.
+5. Worker call site (`app/pipeline/stages.py` `_agent`/`select`/`assess`): resolve the run's provider from its snapshot runtime with `app.components.provider_for_runtime(self.components.editorial_runtime)` and pass it to `reserve_invocation`.
+6. `GET /v1/agent/status` (find it near the operations routes): return one entry per provider, and keep the current top-level fields for the default provider so the existing frontend keeps working. Update `docs/api.md`.
+7. Tests: extend `tests/jobs` (admission/acceptance/resource) to prove a block on one provider still admits the other, plus the per-provider resume and status shape. All are `@requires_postgres`.
+
+Acceptance (plan): quota on one provider leaves the other admitting; schema and API docs updated.
+
+## After Phase 2 (still no real calls needed, partially blocked)
+
+- Phase 4 (provider folders and `GET /v1/editorial/providers` status) can be built; the status commands (`codex login status`, `claude auth status --json`) are read-only and do not spend model quota, but confirm with the owner before running them against real logins.
+- Phase 3 (Claude adapter) can be scaffolded with stub-CLI tests, but its CLI-fact assumptions (image blocks over stream-json, `--json-schema` output shape, error/usage events) are Phase 0 gates the owner has deferred; building against unverified facts risks rework. Prefer to wait for Phase 0.
+- Phase 5 (sign-in broker) stub tests likewise; the real sign-in is deferred.
+
+## Key files
+
+- Plan: `docs/editorial-providers-plan.md`. Trace: `docs/logs/editorial-providers-impl.md`.
+- Editorial: `src/clip_factory/features/editorial/` (contracts, runtime, providers/codex).
+- Wiring: `src/clip_factory/app/components.py`, `app/settings.py`, `app/operational.py`, `app/api.py`.
+- Admission/jobs: `src/clip_factory/features/jobs/{admission,outcomes,queue,leases}.py`.
+- Migrations: `src/clip_factory/infrastructure/migrations/`. Schema doc: `docs/schema.md`. API doc: `docs/api.md`.
