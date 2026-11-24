@@ -5,6 +5,7 @@ from pathlib import Path
 from pydantic import TypeAdapter
 
 from clip_factory.app.components import ComponentConfig, validate_component_config
+from clip_factory.features.editorial import editorial_runtime_for_model
 from clip_factory.features.jobs import QueuePolicy
 from clip_factory.features.processing import DEFAULT_CLIP_LAYOUT, ClipLayoutPreference
 from clip_factory.features.settings import (
@@ -62,9 +63,9 @@ class ServiceSettings:
             raise ValueError(f"Concurrent scans must be between 1 and {MAXIMUM_RUNNING_SCANS}")
 
     def operational(self) -> OperationalSettings:
-        return OperationalSettings.model_validate(
-            {name: getattr(self, name) for name in OperationalSettings.model_fields}
-        )
+        fields = {name: getattr(self, name) for name in OperationalSettings.model_fields}
+        fields["editorial_runtime"] = editorial_runtime_for_model(self.default_model, self.editorial_runtime)
+        return OperationalSettings.model_validate(fields)
 
     def with_operational(self, operational: OperationalSettings) -> "ServiceSettings":
         return replace(self, **operational.model_dump())

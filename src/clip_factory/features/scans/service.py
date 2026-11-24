@@ -1,6 +1,7 @@
 from collections.abc import Callable
 from typing import Any
 
+from clip_factory.features.editorial import editorial_runtime_for_model
 from clip_factory.features.imports import VideoLinkImport, submit_video_link
 from clip_factory.features.jobs import JobQueue, QueueCapacityReached
 from clip_factory.features.processing import ClipLayoutPreference, NormalizedRectangle
@@ -36,6 +37,7 @@ class ScanService:
     def create(self, request: ScanRequest, key: str) -> Row:
         if not key.strip():
             raise ValueError("An idempotency key is required")
+        editorial_runtime_for_model(request.model, self.editorial_runtime())
         return self.store.create(request, key, self.max_candidates(), self.policy.descriptor())
 
     def list_scans(

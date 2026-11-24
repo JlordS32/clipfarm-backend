@@ -10,8 +10,9 @@ from support.postgres import IsolatedSchema, requires_postgres
 from clip_factory.app.api import create_app
 from clip_factory.app.operational import effective_settings
 from clip_factory.app.settings import ServiceSettings
-from clip_factory.features.editorial import CredentialMode
+from clip_factory.features.editorial import CLAUDE_MODELS, CLAUDE_RUNTIME, CredentialMode
 from clip_factory.features.editorial.accounts import ProviderAccount, ProviderStatus
+from clip_factory.features.editorial.routes import USAGE_READERS
 from clip_factory.features.scans import recording_clip_layout
 from clip_factory.features.settings import SettingsPatch, SettingsStore
 
@@ -132,7 +133,70 @@ class SettingsApiTests(unittest.TestCase):
         agent = self.client.get("/v1/agent/status", headers=self.headers).json()
         self.assertTrue(agent["editorial_enabled"])
         self.assertEqual(agent["default_provider"], "codex")
-        self.assertEqual(agent["providers"][0]["id"], agent["id"])
+        self.assertEqual(next(account["id"] for account in agent["providers"] if account["provider"] == "codex"), agent["id"])
+
+    def test_model_choice_sets_the_default_and_routes_imports_independently(self) -> None:
+        path = "/v1/settings"
+        models = self.client.get(path, headers=self.headers).json()["editorial_models"]
+        self.assertEqual({option["id"]: option["label"] for option in models}, CLAUDE_MODELS)
+        mismatched = self.client.post(path, json={"editorial_runtime": CLAUDE_RUNTIME}, headers=self.headers)
+        self.assertEqual(mismatched.status_code, 409)
+        claude_model = "claude-sonnet-5-5"
+        updated = self.client.post(path, json={"default_model": claude_model}, headers=self.headers)
+        self.assertEqual(updated.status_code, 200)
+        self.assertEqual(updated.json()["operational"]["editorial_runtime"], CLAUDE_RUNTIME)
+        agent = self.client.get("/v1/agent/status", headers=self.headers).json()
+        self.assertEqual(agent["default_provider"], "claude")
+
+        for model, provider, runtime in (
+            (claude_model, "claude", CLAUDE_RUNTIME),
+            (self.settings.default_model, "codex", self.settings.editorial_runtime),
+        ):
+            with self.subTest(model=model):
+                response = self.client.post(
+                    "/v1/imports",
+                    json={"url": "https://youtu.be/iatsOnNoLiI", "model": model},
+                    headers={**self.headers, "Idempotency-Key": f"import-{provider}"},
+                )
+                self.assertEqual(response.status_code, 202, response.text)
+                result = response.json()
+                self.assertEqual(result["editorial_provider"], provider)
+                with self.isolated.db.connection() as connection:
+                    run = connection.execute("SELECT snapshot FROM runs WHERE id=%s", (result["id"],)).fetchone()
+                assert run is not None
+                self.assertEqual(run["snapshot"]["editorial_runtime"], runtime)
+                self.assertEqual(run["snapshot"]["model"], model)
+
+        rejected = self.client.post(path, json={"default_model": "claude-unknown"}, headers=self.headers)
+        self.assertEqual(rejected.status_code, 409)
+
+    def test_claude_usage_reads_only_the_selected_profile(self) -> None:
+        path = "/v1/editorial/providers/claude"
+        with (
+            patch.object(ProviderAccount, "status", autospec=True) as status,
+            patch.dict(USAGE_READERS) as readers,
+        ):
+            def signed_in(account: ProviderAccount, mode: CredentialMode) -> ProviderStatus:
+                return ProviderStatus(
+                    account.provider, mode, account.pinned_version, account.pinned_version,
+                    True, True, "pro", datetime.now(UTC),
+                )
+
+            status.side_effect = signed_in
+            with patch("clip_factory.features.editorial.routes.read_claude_usage") as reader:
+                reader.return_value = []
+                readers["claude"] = reader
+                self.assertEqual(self.client.get(f"{path}/usage?credential_mode=dedicated").status_code, 401)
+                switched = self.client.post(
+                    f"{path}/profile", json={"credential_mode": "dedicated"}, headers=self.headers,
+                )
+                self.assertEqual(switched.status_code, 200)
+                stale = self.client.get(f"{path}/usage?credential_mode=shared", headers=self.headers)
+                self.assertEqual(stale.status_code, 409)
+                reader.assert_not_called()
+                usage = self.client.get(f"{path}/usage?credential_mode=dedicated", headers=self.headers)
+                self.assertEqual(usage.json(), {"credential_mode": "dedicated", "windows": []})
+                reader.assert_called_once_with("dedicated")
 
     def test_unknown_editorial_runtime_is_rejected_before_saving(self) -> None:
         response = self.client.post(
@@ -160,8 +224,8 @@ class SettingsApiTests(unittest.TestCase):
             providers = {entry["provider"]: entry for entry in response.json()["providers"]}
             self.assertEqual(providers["codex"]["runtimes"], [self.settings.editorial_runtime])
             self.assertEqual(providers["codex"]["admission"]["provider"], "codex")
-            self.assertEqual(providers["claude"]["runtimes"], [])
-            self.assertIsNone(providers["claude"]["admission"])
+            self.assertEqual(providers["claude"]["runtimes"], [CLAUDE_RUNTIME])
+            self.assertEqual(providers["claude"]["admission"]["provider"], "claude")
             self.assertEqual(providers["claude"]["credential_mode"], "dedicated")
             self.assertNotIn(str(self.settings.work_root), response.text)
             self.assertEqual(

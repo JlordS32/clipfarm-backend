@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Any, BinaryIO
 from psycopg import Connection
 
 from clip_factory.features.detection import DEFAULT_DETECTOR_ID, DEFAULT_RANKER_ID
-from clip_factory.features.editorial import RUNTIME_POLICY_VERSION
+from clip_factory.features.editorial import RUNTIME_POLICY_VERSION, editorial_runtime_for_model
 from clip_factory.features.processing import (
     DEFAULT_FRAMING_POLICY,
     FFMPEG_RENDERER_ID,
@@ -129,7 +129,7 @@ class SourceRegistrar:
             model,
             detector_id=self.detector_id,
             ranker_id=self.ranker_id,
-            editorial_runtime=self.editorial_runtime,
+            editorial_runtime=editorial_runtime_for_model(model, self.editorial_runtime),
         )
         if not idempotency_key.strip() or len(idempotency_key) > 200:
             raise ValueError("Idempotency key must contain 1-200 characters")

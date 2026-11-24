@@ -1,4 +1,5 @@
-from .agent import EDITORIAL_INSTRUCTIONS, CodexAgent
+from ...instructions import EDITORIAL_INSTRUCTIONS
+from .agent import CodexAgent
 from .policy import (
     CLI_VERSION,
     CODEX_PROVIDER,

@@ -11,8 +11,11 @@ from clip_factory.features.detection import (
     ScoreRanker,
 )
 from clip_factory.features.editorial import (
+    CLAUDE_PROVIDER,
+    CLAUDE_RUNTIME,
     CODEX_PROVIDER,
     RUNTIME_POLICY_VERSION,
+    ClaudeAgent,
     CodexAgent,
     CredentialMode,
     EditorialAgent,
@@ -68,6 +71,10 @@ def _codex_agent(model: str, max_calls: int, credential_mode: CredentialMode | N
     return CodexAgent(model, max_calls=max_calls, credential_mode=credential_mode)
 
 
+def _claude_agent(model: str, max_calls: int, credential_mode: CredentialMode | None) -> EditorialAgent:
+    return ClaudeAgent(model, max_calls=max_calls, credential_mode=credential_mode)
+
+
 @dataclass(frozen=True)
 class ComponentRegistry:
     detectors: Mapping[str, Callable[[], MomentDetector]]
@@ -90,7 +97,10 @@ class ComponentRegistry:
     )
     agents: Mapping[str, RuntimeEntry] = field(
         default_factory=lambda: MappingProxyType(
-            {RUNTIME_POLICY_VERSION: RuntimeEntry(CODEX_PROVIDER, _codex_agent)}
+            {
+                RUNTIME_POLICY_VERSION: RuntimeEntry(CODEX_PROVIDER, _codex_agent),
+                CLAUDE_RUNTIME: RuntimeEntry(CLAUDE_PROVIDER, _claude_agent),
+            }
         )
     )
 

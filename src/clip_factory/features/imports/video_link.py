@@ -5,7 +5,7 @@ from typing import Any, Self
 from psycopg import Connection
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from clip_factory.features.editorial import RUNTIME_POLICY_VERSION
+from clip_factory.features.editorial import RUNTIME_POLICY_VERSION, editorial_runtime_for_model
 from clip_factory.features.jobs import JobQueue
 from clip_factory.features.providers import canonical_recording_url
 from clip_factory.limits import SOURCE_WINDOW_MAX_MS
@@ -62,7 +62,7 @@ def submit_video_link(
             request.model,
             detector_id=detector_id,
             ranker_id=ranker_id,
-            editorial_runtime=editorial_runtime,
+            editorial_runtime=editorial_runtime_for_model(request.model, editorial_runtime),
         ),
         request.url,
         key,

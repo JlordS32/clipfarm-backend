@@ -4,6 +4,7 @@ import shutil
 import signal
 import subprocess
 import sys
+from collections.abc import Callable
 from contextlib import suppress
 from pathlib import Path
 from typing import Literal
@@ -131,6 +132,8 @@ def run_editorial(
     events_path: Path,
     timeout_seconds: int,
     environment: dict[str, str],
+    *,
+    failure_report: Callable[[Path], FailureState | None] = reported_failure,
 ) -> None:
     try:
         events_file = events_path.open("w", encoding="utf-8")
@@ -167,7 +170,7 @@ def run_editorial(
                 ) from error
             raise
     if process.returncode:
-        known_state = reported_failure(events_path)
+        known_state = failure_report(events_path)
         raise EditorialFailure(
             "Editorial process failed; inspect recorded execution events",
             state=known_state or "blocked",

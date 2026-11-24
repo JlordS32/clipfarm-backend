@@ -16,7 +16,7 @@ from support.postgres import IsolatedSchema, requires_postgres
 from clip_factory.app.api import create_app
 from clip_factory.app.settings import ServiceSettings
 from clip_factory.features.detection import DEFAULT_DETECTOR_ID, DEFAULT_RANKER_ID, SignalProposal
-from clip_factory.features.editorial import RUNTIME_POLICY_VERSION
+from clip_factory.features.editorial import CLAUDE_RUNTIME, RUNTIME_POLICY_VERSION
 from clip_factory.features.imports import transfer_audio
 from clip_factory.features.jobs import JobQueue, QueuePolicy
 from clip_factory.features.processing import audio_energy
@@ -713,6 +713,35 @@ class ScanApiTests(unittest.TestCase):
             "/v1/scans/missing/picks", json={"candidate_ids": [1]}, headers=self.headers
         )
         self.assertEqual(missing.status_code, 404)
+
+    def test_picks_keep_the_model_selected_when_the_scan_started(self) -> None:
+        model = "claude-haiku-5-5"
+        created = self.client.post(
+            "/v1/scans", json={"url": RECORDING_URL, "model": model},
+            headers={**self.headers, "Idempotency-Key": "claude-scan"},
+        )
+        self.assertEqual(created.status_code, 202)
+        scan_id = created.json()["id"]
+        with self.isolated.db.connection() as connection:
+            candidate = connection.execute(
+                "INSERT INTO scan_candidates (scan_id,start_ms,end_ms,anchor_ms,strength,evidence,preview_url) "
+                "VALUES (%s,0,1000,500,1,'{}',%s) RETURNING id",
+                (scan_id, RECORDING_URL),
+            ).fetchone()
+        assert candidate is not None
+        picked = self.client.post(
+            f"/v1/scans/{scan_id}/picks", json={"candidate_ids": [candidate["id"]]}, headers=self.headers,
+        )
+        self.assertEqual(picked.status_code, 200, picked.text)
+        run_id = picked.json()["results"][0]["run_id"]
+        with self.isolated.db.connection() as connection:
+            run = connection.execute(
+                "SELECT snapshot,editorial_provider FROM runs WHERE id=%s", (run_id,),
+            ).fetchone()
+        assert run is not None
+        self.assertEqual(run["snapshot"]["model"], model)
+        self.assertEqual(run["snapshot"]["editorial_runtime"], CLAUDE_RUNTIME)
+        self.assertEqual(run["editorial_provider"], "claude")
 
 
 if __name__ == "__main__":

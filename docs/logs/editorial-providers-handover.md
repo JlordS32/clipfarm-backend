@@ -7,7 +7,7 @@ Handover for continuing [editorial-providers-plan.md](../editorial-providers-pla
 - Phase 1 added runtime selection and snapshots.
 - Phase 2 added independent provider admission, preserving the Codex account row and source invocation limits. Migration and queue tests ran on a disposable PostgreSQL cluster.
 - The credential and status work adds dedicated profiles, local CLI login/logout commands and owner-authenticated status routes for Codex and Claude. Codex workers use the configured profile.
-- Claude editorial execution, per-run editor choice and sign-in from Night Studio await the remaining phases.
+- The Claude adapter, model selection for new jobs and the profile-bound usage view are implemented. Both providers still sign in through their local CLIs.
 
 ## What Phase 1 delivered
 
@@ -47,7 +47,7 @@ Acceptance (plan): quota on one provider leaves the other admitting; schema and 
 
 ## Remaining gates
 
-- Phase 0 signed-in checks and the Claude adapter's stream-JSON image, schema and usage checks still require scratch-profile sign-in and owner approval. Both pinned CLIs reported signed out from empty dedicated scratch profiles.
+- The pinned Claude CLI accepted the adapter flags and dispatched `/usage` locally in a signed-out scratch profile. Fixtures verify model routing, image packaging, structured results and usage parsing. A signed-in quota read and one bounded editorial invocation still require owner approval.
 - Use the pinned Codex CLI's supported device-code flow for the proposed Night Studio broker. Verify it with a scratch login before enabling it.
 - The credential profiles and local account commands are documented in [service setup](../service-setup.md).
 

@@ -43,7 +43,7 @@ All successful responses are 200 unless specified.
 | POST   | `/v1/scans/{scan_id}/rescan`    | Requeued scan (202)                                                                   |
 | POST | `/v1/scans/{scan_id}/webcam` | Scan with the owner's webcam box set or cleared |
 | GET    | `/v1/processes`                 | Scanner and worker heartbeats and online counts                                      |
-| GET    | `/v1/settings`                  | Effective operational settings and a read-only environment summary                    |
+| GET    | `/v1/settings`                  | Effective operational settings, editorial model catalogue additions and a read-only environment summary |
 | POST   | `/v1/settings`                  | Save changed operational settings; returns the same shape as GET                      |
 | GET    | `/v1/jobs`                      | Run array; optional `profile_id`                                                      |
 | GET    | `/v1/jobs/{run_id}`             | Run with stage jobs and invocation records                                            |
@@ -69,7 +69,7 @@ All successful responses are 200 unless specified.
 | GET    | `/v1/editorial/providers` | Editorial CLI versions, credential modes and subscription sign-in status |
 | POST   | `/v1/editorial/providers/{provider}/check` | Fresh status for one editorial provider |
 | POST   | `/v1/editorial/providers/{provider}/profile` | Switch the credential profile used by one provider |
-| GET    | `/v1/editorial/providers/codex/usage` | Codex subscription rate-limit windows for the selected profile |
+| GET    | `/v1/editorial/providers/{provider}/usage` | Reported subscription limits for the selected Codex or Claude profile |
 | GET    | `/v1/watches`                   | Configured watch array                                                                |
 | POST   | `/v1/watches`                   | 201; created or updated watch                                                         |
 | POST   | `/v1/watches/{watch_id}/state`  | Updated watch                                                                         |
@@ -148,13 +148,13 @@ Every clip of a recording shares one webcam box, because a streamer's cam does n
 
 ## Settings
 
-`GET /v1/settings` returns `{"operational": {...}, "environment": {...}}`.
+`GET /v1/settings` returns `operational`, `environment` and `editorial_models`. The catalogue additions advertise the supported Claude model IDs and labels. Existing Codex options are built into Night Studio.
 
 | `operational` field | Meaning | Bounds |
 |---|---|---|
 | `editorial_enabled` | Whether select/assess stages may call the editorial model | boolean |
-| `default_model` | Model the UI preselects for new scans | model identifier |
-| `editorial_runtime` | Runtime recorded on new runs | registered runtime ID |
+| `default_model` | Model the UI preselects for new scans and time-range imports | model identifier |
+| `editorial_runtime` | Runtime of the default model | registered runtime ID |
 | `manual_max_clips` | Candidates kept per scan, and so clips producible from one scan | 1-200 |
 | `max_running_scans` | Concurrent recording scans | 1-8 |
 | `max_running_prepare`, `max_running_render`, `max_running_media` | Concurrent media stage slots | 1-64 each |
@@ -162,6 +162,8 @@ Every clip of a recording shares one webcam box, because a streamer's cam does n
 `environment` is read-only: `database` (host, port and name only), `api_token_configured`, `twitch_credentials_configured`, `storage_limit_bytes`, `upload_limit_bytes`, `editorial_runtime`, `detector_id` and `ranker_id`. It never includes secrets or local paths; change those in `.env` and restart.
 
 `POST /v1/settings` accepts any subset of the `operational` fields. Unknown fields or out-of-range values return 422. Saved values override `.env` defaults until changed again; the worker and scanner apply them from their next claim and new scans use the current `manual_max_clips`.
+
+Saving `default_model` also saves its editorial runtime. A mismatched explicit runtime or unsupported Claude model returns 409. Each submitted job records the runtime for its own model. Jobs picked later from a recording use the model saved when the scan was created.
 
 `default_clip_layout` accepts `auto` (editor chooses), `blur`, `fill`, `react`, `stack` or `custom:<layout id>` for a saved custom layout (404 when that layout does not exist). A non-null `clip_layout` on a recording overrides it. Read that field in `GET /v1/scans/{scan_id}` and set it with `POST /v1/scans/{scan_id}/layout` and `{"layout": "stack"}`. Sending `{"layout": null}` restores inheritance.
 
@@ -306,13 +308,13 @@ Deletion returns `deleted`, the relevant ID, and `reclaimed_bytes`, `reclaimed_a
 
 ## Account operations
 
-`GET /v1/editorial/providers` returns a `providers` array for Codex and Claude. Each entry contains `provider`, `credential_mode` (`shared` or `dedicated`), `cli_version`, `pinned_cli_version`, `version_matches`, nullable `signed_in` and `plan_type`, `checked_at`, nullable `error_code`, registered `runtimes` and the provider's `admission` entry if it has one. A null `signed_in` means the CLI could not confirm status. Claude's `runtimes` is empty until its editorial adapter is available. The endpoint requires the owner bearer token.
+`GET /v1/editorial/providers` returns a `providers` array for Codex and Claude. Each entry contains `provider`, `credential_mode` (`shared` or `dedicated`), `cli_version`, `pinned_cli_version`, `version_matches`, nullable `signed_in` and `plan_type`, `checked_at`, nullable `error_code`, registered `runtimes` and the provider's `admission` entry if it has one. A null `signed_in` means the CLI could not confirm status. The endpoint requires the owner bearer token.
 
 `POST /v1/editorial/providers/{provider}/check` accepts `codex` or `claude`, returns a fresh entry and publishes an `editorial_provider_checked` event. Responses omit credential paths, account identifiers and CLI output.
 
 `POST /v1/editorial/providers/{provider}/profile` accepts `{"credential_mode":"shared"}` or `{"credential_mode":"dedicated"}` and returns the refreshed provider entry. The worker uses the selection on its next model stage. An active or unresolved invocation returns 409. A switch preserves provider admission state and source budgets.
 
-`GET /v1/editorial/providers/codex/usage` takes the current `credential_mode` query parameter and echoes it alongside `windows`, the Codex subscription's reported primary and secondary windows. Each includes `used_percent`, nullable `window_minutes` and nullable `resets_at`. A null `windows` means usage could not be read. A profile mismatch returns 409. This read makes no editorial call.
+`GET /v1/editorial/providers/{provider}/usage` accepts `codex` or `claude`. It takes the current `credential_mode` query parameter and echoes it alongside `windows`. Each window includes `used_percent`, nullable `window_minutes` and nullable `resets_at`. Claude windows include a display `label` for the session, weekly or model-scoped limit. A null `windows` means usage could not be read. A profile mismatch returns 409. The limits cover the signed-in subscription, including usage outside ClipFarm on that account.
 
 `GET /v1/agent/status` returns `default_provider`, `editorial_enabled` and a `providers` array. Each account entry contains `id`, `provider`, `state`, nullable `reason`/`reset_at`, `updated_at` and `active_invocations`. The response also includes the default provider's account fields at the top level for existing clients. Account states include `ready`, `waiting_quota`, `auth_required` and `blocked`. These describe queue admission.
 

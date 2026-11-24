@@ -5,10 +5,13 @@ from typing import Any
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, ConfigDict
 
-from .accounts import EDITORIAL_ACCOUNTS
+from .accounts import CLAUDE_PROVIDER, EDITORIAL_ACCOUNTS
 from .credentials import CredentialMode
+from .providers.claude.usage import read_usage as read_claude_usage
 from .providers.codex.policy import CODEX_PROVIDER
-from .providers.codex.usage import read_usage
+from .providers.codex.usage import read_usage as read_codex_usage
+
+USAGE_READERS = {CODEX_PROVIDER: read_codex_usage, CLAUDE_PROVIDER: read_claude_usage}
 
 
 class SwitchProfile(BaseModel):
@@ -61,13 +64,16 @@ def register_editorial_provider_routes(
             raise HTTPException(409, str(error)) from None
         return view(provider, account_statuses())
 
-    @app.get("/v1/editorial/providers/codex/usage")
-    def codex_usage(credential_mode: CredentialMode) -> dict[str, Any]:
-        state = account_statuses().get(CODEX_PROVIDER)
-        account = EDITORIAL_ACCOUNTS[CODEX_PROVIDER]
+    @app.get("/v1/editorial/providers/{provider}/usage")
+    def provider_usage(provider: str, credential_mode: CredentialMode) -> dict[str, Any]:
+        account = EDITORIAL_ACCOUNTS.get(provider)
+        reader = USAGE_READERS.get(provider)
+        if account is None or reader is None:
+            raise LookupError("Editorial provider not found")
+        state = account_statuses().get(provider)
         mode = (state.get("credential_mode") if state else None) or account.credentials.mode
         if credential_mode != mode:
-            raise HTTPException(409, "The selected Codex account changed. Reopen usage")
+            raise HTTPException(409, "The selected editorial account changed. Reopen usage")
         status = account.status(credential_mode)
-        windows = read_usage(credential_mode) if status.version_matches and status.signed_in else None
+        windows = reader(credential_mode) if status.version_matches and status.signed_in else None
         return {"credential_mode": credential_mode, "windows": windows}

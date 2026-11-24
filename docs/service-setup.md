@@ -30,7 +30,7 @@ Use the actual database credentials in place of the example. The `clipfarm` serv
 | `CLIPFARM_EDITORIAL_ENABLED` | `false`; real editorial admission remains explicitly gated pending remaining acceptance |
 | `CLIPFARM_DEFAULT_MODEL` | `gpt-5.6-sol`; model the UI preselects for new scans |
 | `CLIPFARM_CODEX_HOME` | Optional dedicated Codex profile directory. Use an absolute path or a path starting with `~/` |
-| `CLIPFARM_CLAUDE_CONFIG_DIR` | Optional dedicated Claude Code profile directory for account commands. Use an absolute path or a path starting with `~/` |
+| `CLIPFARM_CLAUDE_CONFIG_DIR` | Optional dedicated Claude Code profile directory. Use an absolute path or a path starting with `~/` |
 | `CLIPFARM_MANUAL_MAX_CLIPS` | `20` (1-200); most candidates a manual recording scan keeps, and so the most clips produced from one scan |
 | `CLIPFARM_MAX_RUNNING_SCANS` | `1` (1-8); concurrent recording scans across scanner processes |
 
@@ -56,7 +56,11 @@ clipfarm editorial-auth claude login --profile dedicated
 clipfarm editorial-auth claude status --profile dedicated
 ```
 
-Use `--profile shared` for the terminal account. Use `logout` in place of `status` to clear the selected CLI profile. The default CLI command profile follows `.env`, while the server uses Night Studio's saved selection when present. **Usage** reads the rate-limit windows for the selected Codex account. Claude account management is available while its editorial runtime is pending.
+Use `--profile shared` for the terminal account. Use `logout` in place of `status` to clear the selected CLI profile. The default CLI command profile follows `.env`, while the server uses Night Studio's saved selection when present.
+
+Choose Claude Sonnet 5.5, Opus 5.5 or Haiku 5.5 in **Settings → General → Default model**, **Find moments** or **Clip a time range**. ClipFarm routes those jobs to Claude Code and uses its selected credential profile. Claude model access depends on the account's plan. [Claude Code model configuration](https://code.claude.com/docs/en/model-config)
+
+Open **Usage** on the Codex or Claude Code account to see the rate limits the CLI reports for that subscription. A shared terminal account's limits include activity outside ClipFarm. Claude reports usage when the login and plan support its local `/usage` command. [Claude Code usage report](https://code.claude.com/docs/en/agent-sdk/typescript#sdkusagereport)
 
 ## Scan recordings for moments
 
