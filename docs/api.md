@@ -98,7 +98,7 @@ All successful responses are 200 unless specified.
 }
 ```
 
-- `url` is required. Use a public HTTPS YouTube watch, youtu.be, Shorts or completed replay link, or a Twitch VOD link such as `https://www.twitch.tv/videos/123456789`. Share parameters are removed. Set offsets explicitly to use a timestamp from the pasted link.
+- `url` is required. Use a public HTTPS YouTube watch, youtu.be, Shorts or completed replay link, or a public Twitch VOD link. Twitch desktop, mobile, and channel-specific video links are normalized to `https://www.twitch.tv/videos/123456789`. Share parameters are removed. Set offsets explicitly to use a timestamp from the pasted link.
 - `model` is required. Use a Codex model available to the configured account.
 - `start_ms` defaults to zero. `end_ms` defaults to the earlier of the recording end and 120 seconds after the start. Use integer milliseconds. An explicit end must follow the start, and the window can span at most 120 seconds.
 - Multipart uploads receive 422 when within the request size limit. Active broadcasts use the watch workflow.

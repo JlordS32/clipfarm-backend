@@ -5,12 +5,13 @@ from urllib.parse import parse_qs, urlsplit
 
 from .contracts import ChannelIdentity, ResolvedMedia
 from .probe import MetadataProbe, probe_metadata
-from .twitch import TWITCH_LOGIN, TWITCH_MEDIA_DOMAINS
+from .twitch import TWITCH_LOGIN, TWITCH_MEDIA_DOMAINS, TWITCH_VOD_CDN_HOSTS
 from .youtube import CHANNEL_ID, HANDLE, VIDEO_ID, YOUTUBE_MEDIA_DOMAINS, select_media
 
 YOUTUBE_HOSTS = {"youtube.com", "www.youtube.com", "m.youtube.com"}
 TWITCH_HOSTS = {"twitch.tv", "www.twitch.tv"}
-TWITCH_VOD = re.compile(r"/videos/([0-9]{1,30})")
+TWITCH_VOD_HOSTS = {*TWITCH_HOSTS, "m.twitch.tv"}
+TWITCH_VOD = re.compile(r"/(?:videos|[a-zA-Z0-9_]{1,25}/v(?:ideo)?)/([0-9]{1,30})/?")
 YOUTUBE_PATH = re.compile(r"/(?:shorts|live)/([A-Za-z0-9_-]{11})")
 
 
@@ -28,7 +29,7 @@ def canonical_recording_url(value: str) -> str:
             video_id = match[1]
     elif host == "youtu.be":
         video_id = parsed.path.removeprefix("/")
-    elif host in TWITCH_HOSTS and (match := TWITCH_VOD.fullmatch(parsed.path)):
+    elif host in TWITCH_VOD_HOSTS and (match := TWITCH_VOD.fullmatch(parsed.path)):
         return f"https://www.twitch.tv/videos/{match[1]}"
     if VIDEO_ID.fullmatch(video_id):
         return f"https://www.youtube.com/watch?v={video_id}"
@@ -111,7 +112,9 @@ def resolve_recording(url: str, probe: MetadataProbe = probe_metadata) -> Record
     domains = YOUTUBE_MEDIA_DOMAINS if youtube else TWITCH_MEDIA_DOMAINS
     identity = recording_identity(canonical, data)
     return RecordedMedia(
-        select_media(data, video_id, canonical, domains),
+        select_media(
+            data, video_id, canonical, domains, exact_hosts=() if youtube else TWITCH_VOD_CDN_HOSTS
+        ),
         creator,
         round(duration * 1000),
         identity.provider if identity else ("youtube" if youtube else "twitch"),

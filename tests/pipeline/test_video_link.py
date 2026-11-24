@@ -8,7 +8,11 @@ from unittest.mock import patch
 from clip_factory.features.imports import VideoLinkImport, fetch_video_window
 from clip_factory.features.imports.window import transfer_window
 from clip_factory.features.processing import inspect_media
-from clip_factory.features.providers import resolve_recording
+from clip_factory.features.providers import (
+    ProviderError,
+    canonical_recording_url,
+    resolve_recording,
+)
 from clip_factory.features.providers.probe import ProbeResult
 
 
@@ -19,7 +23,7 @@ class VideoLinkTests(unittest.TestCase):
             "id": "v123",
             "duration": 180,
             "uploader": "Creator",
-            "url": "https://video-weaver.ttvnw.net/index.m3u8",
+            "url": "https://d2nvs31859zcd8.cloudfront.net/public-vod/720p60/index-dvr.m3u8",
             "vcodec": "h264",
             "acodec": "aac",
         }
@@ -30,6 +34,36 @@ class VideoLinkTests(unittest.TestCase):
         self.assertEqual(
             resolve_recording(url, lambda _: ProbeResult(metadata)).duration_ms, 180000
         )
+        for host in ("unrelated.cloudfront.net", "sub.d2nvs31859zcd8.cloudfront.net"):
+            with (
+                self.subTest(host=host),
+                self.assertRaisesRegex(ProviderError, "invalid_playback_host"),
+            ):
+                resolve_recording(
+                    url,
+                    lambda _, host=host: ProbeResult(
+                        {**metadata, "url": f"https://{host}/index.m3u8"}
+                    ),
+                )
+
+    def test_twitch_share_links_have_a_single_canonical_vod_url(self) -> None:
+        canonical = "https://www.twitch.tv/videos/123"
+        for link in (
+            "https://m.twitch.tv/videos/123?t=1m",
+            "https://www.twitch.tv/Some_Creator/video/123/",
+            "https://twitch.tv/some_creator/v/123",
+        ):
+            with self.subTest(link=link):
+                self.assertEqual(canonical_recording_url(link), canonical)
+        for link in (
+            "https://www.twitch.tv/some_creator",
+            "https://clips.twitch.tv/SomeClip",
+            "https://twitch.tv.example.org/videos/123",
+            "https://m.twitch.tv:443/videos/123",
+            "https://m.twitch.tv/creator/../videos/123",
+        ):
+            with self.subTest(link=link), self.assertRaises(ValueError):
+                canonical_recording_url(link)
 
     @unittest.skipUnless(
         shutil.which("ffmpeg") and shutil.which("ffprobe"), "Native media tools required"

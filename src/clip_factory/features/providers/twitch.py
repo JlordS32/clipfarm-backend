@@ -25,6 +25,12 @@ HELIX_ROOT = "https://api.twitch.tv/helix/"
 HELIX_TIMEOUT_SECONDS = 10
 MAXIMUM_HELIX_BYTES = 256 * 1024
 TWITCH_MEDIA_DOMAINS = ("ttvnw.net", "twitch.tv")
+# Public Twitch VOD playlists also use specific CloudFront distributions.
+TWITCH_VOD_CDN_HOSTS = (
+    "d2nvs31859zcd8.cloudfront.net",
+    "dgeft87wbj63p.cloudfront.net",
+    "d1m7jfoe9zdc1j.cloudfront.net",
+)
 
 
 @dataclass(frozen=True)

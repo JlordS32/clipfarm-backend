@@ -28,20 +28,27 @@ def _public_text(value: Any, maximum: int) -> str | None:
     return "".join(character for character in value if ord(character) >= 32)[:maximum] or None
 
 
-def _playback_url(value: Any, domains: tuple[str, ...]) -> str:
+def _playback_url(value: Any, domains: tuple[str, ...], exact_hosts: tuple[str, ...]) -> str:
     if not isinstance(value, str):
         raise ProviderError("playback_unavailable")
     try:
         host = urlsplit(value).hostname or ""
     except ValueError:
         raise ProviderError("invalid_playback_host") from None
-    if not any(host == domain or host.endswith("." + domain) for domain in domains):
+    if host not in exact_hosts and not any(
+        host == domain or host.endswith("." + domain) for domain in domains
+    ):
         raise ProviderError("invalid_playback_host")
     return value
 
 
 def select_media(
-    metadata: dict[str, Any], broadcast_id: str, original_url: str, domains: tuple[str, ...]
+    metadata: dict[str, Any],
+    broadcast_id: str,
+    original_url: str,
+    domains: tuple[str, ...],
+    *,
+    exact_hosts: tuple[str, ...] = (),
 ) -> ResolvedMedia:
     requested = metadata.get("requested_formats")
     if isinstance(requested, list) and requested:
@@ -55,12 +62,14 @@ def select_media(
         return ResolvedMedia(
             broadcast_id,
             original_url,
-            _playback_url(video.get("url"), domains),
-            _playback_url(audio.get("url"), domains) if audio is not video else None,
+            _playback_url(video.get("url"), domains, exact_hosts),
+            _playback_url(audio.get("url"), domains, exact_hosts) if audio is not video else None,
         )
     if metadata.get("vcodec") in {None, "none"} or not _has_audio(metadata):
         raise ProviderError("audio_video_required")
-    return ResolvedMedia(broadcast_id, original_url, _playback_url(metadata.get("url"), domains))
+    return ResolvedMedia(
+        broadcast_id, original_url, _playback_url(metadata.get("url"), domains, exact_hosts)
+    )
 
 
 def _has_audio(metadata: dict[str, Any]) -> bool:
