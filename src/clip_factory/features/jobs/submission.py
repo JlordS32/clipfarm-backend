@@ -9,7 +9,7 @@ from clip_factory.infrastructure.database import Database
 
 from .errors import QueueCapacityReached
 from .policy import QueuePolicy
-from .records import ARTIFACT_PATTERN, Row, lock_admission, record_event
+from .records import ARTIFACT_PATTERN, Row, lock_admission, record_event, register_accounts
 
 
 def submit(
@@ -21,6 +21,7 @@ def submit(
     stream_key: str,
     idempotency_key: str,
     *,
+    editorial_provider: str,
     admission_guard: Callable[[Connection[Row]], None] | None = None,
 ) -> Row:
     if not all((source_id, stream_key, idempotency_key)):
@@ -41,6 +42,7 @@ def submit(
                 previous["source_id"] != source_id
                 or previous["snapshot"] != snapshot
                 or previous["stream_key"] != stream_key
+                or previous["editorial_provider"] != editorial_provider
             ):
                 raise ValueError("Idempotency key already belongs to a different command")
             return previous
@@ -50,6 +52,8 @@ def submit(
             (source_id, Jsonb(snapshot), stream_key),
         ).fetchone()
         if previous:
+            if previous["editorial_provider"] != editorial_provider:
+                raise ValueError("Editorial runtime changed provider")
             connection.execute(
                 "INSERT INTO submission_commands(idempotency_key,run_id) VALUES(%s,%s)",
                 (idempotency_key, previous["id"]),
@@ -61,9 +65,10 @@ def submit(
         )
         run_id = str(uuid4())
         source_metadata, profile_id = bind_run_profile(connection, source_metadata)
+        register_accounts(connection, [editorial_provider])
         connection.execute(
-            "INSERT INTO runs(id,idempotency_key,source_id,source_metadata,snapshot,stream_key,profile_id) "
-            "VALUES(%s,%s,%s,%s,%s,%s,%s)",
+            "INSERT INTO runs(id,idempotency_key,source_id,source_metadata,snapshot,stream_key,profile_id,editorial_provider) "
+            "VALUES(%s,%s,%s,%s,%s,%s,%s,%s)",
             (
                 run_id,
                 idempotency_key,
@@ -72,6 +77,7 @@ def submit(
                 Jsonb(snapshot),
                 stream_key,
                 profile_id,
+                editorial_provider,
             ),
         )
         register_artifacts(connection, run_id, source_metadata.get("artifacts", []), "source")

@@ -11,6 +11,7 @@ import uvicorn
 
 from clip_factory.app.api import create_app
 from clip_factory.app.commands import offline
+from clip_factory.app.components import provider_for_runtime, registered_editorial_providers
 from clip_factory.app.local_env import load_local_environment
 from clip_factory.app.operational import effective_settings
 from clip_factory.app.scanning import scan_once
@@ -71,8 +72,9 @@ def main() -> None:
     start.add_argument("--workers", type=int, default=1, choices=range(1, 9), metavar="1-8")
     offline_parser = commands.add_parser("offline", help="Process a local file without PostgreSQL")
     offline.configure_parser(offline_parser)
-    for name in ["migrate", "status", "resume-account"]:
+    for name in ["migrate", "status"]:
         commands.add_parser(name)
+    commands.add_parser("resume-account").add_argument("--provider")
     for name in ["worker", "scanner"]:
         commands.add_parser(name).add_argument("--once", action="store_true")
     submit = commands.add_parser("submit")
@@ -111,7 +113,7 @@ def main() -> None:
     database = Database(settings.database_url)
     try:
         database.migrate()
-        queue = JobQueue(database, settings.queue_policy())
+        queue = JobQueue(database, settings.queue_policy(), runtime_provider=provider_for_runtime)
         if args.action == "migrate":
             print("Database migrations applied")
         elif args.action == "submit":
@@ -145,12 +147,17 @@ def main() -> None:
             except KeyboardInterrupt:
                 # Leases left behind expire and are reclaimed, so stopping mid-job loses no work.
                 raise SystemExit(INTERRUPTED_EXIT_CODE) from None
+        elif args.action == "resume-account":
+            queue.register_accounts(registered_editorial_providers())
+            provider = args.provider or provider_for_runtime(
+                effective_settings(database, settings).editorial_runtime
+            )
+            print(json.dumps(queue.resume_account(provider), default=str))
         else:
             actions: dict[str, Callable[[], Any]] = {
                 "status": lambda: queue.list_runs(),
                 "cancel": lambda: queue.cancel(args.run_id),
                 "retry": lambda: queue.retry(args.run_id),
-                "resume-account": queue.resume_account,
                 "reconcile-invocation": lambda: queue.reconcile_invocation(
                     args.invocation_id, args.outcome
                 ),

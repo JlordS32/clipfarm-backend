@@ -77,7 +77,7 @@ clipfarm retry RUN_ID
 clipfarm resume-account
 ```
 
-Retry is an explicit command subject to persistent budgets and state checks. `waiting_quota`, `auth_required` and `blocked` are visible account/job states. Restarting a worker does not reset invocation counts or silently switch billing routes. An ambiguous model invocation retains its reservation until reconciled; resuming the account cannot bypass an active or ambiguous reservation. No paid API fallback, account rotation or publishing is enabled.
+Retry is an explicit command subject to persistent budgets and state checks. `waiting_quota`, `auth_required` and `blocked` are visible account/job states. Resume applies to the default editorial provider, or to an existing account selected with `--provider`. An ambiguous model invocation retains its provider's slot until reconciled. Source invocation budgets span providers and survive worker restarts.
 
 ## Reconciliation and retention
 

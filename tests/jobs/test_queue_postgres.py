@@ -1,15 +1,18 @@
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
+from unittest.mock import patch
 from uuid import uuid4
 
 from support.postgres import IsolatedSchema, requires_postgres
 
 from clip_factory.features.clips import ClipReviews
 from clip_factory.features.jobs import JobQueue, QueuePolicy
+from clip_factory.infrastructure.database import MIGRATIONS
 
 SOURCE_ARTIFACT = {"id": "a" * 64, "size_bytes": 10, "kind": "source"}
 CLIP_ARTIFACT = {"id": "b" * 64, "size_bytes": 20, "kind": "clip"}
+TEST_PROVIDERS = {"codex-v1": "codex", "other-v1": "other"}
 
 
 @requires_postgres
@@ -137,6 +140,75 @@ class PostgresQueueTests(unittest.TestCase):
             self.assertEqual(job["attempts"], 1)
         with self.assertRaisesRegex(RuntimeError, "budget"):
             self.queue.reserve_invocation(job["id"], job["lease_token"], "private-workspace")
+
+    def test_provider_waits_and_resume_are_independent(self) -> None:
+        self.queue = JobQueue(self.db, runtime_provider=TEST_PROVIDERS.__getitem__)
+        self.queue.register_accounts(["codex", "other"])
+        self.assertEqual(self.queue.resume_account("other")["provider"], "other")
+        first = self.submit(editorial_runtime="codex-v1")
+        first_job = self.prepare()
+        self.queue.reserve_invocation(first_job["id"], first_job["lease_token"], "codex-work")
+        self.queue.fail(first_job["id"], first_job["lease_token"], "waiting_quota", {})
+
+        second = self.submit(editorial_runtime="other-v1")
+        second_job = self.prepare()
+        self.assertEqual(second_job["run_id"], second["id"])
+        reservation = self.queue.reserve_invocation(
+            second_job["id"], second_job["lease_token"], "other-work"
+        )
+        self.assertEqual(self.queue.account_statuses()["other"]["active_invocations"], 1)
+        with self.assertRaises(ValueError):
+            self.queue.resume_account("other")
+        self.queue.resume_account("codex")
+        self.assertEqual(self.claim()["run_id"], first["id"])
+
+        self.expire(second_job)
+        self.assertIsNone(self.queue.claim("recover"))
+        accounts = self.queue.account_statuses()
+        self.assertEqual(accounts["codex"]["state"], "ready")
+        self.assertEqual(accounts["other"]["state"], "blocked")
+        self.assertEqual(self.queue.reconcile_invocation(reservation, "failed")["provider"], "other")
+
+    def test_parallel_provider_calls_share_the_source_budget(self) -> None:
+        self.queue = JobQueue(
+            self.db,
+            QueuePolicy(max_invocations_per_source=1),
+            runtime_provider=TEST_PROVIDERS.__getitem__,
+        )
+        self.submit(editorial_runtime="codex-v1")
+        first = self.prepare()
+        self.queue.reserve_invocation(first["id"], first["lease_token"], "codex-work")
+        self.submit(editorial_runtime="other-v1")
+        second = self.prepare()
+        self.assertEqual(second["editorial_provider"], "other")
+        with self.assertRaisesRegex(RuntimeError, "budget"):
+            self.queue.reserve_invocation(second["id"], second["lease_token"], "other-work")
+
+    def test_provider_migration_preserves_legacy_account_and_invocation(self) -> None:
+        with patch("clip_factory.infrastructure.database.MIGRATIONS", MIGRATIONS[:22]):
+            legacy = IsolatedSchema("legacy_account_test")
+        self.addCleanup(legacy.close)
+        with legacy.db.connection() as connection:
+            connection.execute("UPDATE account_state SET state='blocked',reason='ambiguous_invocation'")
+            connection.execute("INSERT INTO streams(stream_key) VALUES('legacy-stream')")
+            connection.execute(
+                "INSERT INTO runs(id,idempotency_key,source_id,source_metadata,snapshot,stream_key) "
+                "VALUES('legacy-run','legacy-key','legacy-source','{}','{}','legacy-stream')"
+            )
+            connection.execute("INSERT INTO jobs(run_id,stage,revision) VALUES('legacy-run','select',0)")
+            connection.execute(
+                "INSERT INTO invocations(source_id,job_id,lease_token,workspace,state) "
+                "SELECT 'legacy-source',id,'legacy-token','legacy-work','ambiguous' FROM jobs"
+            )
+
+        legacy.db.migrate()
+        queue = JobQueue(legacy.db)
+        status = queue.account_status()
+        self.assertEqual((status["id"], status["state"], status["active_invocations"]), (1, "blocked", 1))
+        run = queue.get_run("legacy-run")
+        assert run is not None
+        self.assertEqual(run["editorial_provider"], "codex")
+        self.assertEqual(queue.reconcile_invocation(1, "failed")["provider"], "codex")
 
     def test_revision_review_fencing_and_rerender_budget(self) -> None:
         run = self.submit()

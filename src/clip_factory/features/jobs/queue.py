@@ -5,14 +5,21 @@ from psycopg import Connection
 from clip_factory.infrastructure.database import Database
 
 from . import admission, leases, outcomes, queries, submission
-from .policy import QueuePolicy
-from .records import Row
+from .policy import LEGACY_EDITORIAL_PROVIDER, QueuePolicy
+from .records import Row, register_accounts
 
 
 class JobQueue:
-    def __init__(self, db: Database, policy: QueuePolicy | None = None) -> None:
+    def __init__(
+        self,
+        db: Database,
+        policy: QueuePolicy | None = None,
+        *,
+        runtime_provider: Callable[[str], str] | None = None,
+    ) -> None:
         self.db = db
         self.policy = policy or QueuePolicy()
+        self.runtime_provider = runtime_provider
 
     def submit(
         self,
@@ -24,6 +31,12 @@ class JobQueue:
         *,
         admission_guard: Callable[[Connection[Row]], None] | None = None,
     ) -> Row:
+        runtime = snapshot.get("editorial_runtime")
+        provider = (
+            self.runtime_provider(runtime)
+            if self.runtime_provider is not None and runtime is not None
+            else LEGACY_EDITORIAL_PROVIDER
+        )
         return submission.submit(
             self.db,
             self.policy,
@@ -32,6 +45,7 @@ class JobQueue:
             snapshot,
             stream_key,
             idempotency_key,
+            editorial_provider=provider,
             admission_guard=admission_guard,
         )
 
@@ -58,14 +72,28 @@ class JobQueue:
     def retry(self, run_id: str) -> Row:
         return outcomes.retry(self.db, self.policy, run_id)
 
-    def set_account_state(self, state: str, reason: str, reset_at: str | None = None) -> Row:
-        return admission.set_account_state(self.db, state, reason, reset_at)
+    def set_account_state(
+        self,
+        state: str,
+        reason: str,
+        reset_at: str | None = None,
+        *,
+        provider: str = LEGACY_EDITORIAL_PROVIDER,
+    ) -> Row:
+        return admission.set_account_state(self.db, provider, state, reason, reset_at)
 
-    def account_status(self) -> Row:
-        return admission.account_status(self.db)
+    def account_status(self, provider: str = LEGACY_EDITORIAL_PROVIDER) -> Row:
+        return admission.account_status(self.db, provider)
 
-    def resume_account(self) -> Row:
-        return admission.resume_account(self.db)
+    def account_statuses(self) -> dict[str, Row]:
+        return admission.account_statuses(self.db)
+
+    def register_accounts(self, providers: list[str]) -> None:
+        with self.db.connection() as connection:
+            register_accounts(connection, providers)
+
+    def resume_account(self, provider: str = LEGACY_EDITORIAL_PROVIDER) -> Row:
+        return admission.resume_account(self.db, provider)
 
     def reconcile_invocation(self, invocation_id: int, outcome: str) -> Row:
         return admission.reconcile_invocation(self.db, invocation_id, outcome)

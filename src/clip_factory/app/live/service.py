@@ -3,6 +3,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from threading import Event
 from typing import Any
 
+from clip_factory.app.components import provider_for_runtime
 from clip_factory.app.live.materializer import materialize_session, prune_materialized_sources
 from clip_factory.app.live.moments import detect_session
 from clip_factory.app.live.recorder import RecorderRunner
@@ -36,7 +37,7 @@ def build_capture(database: Database, settings: LiveSettings) -> CaptureStore:
 
 def build_registrar(database: Database, service: ServiceSettings) -> SourceRegistrar:
     return SourceRegistrar(
-        JobQueue(database, service.queue_policy()),
+        JobQueue(database, service.queue_policy(), runtime_provider=provider_for_runtime),
         FilesystemArtifactStore(service.artifact_root, service.storage_limit_bytes),
         service.work_root,
         service.upload_limit_bytes,

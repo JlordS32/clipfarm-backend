@@ -19,7 +19,7 @@ def recover(connection: Connection[Row], policy: QueuePolicy, observed_at: datet
     ).fetchall()
     for job in expired:
         reservation = connection.execute(
-            "UPDATE invocations SET state='ambiguous' WHERE job_id=%s AND state='reserved' RETURNING id",
+            "UPDATE invocations SET state='ambiguous' WHERE job_id=%s AND state='reserved' RETURNING provider",
             (job["id"],),
         ).fetchone()
         state = (
@@ -38,7 +38,8 @@ def recover(connection: Connection[Row], policy: QueuePolicy, observed_at: datet
         )
         if reservation:
             connection.execute(
-                "UPDATE account_state SET state='blocked',reason='ambiguous_invocation',updated_at=now() WHERE id=1"
+                "UPDATE account_state SET state='blocked',reason='ambiguous_invocation',updated_at=now() WHERE provider=%s",
+                (reservation["provider"],),
             )
         record_event(connection, job["run_id"], "lease_expired", {"state": state})
     aged = connection.execute(
@@ -68,17 +69,19 @@ def claim(db: Database, policy: QueuePolicy, worker_id: str) -> Row | None:
         media_stages = eligible_media_stages(connection, policy, observed_at)
 
         job = connection.execute(
-            "SELECT j.*,r.source_id,r.source_metadata,r.snapshot,r.context,r.stream_key,"
+            "SELECT j.*,r.source_id,r.source_metadata,r.snapshot,r.context,r.stream_key,r.editorial_provider,"
             "e.edit_decision AS owner_edit_decision,e.captions AS owner_edit_captions "
             "FROM jobs j JOIN runs r ON r.id=j.run_id "
             "JOIN streams s ON s.stream_key=r.stream_key "
             "LEFT JOIN clip_edit_requests e ON e.job_id=j.id "
             "WHERE j.status='queued' AND j.available_at<=now() AND r.state='queued' "
             "AND (j.stage=ANY(%s::text[]) OR (j.stage IN ('select','assess') "
-            "AND (SELECT state FROM account_state WHERE id=1)='ready' "
-            "AND NOT EXISTS (SELECT 1 FROM jobs active WHERE active.status='running' "
+            "AND (SELECT state FROM account_state WHERE provider=r.editorial_provider)='ready' "
+            "AND NOT EXISTS (SELECT 1 FROM jobs active JOIN runs active_run ON active_run.id=active.run_id "
+            "WHERE active_run.editorial_provider=r.editorial_provider AND active.status='running' "
             "AND active.stage IN ('select','assess') AND active.lease_until>%s) "
-            "AND NOT EXISTS(SELECT 1 FROM invocations WHERE state IN ('reserved','ambiguous')))) "
+            "AND NOT EXISTS(SELECT 1 FROM invocations WHERE provider=r.editorial_provider "
+            "AND state IN ('reserved','ambiguous')))) "
             "ORDER BY s.last_claim,j.available_at,j.id FOR UPDATE OF j,s SKIP LOCKED LIMIT 1",
             (media_stages, observed_at),
         ).fetchone()
@@ -112,9 +115,10 @@ def owned(connection: Connection[Row], job_id: int, token: str) -> Row | None:
     if job is None:
         return None
     run = connection.execute(
-        "SELECT 1 FROM runs WHERE id=%s AND state='running' FOR UPDATE", (job["run_id"],)
+        "SELECT source_id,editorial_provider FROM runs WHERE id=%s AND state='running' FOR UPDATE",
+        (job["run_id"],),
     ).fetchone()
-    return job if run else None
+    return {**job, **run} if run else None
 
 
 def heartbeat(db: Database, policy: QueuePolicy, job_id: int, token: str) -> bool:

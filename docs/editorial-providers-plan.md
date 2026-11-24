@@ -1,6 +1,6 @@
 # Editorial providers plan: Codex and Claude, signed in from Night Studio
 
-Proposed 24 November 2026. Nothing here is implemented. It plans two things that depend on each other: a Claude Code editorial runtime beside the existing Codex one, and provider sign-in driven from Night Studio, so a server needs no shell session to log either CLI in.
+Proposed 24 November 2026. Runtime selection and per-provider queue admission are implemented. The remaining work adds a Claude Code editorial runtime beside Codex and provider sign-in from Night Studio. See the [implementation log](logs/editorial-providers-impl.md) for verified changes and open gates.
 
 ## Goal
 

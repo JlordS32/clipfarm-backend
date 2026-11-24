@@ -50,10 +50,12 @@ Goal (plan): move Codex under `providers/codex`; add the `editorial_runtime` set
 
 Commit `Select the editorial runtime per workspace and record it per run` on `main`.
 
-## Phase 2 - Account state per provider (blocked on verification)
+## Phase 2 - Account state per provider
 
 Planned work: migrate `account_state` to one row per provider (seed the existing row as `codex`); admission, resume, quota reset and ambiguous-invocation blocks act on the run's provider; invocation reservations record their provider; `GET /v1/agent/status` returns one entry per provider plus the current fields for the default provider; `POST /v1/operations/resume-account` gains an optional `provider`.
 
 This rewrites the admission/fencing core (`features/jobs/admission.py`, `outcomes.py`, the `JobQueue` wrappers and worker call sites) and adds a migration. The worker resolves the run's provider from its snapshot runtime via `provider_for_runtime` and passes it to `reserve_invocation`, so the jobs feature stays provider-agnostic.
 
-Blocked: every Phase 2 test is `@requires_postgres`, and this environment has no `CLIPFARM_TEST_DATABASE_URL`, no local `psql`, and Docker's daemon is not running. Committing unverified changes to budget/quota/fencing SQL is not safe. Paused for the owner to supply a disposable PostgreSQL DSN (or approve starting one) before writing Phase 2.
+Implemented migration 023 and provider-scoped claiming, recovery, reservation, failure, cancellation, resume and status. The migration preserves the existing Codex row and backfills existing runs and invocations. The registry initializes its provider accounts before the API serves requests. The source-wide budget and admission lock still cover every provider. Settings writes validate the runtime before persistence.
+
+Verification used a disposable loopback PostgreSQL 18.7 cluster from the bundled test tooling. The 31 targeted queue, settings and acceptance tests passed, including legacy migration, independent provider resume and a shared source budget. Ruff, mypy and the Git whitespace check passed.

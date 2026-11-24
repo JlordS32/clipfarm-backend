@@ -78,6 +78,7 @@ def register_routes(
     ranker_id: str,
     editorial_enabled: Callable[[], bool],
     editorial_runtime: Callable[[], str],
+    default_editorial_provider: Callable[[], str],
 ) -> None:
     @app.post("/v1/imports", status_code=202)
     def submit_import(
@@ -182,8 +183,17 @@ def register_routes(
 
     @app.get("/v1/agent/status")
     def agent_status() -> Any:
-        return public_data({**queue.account_status(), "editorial_enabled": editorial_enabled()})
+        accounts = queue.account_statuses()
+        provider = default_editorial_provider()
+        return public_data(
+            {
+                **accounts[provider],
+                "editorial_enabled": editorial_enabled(),
+                "default_provider": provider,
+                "providers": list(accounts.values()),
+            }
+        )
 
     @app.post("/v1/operations/resume-account")
-    def resume_account() -> Any:
-        return public_data(queue.resume_account())
+    def resume_account(provider: Annotated[str | None, Query(min_length=1, max_length=100)] = None) -> Any:
+        return public_data(queue.resume_account(provider or default_editorial_provider()))

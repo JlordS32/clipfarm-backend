@@ -50,8 +50,8 @@ def fail(
         )
         if status in {"waiting_quota", "auth_required"} or ambiguous:
             connection.execute(
-                "UPDATE account_state SET state=%s,reason=%s,updated_at=now() WHERE id=1",
-                (status, "ambiguous_invocation" if ambiguous else status),
+                "UPDATE account_state SET state=%s,reason=%s,updated_at=now() WHERE provider=%s",
+                (status, "ambiguous_invocation" if ambiguous else status, job["editorial_provider"]),
             )
         record_event(connection, job["run_id"], "failed", {"stage": job["stage"], "state": status})
         return True
@@ -71,12 +71,14 @@ def cancel(db: Database, run_id: str) -> Row:
         if run["state"] in {"cancelled", "succeeded"}:
             return run
         ambiguous = connection.execute(
-            "UPDATE invocations SET state='ambiguous' WHERE state='reserved' AND job_id IN (SELECT id FROM jobs WHERE run_id=%s) RETURNING id",
+            "UPDATE invocations SET state='ambiguous' WHERE state='reserved' "
+            "AND job_id IN (SELECT id FROM jobs WHERE run_id=%s) RETURNING provider",
             (run_id,),
         ).fetchone()
         if ambiguous:
             connection.execute(
-                "UPDATE account_state SET state='blocked',reason='cancelled_invocation',updated_at=now() WHERE id=1"
+                "UPDATE account_state SET state='blocked',reason='cancelled_invocation',updated_at=now() WHERE provider=%s",
+                (ambiguous["provider"],),
             )
         connection.execute(
             "UPDATE jobs SET status='cancelled',lease_token=NULL,lease_until=NULL WHERE run_id=%s AND status<>'succeeded'",

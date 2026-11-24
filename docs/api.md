@@ -301,9 +301,9 @@ Deletion returns `deleted`, the relevant ID, and `reclaimed_bytes`, `reclaimed_a
 
 ## Account operations
 
-`GET /v1/agent/status` returns `id`, `state`, nullable `reason`/`reset_at`, `updated_at`, `active_invocations` and `editorial_enabled`. Account states include `ready`, `waiting_quota`, `auth_required`, `blocked`. This is admission state, not a guaranteed remaining subscription allowance or continuous model-health probe.
+`GET /v1/agent/status` returns `default_provider`, `editorial_enabled` and a `providers` array. Each account entry contains `id`, `provider`, `state`, nullable `reason`/`reset_at`, `updated_at` and `active_invocations`. The response also includes the default provider's account fields at the top level for existing clients. Account states include `ready`, `waiting_quota`, `auth_required` and `blocked`. These describe queue admission.
 
-`POST /v1/operations/resume-account` has no body. It resets the account to ready and requeues quota/auth waits only when no reserved/ambiguous invocation exists. It does not enable editorial execution, repair login, grant quota or bypass source budgets. Ambiguous invocation reconciliation is a CLI operation documented in [service setup](service-setup.md), not an HTTP endpoint.
+`POST /v1/operations/resume-account` has no body and accepts an optional `provider` query parameter, which defaults to the workspace's editorial provider. It resets that provider's account to ready and requeues its quota/auth waits only when it has no reserved or ambiguous invocation. Ambiguous invocation reconciliation is a CLI operation documented in [service setup](service-setup.md).
 
 ## Streamer profiles
 

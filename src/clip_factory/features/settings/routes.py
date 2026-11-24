@@ -11,6 +11,7 @@ def register_settings_routes(
     app: FastAPI,
     store: SettingsStore,
     defaults: OperationalSettings,
+    validate_editorial_runtime: Callable[[str], object],
     environment: Callable[[], dict[str, Any]],
     sanitize: Callable[[Any], Any],
 ) -> None:
@@ -23,4 +24,6 @@ def register_settings_routes(
 
     @app.post("/v1/settings")
     def update_settings(patch: SettingsPatch) -> Any:
+        if patch.editorial_runtime is not None:
+            validate_editorial_runtime(patch.editorial_runtime)
         return view(store.update(defaults, patch))

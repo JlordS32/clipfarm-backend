@@ -14,29 +14,33 @@ def reserve_invocation(
         job = owned(connection, job_id, token)
         if job is None or job["stage"] not in MODEL_STAGES:
             raise ValueError("Invocation requires a valid model job lease")
-        account = connection.execute("SELECT state FROM account_state WHERE id=1").fetchone()
+        provider = job["editorial_provider"]
+        account = connection.execute(
+            "SELECT state FROM account_state WHERE provider=%s", (provider,)
+        ).fetchone()
         if account is None or account["state"] != "ready":
             raise ModelAccountUnavailable("Model account is blocked")
         if connection.execute(
-            "SELECT 1 FROM invocations WHERE state IN ('reserved','ambiguous')"
+            "SELECT 1 FROM invocations WHERE provider=%s AND state IN ('reserved','ambiguous')",
+            (provider,),
         ).fetchone():
             raise InvocationSlotOccupied("Model account invocation slot is occupied")
-        run = connection.execute(
-            "SELECT source_id FROM runs WHERE id=%s", (job["run_id"],)
-        ).fetchone()
-        assert run is not None
         count = connection.execute(
-            "SELECT count(*) AS count FROM invocations WHERE source_id=%s", (run["source_id"],)
+            "SELECT count(*) AS count FROM invocations WHERE source_id=%s", (job["source_id"],)
         ).fetchone()
         assert count is not None
         if count["count"] >= policy.max_invocations_per_source:
             raise InvocationBudgetExhausted("Source invocation budget exhausted")
         row = connection.execute(
-            "INSERT INTO invocations(source_id,job_id,lease_token,workspace) VALUES(%s,%s,%s,%s) RETURNING id",
-            (run["source_id"], job_id, token, workspace),
+            "INSERT INTO invocations(source_id,job_id,lease_token,workspace,provider) "
+            "VALUES(%s,%s,%s,%s,%s) RETURNING id",
+            (job["source_id"], job_id, token, workspace, provider),
         ).fetchone()
         assert row is not None
-        record_event(connection, job["run_id"], "invocation_reserved", {"invocation_id": row["id"]})
+        record_event(
+            connection, job["run_id"], "invocation_reserved",
+            {"invocation_id": row["id"], "provider": provider},
+        )
         return int(row["id"])
 
 
@@ -62,47 +66,67 @@ def reserve_rerender(db: Database, policy: QueuePolicy, job_id: int, token: str)
         )
 
 
-def set_account_state(db: Database, state: str, reason: str, reset_at: str | None = None) -> Row:
+def set_account_state(
+    db: Database, provider: str, state: str, reason: str, reset_at: str | None = None
+) -> Row:
     if state not in WAIT_STATES | {"ready"}:
         raise ValueError("Invalid account state")
     with db.connection() as connection:
         lock_admission(connection)
         row = connection.execute(
-            "UPDATE account_state SET state=%s,reason=%s,reset_at=%s,updated_at=now() WHERE id=1 RETURNING *",
-            (state, reason, reset_at),
+            "UPDATE account_state SET state=%s,reason=%s,reset_at=%s,updated_at=now() "
+            "WHERE provider=%s RETURNING *",
+            (state, reason, reset_at, provider),
         ).fetchone()
-        assert row is not None
-        record_event(connection, None, "account_state", {"state": state})
+        if row is None:
+            raise LookupError("Editorial provider account not found")
+        record_event(connection, None, "account_state", {"state": state, "provider": provider})
         return row
 
 
-def account_status(db: Database) -> Row:
+def account_statuses(db: Database) -> dict[str, Row]:
     with db.connection() as connection:
-        row = connection.execute(
-            "SELECT a.*, (SELECT count(*) FROM invocations WHERE state IN ('reserved','ambiguous')) AS active_invocations FROM account_state a WHERE id=1"
-        ).fetchone()
-        assert row is not None
-        return row
+        rows = connection.execute(
+            "SELECT a.*, (SELECT count(*) FROM invocations "
+            "WHERE provider=a.provider AND state IN ('reserved','ambiguous')) AS active_invocations "
+            "FROM account_state a ORDER BY a.provider"
+        ).fetchall()
+        return {row["provider"]: row for row in rows}
 
 
-def resume_account(db: Database) -> Row:
+def account_status(db: Database, provider: str) -> Row:
+    accounts = account_statuses(db)
+    if provider not in accounts:
+        raise LookupError("Editorial provider account not found")
+    return accounts[provider]
+
+
+def resume_account(db: Database, provider: str) -> Row:
     with db.connection() as connection:
         lock_admission(connection)
         if connection.execute(
-            "SELECT 1 FROM invocations WHERE state IN ('reserved','ambiguous')"
+            "SELECT 1 FROM invocations WHERE provider=%s AND state IN ('reserved','ambiguous')",
+            (provider,),
         ).fetchone():
             raise ValueError("Reconcile active or ambiguous invocation before resume")
         connection.execute(
-            "UPDATE jobs SET status='queued',available_at=now() WHERE status IN ('waiting_quota','auth_required')"
+            "UPDATE jobs SET status='queued',available_at=now() WHERE status IN ('waiting_quota','auth_required') "
+            "AND run_id IN (SELECT id FROM runs WHERE editorial_provider=%s)",
+            (provider,),
         )
         connection.execute(
-            "UPDATE runs SET state='queued',updated_at=now() WHERE state IN ('waiting_quota','auth_required')"
+            "UPDATE runs SET state='queued',updated_at=now() WHERE state IN ('waiting_quota','auth_required') "
+            "AND editorial_provider=%s",
+            (provider,),
         )
         row = connection.execute(
-            "UPDATE account_state SET state='ready',reason=NULL,reset_at=NULL,updated_at=now() WHERE id=1 RETURNING *"
+            "UPDATE account_state SET state='ready',reason=NULL,reset_at=NULL,updated_at=now() "
+            "WHERE provider=%s RETURNING *",
+            (provider,),
         ).fetchone()
-        assert row is not None
-        record_event(connection, None, "account_resumed")
+        if row is None:
+            raise LookupError("Editorial provider account not found")
+        record_event(connection, None, "account_resumed", {"provider": provider})
         return row
 
 
@@ -112,7 +136,8 @@ def reconcile_invocation(db: Database, invocation_id: int, outcome: str) -> Row:
     with db.connection() as connection:
         lock_admission(connection)
         row = connection.execute(
-            "UPDATE invocations SET state=%s,finished_at=now() WHERE id=%s AND state='ambiguous' RETURNING id,job_id,state,finished_at",
+            "UPDATE invocations SET state=%s,finished_at=now() WHERE id=%s AND state='ambiguous' "
+            "RETURNING id,job_id,state,finished_at,provider",
             (outcome, invocation_id),
         ).fetchone()
         if row is None:
@@ -121,6 +146,6 @@ def reconcile_invocation(db: Database, invocation_id: int, outcome: str) -> Row:
             connection,
             None,
             "invocation_reconciled",
-            {"invocation_id": invocation_id, "outcome": outcome},
+            {"invocation_id": invocation_id, "outcome": outcome, "provider": row["provider"]},
         )
         return row

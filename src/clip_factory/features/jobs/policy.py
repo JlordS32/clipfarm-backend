@@ -5,6 +5,7 @@ MODEL_STAGES = frozenset({"select", "assess"})
 WAIT_STATES = frozenset({"waiting_quota", "auth_required", "blocked"})
 TERMINAL_STATES = frozenset({"succeeded", "cancelled", "failed", "expired"})
 MAX_MEDIA_CAPACITY = 64
+LEGACY_EDITORIAL_PROVIDER = "codex"
 
 
 @dataclass(frozen=True)

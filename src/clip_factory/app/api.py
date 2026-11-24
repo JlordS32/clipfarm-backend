@@ -7,6 +7,7 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from starlette.responses import JSONResponse
 
+from clip_factory.app.components import provider_for_runtime, registered_editorial_providers
 from clip_factory.app.live.service import live_status
 from clip_factory.app.live.settings import LiveSettings
 from clip_factory.app.operational import effective_settings, environment_summary
@@ -57,11 +58,12 @@ def create_app(settings: ServiceSettings, database: Database | None = None) -> F
     db = database if database is not None else Database(settings.database_url)
     try:
         db.migrate()
+        queue = JobQueue(db, settings.queue_policy(), runtime_provider=provider_for_runtime)
+        queue.register_accounts(registered_editorial_providers())
     except Exception:
         if owned_database:
             db.close()
         raise
-    queue = JobQueue(db, settings.queue_policy())
     store = FilesystemArtifactStore(settings.artifact_root, settings.storage_limit_bytes)
 
     @asynccontextmanager
@@ -117,6 +119,7 @@ def create_app(settings: ServiceSettings, database: Database | None = None) -> F
         settings.ranker_id,
         lambda: effective_settings(db, settings).editorial_enabled,
         lambda: effective_settings(db, settings).editorial_runtime,
+        lambda: provider_for_runtime(effective_settings(db, settings).editorial_runtime),
     )
     live_settings = LiveSettings.from_env(settings)
     register_stream_routes(
@@ -141,6 +144,7 @@ def create_app(settings: ServiceSettings, database: Database | None = None) -> F
         app,
         SettingsStore(db),
         settings.operational(),
+        provider_for_runtime,
         lambda: environment_summary(settings),
         public_data,
     )

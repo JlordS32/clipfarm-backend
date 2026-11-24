@@ -127,6 +127,18 @@ class SettingsApiTests(unittest.TestCase):
         self.assertEqual(updated.json()["operational"]["default_clip_layout"], "fill")
         agent = self.client.get("/v1/agent/status", headers=self.headers).json()
         self.assertTrue(agent["editorial_enabled"])
+        self.assertEqual(agent["default_provider"], "codex")
+        self.assertEqual(agent["providers"][0]["id"], agent["id"])
+
+    def test_unknown_editorial_runtime_is_rejected_before_saving(self) -> None:
+        response = self.client.post(
+            "/v1/settings",
+            json={"editorial_runtime": "unknown-runtime-v9"},
+            headers=self.headers,
+        )
+        self.assertEqual(response.status_code, 409)
+        state = self.client.get("/v1/settings", headers=self.headers).json()
+        self.assertEqual(state["operational"]["editorial_runtime"], self.settings.editorial_runtime)
 
     def test_scan_cap_follows_saved_setting_and_invalid_values_are_rejected(self) -> None:
         self.client.post("/v1/settings", json={"manual_max_clips": 7}, headers=self.headers)

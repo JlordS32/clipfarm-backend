@@ -167,3 +167,7 @@ def provider_for_runtime(
     editorial_runtime: str, registry: ComponentRegistry | None = None
 ) -> str:
     return _factory(_registry(registry).agents, editorial_runtime).provider
+
+
+def registered_editorial_providers(registry: ComponentRegistry | None = None) -> list[str]:
+    return sorted({entry.provider for entry in _registry(registry).agents.values()})

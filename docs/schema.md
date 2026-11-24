@@ -33,6 +33,7 @@ Current PostgreSQL schema after migrations 001-021. This document is a source of
 | 20 | `020_chat_replay_progress.sql` | Chat replay download progress while a scan ranks |
 | 21 | `021_custom_layouts.sql` | Owner-designed clip layouts; recordings may choose one |
 | 22 | `022_retired_candidates.sql` | `retired` candidate state for picks a rescan released |
+| 23 | `023_account_state_per_provider.sql` | Editorial provider on runs and invocations, with independent account admission |
 
 ## Ownership
 
@@ -103,6 +104,7 @@ One processing request for one source and pipeline snapshot.
 | `source_id`                  | text                               | Source manifest artifact digest, or a video-link window hash                                                                                                       |
 | `source_metadata`            | jsonb                              | Source manifest (credit, media artifact, optional `capture_context`, `artifacts`) or `video_link` (plus `origin` with `scan_id`, `candidate_id`, `anchor_ms` for scan picks); `prepare` merges `fetched_source`; `profile_id` is copied here as well as the column |
 | `snapshot`                   | jsonb                              | Pipeline configuration snapshot (`pipeline_version`, model, component IDs, limits, package versions); validated against the installed pipeline before each stage |
+| `editorial_provider`         | text FK `account_state.provider`  | Resolved from the submitted editorial runtime. Existing runs are assigned to Codex |
 | `context`                    | jsonb, default `{}`              | Accumulated stage results                                                                                                                                          |
 | `stream_key`                 | text FK `streams`                |                                                                                                                                                                    |
 | `profile_id`                 | text FK `streamer_profiles`, null | Copied from the scan, watch or creator credit so clip and job lists can filter without joining scans |
@@ -153,20 +155,22 @@ Durable reservation of one model call, made before the call starts.
 | `id`                          | bigint identity PK         |                                                                         |
 | `source_id`                   | text                       | Counts toward `QueuePolicy.max_invocations_per_source`                |
 | `job_id`                      | bigint FK `jobs`         |                                                                         |
+| `provider`                    | text FK `account_state.provider` | Provider of the associated run |
 | `lease_token`                 | text                       | Job lease that reserved it                                              |
 | `workspace`                   | text                       | Attempt directory, private in API output                                |
 | `state`                       | text, default `reserved` | `reserved`, `completed`, `failed`, `ambiguous`, `not_started` |
 | `created_at`, `finished_at` | timestamptz                | `finished_at` stays null while ambiguous                              |
 
-Unique partial index `invocation_account_slot` on `((1)) WHERE state IN ('reserved','ambiguous')` enforces one active or unresolved call per account. An `ambiguous` invocation (outcome unknown after timeout, crash or cancel) blocks the account until the owner reconciles it to `completed`, `failed` or `not_started`.
+Unique partial index `invocation_account_slot` on `provider` enforces one active or unresolved call per provider. An `ambiguous` invocation blocks its provider until the owner reconciles it to `completed`, `failed` or `not_started`. The invocation budget counts all providers for the same source.
 
 ### `account_state`
 
-Singleton row (`id = 1`) gating model stages.
+One row per editorial provider gates that provider's model stages. The existing row and its state belong to Codex.
 
 | Column         | Type                      | Notes                                                        |
 | -------------- | ------------------------- | ------------------------------------------------------------ |
-| `id`         | integer PK, check `= 1` |                                                              |
+| `id`         | integer identity PK | Codex retains ID 1 |
+| `provider`   | text, unique | Editorial provider ID |
 | `state`      | text, default `ready`   | `ready`, `waiting_quota`, `auth_required`, `blocked` |
 | `reason`     | text, null                | e.g. `ambiguous_invocation`, `cancelled_invocation`      |
 | `reset_at`   | timestamptz, null         | Provider-reported reset time when known                      |

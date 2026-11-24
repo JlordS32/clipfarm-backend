@@ -6,6 +6,7 @@ from clip_factory.app.components import (
     ComponentConfig,
     create_agent,
     create_renderer,
+    provider_for_runtime,
     resolve_components,
     validate_component_config,
 )
@@ -163,6 +164,9 @@ class StageActions:
             raise EditorialDisabled(
                 "editorial_disabled: validate the P0 runtime before enabling unattended calls"
             )
+        provider = self.claim.get("editorial_provider")
+        if provider is not None and provider != provider_for_runtime(self.components.editorial_runtime):
+            raise ValueError("Editorial runtime differs from the run's provider")
         self.queue.reserve_invocation(
             self.claim["id"], self.claim["lease_token"], str(self.workspace)
         )
