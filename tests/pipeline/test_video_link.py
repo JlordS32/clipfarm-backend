@@ -34,6 +34,9 @@ class VideoLinkTests(unittest.TestCase):
         self.assertEqual(
             resolve_recording(url, lambda _: ProbeResult(metadata)).duration_ms, 180000
         )
+        newer_vod = "https://d3stzm2eumvgb4.cloudfront.net/public-vod/720p60/index-dvr.m3u8"
+        resolved = resolve_recording(url, lambda _: ProbeResult({**metadata, "url": newer_vod}))
+        self.assertEqual(resolved.media.video_url, newer_vod)
         for host in ("unrelated.cloudfront.net", "sub.d2nvs31859zcd8.cloudfront.net"):
             with (
                 self.subTest(host=host),

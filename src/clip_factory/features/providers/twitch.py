@@ -28,6 +28,7 @@ TWITCH_MEDIA_DOMAINS = ("ttvnw.net", "twitch.tv")
 # Public Twitch VOD playlists also use specific CloudFront distributions.
 TWITCH_VOD_CDN_HOSTS = (
     "d2nvs31859zcd8.cloudfront.net",
+    "d3stzm2eumvgb4.cloudfront.net",
     "dgeft87wbj63p.cloudfront.net",
     "d1m7jfoe9zdc1j.cloudfront.net",
 )

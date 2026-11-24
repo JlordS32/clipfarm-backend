@@ -1,3 +1,4 @@
+import logging
 import subprocess
 import tempfile
 import time
@@ -31,6 +32,7 @@ Row = dict[str, Any]
 RecordingResolver = Callable[[str], RecordedMedia]
 FETCH_ERRORS = (RuntimeError, OSError, ValueError, subprocess.SubprocessError, ProviderError)
 SCAN_EPOCH = 0
+logger = logging.getLogger(__name__)
 
 
 class AudioFetcher(Protocol):
@@ -68,7 +70,9 @@ class RecordingScanner:
         try:
             try:
                 recording = self.resolver(scan["url"])
-            except FETCH_ERRORS:
+            except FETCH_ERRORS as error:
+                reason = error.reason if isinstance(error, ProviderError) else type(error).__name__
+                logger.warning("Recording resolution failed for scan %s (%s)", scan_id, reason)
                 # A resumed scan keeps what it already covered.
                 state = "partial" if scan["coverage"] else "failed"
                 self.store.finish(scan_id, token, state, "recording_unavailable")
