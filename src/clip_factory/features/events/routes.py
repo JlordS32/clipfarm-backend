@@ -1,5 +1,6 @@
 import asyncio
 import json
+import threading
 from collections.abc import AsyncIterator
 from time import monotonic
 from typing import Annotated, Any
@@ -20,6 +21,12 @@ CONNECTION_LIFETIME_SECONDS = 60.0
 RECONNECT_MILLISECONDS = 1000
 # A few dashboard tabs need a stream each; more than this is runaway reconnects or abuse.
 MAXIMUM_STREAMS = 8
+# Set when the API begins shutting down; open streams end at their next poll so the browser reconnects later.
+_shutting_down = threading.Event()
+
+
+def stop_event_streams() -> None:
+    _shutting_down.set()
 
 
 def _frame(event: str, cursor: int, data: dict[str, Any]) -> str:
@@ -30,7 +37,7 @@ def _frame(event: str, cursor: int, data: dict[str, Any]) -> str:
 async def stream_frames(feed: ChangeFeed, cursor: int) -> AsyncIterator[str]:
     yield f"retry: {RECONNECT_MILLISECONDS}\n" + _frame("ready", cursor, {"cursor": cursor})
     started = last_frame = monotonic()
-    while monotonic() - started < CONNECTION_LIFETIME_SECONDS:
+    while monotonic() - started < CONNECTION_LIFETIME_SECONDS and not _shutting_down.is_set():
         changes = await run_in_threadpool(feed.after, cursor)
         if changes:
             for change in changes:

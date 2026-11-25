@@ -1,3 +1,4 @@
+import asyncio
 import unittest
 from unittest.mock import patch
 
@@ -35,6 +36,22 @@ class EventStreamRouteTests(unittest.TestCase):
             response = client.post("/health/live", content=b"x" * (64 * 1024 + 1))
             self.assertEqual(response.status_code, 413)
             self.assertEqual(client.post("/health/live", content=b"x").status_code, 404)
+
+    def test_open_stream_ends_when_the_api_shuts_down(self) -> None:
+        from clip_factory.features.events import routes
+
+        async def drain() -> list[str]:
+            return [frame async for frame in routes.stream_frames(feed, 3)]
+
+        feed = unittest.mock.Mock(after=unittest.mock.Mock(return_value=[]))
+        routes.stop_event_streams()
+        try:
+            frames = asyncio.run(asyncio.wait_for(drain(), timeout=2))
+        finally:
+            routes._shutting_down.clear()
+        self.assertEqual(len(frames), 1)
+        self.assertIn("event: ready", frames[0])
+        feed.after.assert_not_called()
 
     def test_streams_over_the_cap_are_told_to_retry(self) -> None:
         with (

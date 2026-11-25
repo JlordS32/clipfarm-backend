@@ -17,6 +17,9 @@ INTERRUPTED_EXIT_CODES = frozenset({130, -2, 3221225786})
 Launcher = Callable[[list[str], dict[str, str] | None], subprocess.Popen[bytes]]
 
 
+Containment = Callable[[int], None]
+
+
 def _launch(command: list[str], environment: dict[str, str] | None) -> subprocess.Popen[bytes]:
     return subprocess.Popen(command, env=environment)
 
@@ -48,8 +51,12 @@ class Supervisor:
         launch: Launcher = _launch,
         clock: Callable[[], float] = time.monotonic,
         report: Callable[[str], None] = print,
+        contain: Containment | None = None,
     ) -> None:
         self.children = [_Child(spec) for spec in specs]
+        # Ties each child's life to this process (a Windows Job Object), so killing `clipfarm start` without
+        # Ctrl+C does not leave scanners and workers running on old code.
+        self.contain = contain
         self.launch = launch
         self.clock = clock
         self.report = report
@@ -106,6 +113,11 @@ class Supervisor:
         child.process = self.launch(child.spec.command, child.spec.environment)
         child.started = self.clock()
         child.restart_at = None
+        if self.contain is not None:
+            try:
+                self.contain(child.process.pid)
+            except OSError as error:
+                self.report(f"{child.spec.name} could not be tied to this process: {error}")
         self.report(f"{child.spec.name} started (pid {child.process.pid})")
 
     def _watch(self) -> None:

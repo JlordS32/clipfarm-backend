@@ -17,11 +17,21 @@ from clip_factory.app.local_env import load_local_environment
 from clip_factory.app.operational import effective_settings
 from clip_factory.app.scanning import scan_once
 from clip_factory.app.settings import ServiceSettings
+from clip_factory.app.worker.process_tree import ProcessTree
 from clip_factory.app.worker.supervisor import stage_python, worker_once
 from clip_factory.features.editorial import EDITORIAL_ACCOUNTS
+from clip_factory.features.events import stop_event_streams
 from clip_factory.features.imports import SourceCredit, SourceRegistrar
 from clip_factory.features.jobs import JobQueue
-from clip_factory.features.processes import ChildSpec, Heartbeat, HeartbeatStore, Supervisor
+from clip_factory.features.processes import (
+    ChildSpec,
+    Heartbeat,
+    HeartbeatStore,
+    InstanceLock,
+    InstanceRunning,
+    Supervisor,
+    ensure_port_free,
+)
 from clip_factory.features.storage import (
     FilesystemArtifactStore,
     RetentionPolicy,
@@ -31,6 +41,17 @@ from clip_factory.infrastructure.database import Database
 
 # The dashboard keeps an event stream open, so shutdown would otherwise wait for the browser to disconnect.
 GRACEFUL_SHUTDOWN_SECONDS = 5
+
+
+class StreamClosingServer(uvicorn.Server):
+    """Ends open dashboard event streams as soon as shutdown starts, so they finish inside the graceful timeout
+    instead of being cancelled with a traceback."""
+
+    def handle_exit(self, sig: int, frame: Any) -> None:
+        stop_event_streams()
+        super().handle_exit(sig, frame)
+
+
 # A child stopped by Ctrl+C exits with this code, which the supervisor treats as shutdown rather than a crash.
 INTERRUPTED_EXIT_CODE = 130
 
@@ -114,19 +135,44 @@ def main() -> None:
         return
     settings = ServiceSettings.from_env()
     if args.action == "start":
-        supervisor = None if args.api_only else Supervisor(background_processes(args.workers))
+        # One factory per data folder and port: a second start would double scanners and workers on one queue.
+        lock = InstanceLock(settings.work_root / "clipfarm-start.lock")
+        try:
+            lock.acquire()
+            ensure_port_free(settings.host, settings.port)
+        except InstanceRunning as error:
+            lock.release()
+            raise SystemExit(str(error)) from None
+        tree: ProcessTree | None = None
+
+        def contain(pid: int) -> None:
+            nonlocal tree
+            if tree is None:
+                tree = ProcessTree(pid)
+            else:
+                tree.add_process(pid)
+
+        supervisor = (
+            None
+            if args.api_only
+            else Supervisor(background_processes(args.workers), contain=contain)
+        )
         if supervisor:
             supervisor.start()
         try:
-            uvicorn.run(
+            config = uvicorn.Config(
                 create_app(settings),
                 host=settings.host,
                 port=settings.port,
                 timeout_graceful_shutdown=GRACEFUL_SHUTDOWN_SECONDS,
             )
+            StreamClosingServer(config).run()
         finally:
             if supervisor:
                 supervisor.stop()
+            if tree is not None:
+                tree.close()
+            lock.release()
         return
     database = Database(settings.database_url)
     try:
