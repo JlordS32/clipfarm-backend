@@ -47,9 +47,7 @@ class RuntimeSelectionTests(unittest.TestCase):
 
     def test_a_registered_runtime_names_its_provider_and_builds_its_agent(self) -> None:
         registry = registry_with_fixture_runtime()
-        self.assertEqual(
-            provider_for_runtime(FIXTURE_RUNTIME, registry), FIXTURE_PROVIDER
-        )
+        self.assertEqual(provider_for_runtime(FIXTURE_RUNTIME, registry), FIXTURE_PROVIDER)
         config = ComponentConfig(editorial_runtime=FIXTURE_RUNTIME)
         validate_component_config(config, registry)
         agent = create_agent(config, "configured-model", max_calls=2, registry=registry)

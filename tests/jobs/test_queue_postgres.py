@@ -167,7 +167,9 @@ class PostgresQueueTests(unittest.TestCase):
         accounts = self.queue.account_statuses()
         self.assertEqual(accounts["codex"]["state"], "ready")
         self.assertEqual(accounts["other"]["state"], "blocked")
-        self.assertEqual(self.queue.reconcile_invocation(reservation, "failed")["provider"], "other")
+        self.assertEqual(
+            self.queue.reconcile_invocation(reservation, "failed")["provider"], "other"
+        )
 
     def test_parallel_provider_calls_share_the_source_budget(self) -> None:
         self.queue = JobQueue(
@@ -203,13 +205,17 @@ class PostgresQueueTests(unittest.TestCase):
             legacy = IsolatedSchema("legacy_account_test")
         self.addCleanup(legacy.close)
         with legacy.db.connection() as connection:
-            connection.execute("UPDATE account_state SET state='blocked',reason='ambiguous_invocation'")
+            connection.execute(
+                "UPDATE account_state SET state='blocked',reason='ambiguous_invocation'"
+            )
             connection.execute("INSERT INTO streams(stream_key) VALUES('legacy-stream')")
             connection.execute(
                 "INSERT INTO runs(id,idempotency_key,source_id,source_metadata,snapshot,stream_key) "
                 "VALUES('legacy-run','legacy-key','legacy-source','{}','{}','legacy-stream')"
             )
-            connection.execute("INSERT INTO jobs(run_id,stage,revision) VALUES('legacy-run','select',0)")
+            connection.execute(
+                "INSERT INTO jobs(run_id,stage,revision) VALUES('legacy-run','select',0)"
+            )
             connection.execute(
                 "INSERT INTO invocations(source_id,job_id,lease_token,workspace,state) "
                 "SELECT 'legacy-source',id,'legacy-token','legacy-work','ambiguous' FROM jobs"
@@ -218,7 +224,9 @@ class PostgresQueueTests(unittest.TestCase):
         legacy.db.migrate()
         queue = JobQueue(legacy.db)
         status = queue.account_status()
-        self.assertEqual((status["id"], status["state"], status["active_invocations"]), (1, "blocked", 1))
+        self.assertEqual(
+            (status["id"], status["state"], status["active_invocations"]), (1, "blocked", 1)
+        )
         run = queue.get_run("legacy-run")
         assert run is not None
         self.assertEqual(run["editorial_provider"], "codex")

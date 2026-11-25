@@ -49,8 +49,10 @@ def _windows(events: Path) -> list[dict[str, Any]] | None:
                 return None
             result = event
     if (
-        result is None or result.get("subtype") != "success"
-        or result.get("is_error") is not False or result.get("local_command") != USAGE_COMMAND
+        result is None
+        or result.get("subtype") != "success"
+        or result.get("is_error") is not False
+        or result.get("local_command") != USAGE_COMMAND
         or report is None
     ):
         return None
@@ -65,13 +67,15 @@ def _windows(events: Path) -> list[dict[str, Any]] | None:
         used = row.get("percent")
         if isinstance(used, bool) or not isinstance(used, (int, float)) or not 0 <= used <= 100:
             continue
-        windows.append({
-            "window": f"claude-{index}",
-            "label": _label(row),
-            "used_percent": used,
-            "window_minutes": None,
-            "resets_at": _reset_time(row.get("resets_at")),
-        })
+        windows.append(
+            {
+                "window": f"claude-{index}",
+                "label": _label(row),
+                "used_percent": used,
+                "window_minutes": None,
+                "resets_at": _reset_time(row.get("resets_at")),
+            }
+        )
     return windows
 
 
@@ -82,8 +86,12 @@ def read_usage(mode: CredentialMode) -> list[dict[str, Any]] | None:
             directory = Path(temporary)
             events = directory / "usage.jsonl"
             run_editorial(
-                command, user_message(f"/{USAGE_COMMAND}", client_composed=False),
-                directory, events, USAGE_TIMEOUT_SECONDS, environment,
+                command,
+                user_message(f"/{USAGE_COMMAND}", client_composed=False),
+                directory,
+                events,
+                USAGE_TIMEOUT_SECONDS,
+                environment,
             )
             return _windows(events)
     except (OSError, ValueError, RuntimeError, TypeError):

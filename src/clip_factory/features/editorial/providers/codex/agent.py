@@ -27,8 +27,12 @@ Response = TypeVar("Response", bound=BaseModel)
 
 class CodexAgent:
     def __init__(
-        self, model: str, max_calls: int = 3, timeout_seconds: int = 180,
-        *, credential_mode: CredentialMode | None = None,
+        self,
+        model: str,
+        max_calls: int = 3,
+        timeout_seconds: int = 180,
+        *,
+        credential_mode: CredentialMode | None = None,
     ) -> None:
         self.model = model
         self.max_calls = max_calls

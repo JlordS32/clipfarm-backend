@@ -104,9 +104,10 @@ def subscription_environment(mode: CredentialMode | None = None) -> dict[str, st
 
 
 def codex_subscription_active(result: subprocess.CompletedProcess[str]) -> bool:
-    return result.returncode == 0 and "logged in using chatgpt" in (
-        result.stdout + result.stderr
-    ).casefold()
+    return (
+        result.returncode == 0
+        and "logged in using chatgpt" in (result.stdout + result.stderr).casefold()
+    )
 
 
 def stop_editorial_process(
@@ -116,7 +117,9 @@ def stop_editorial_process(
         with suppress(OSError, subprocess.SubprocessError):
             subprocess.run(
                 ["taskkill", "/PID", str(process.pid), "/T", "/F"],
-                check=False, capture_output=True, timeout=timeout_seconds,
+                check=False,
+                capture_output=True,
+                timeout=timeout_seconds,
             )
     elif process_group:
         with suppress(OSError):

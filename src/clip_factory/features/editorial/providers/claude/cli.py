@@ -13,10 +13,24 @@ EMPTY_MCP_CONFIG = '{"mcpServers":{}}'
 def print_command(mode: CredentialMode | None) -> tuple[list[str], dict[str, str]]:
     account = EDITORIAL_ACCOUNTS[CLAUDE_PROVIDER]
     return (
-        account.command(mode) + [
-            "--print", "--verbose", "--input-format", "stream-json", "--output-format", "stream-json",
-            "--safe-mode", "--restricted", "--setting-sources", "", "--tools", "",
-            "--strict-mcp-config", "--mcp-config", EMPTY_MCP_CONFIG, "--no-session-persistence",
+        account.command(mode)
+        + [
+            "--print",
+            "--verbose",
+            "--input-format",
+            "stream-json",
+            "--output-format",
+            "stream-json",
+            "--safe-mode",
+            "--restricted",
+            "--setting-sources",
+            "",
+            "--tools",
+            "",
+            "--strict-mcp-config",
+            "--mcp-config",
+            EMPTY_MCP_CONFIG,
+            "--no-session-persistence",
         ],
         account.credentials.environment(mode),
     )
@@ -24,7 +38,9 @@ def print_command(mode: CredentialMode | None) -> tuple[list[str], dict[str, str
 
 def user_message(content: object, *, client_composed: bool = True) -> str:
     event: dict[str, object] = {
-        "type": "user", "message": {"role": "user", "content": content}, "parent_tool_use_id": None,
+        "type": "user",
+        "message": {"role": "user", "content": content},
+        "parent_tool_use_id": None,
     }
     if client_composed:
         event["client_composed"] = True

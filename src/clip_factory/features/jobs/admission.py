@@ -38,7 +38,9 @@ def reserve_invocation(
         ).fetchone()
         assert row is not None
         record_event(
-            connection, job["run_id"], "invocation_reserved",
+            connection,
+            job["run_id"],
+            "invocation_reserved",
             {"invocation_id": row["id"], "provider": provider},
         )
         return int(row["id"])
@@ -119,7 +121,9 @@ def switch_credential_mode(db: Database, provider: str, mode: str) -> None:
             "UPDATE account_state SET credential_mode=%s WHERE provider=%s", (mode, provider)
         )
         record_event(
-            connection, None, "editorial_credential_mode_changed",
+            connection,
+            None,
+            "editorial_credential_mode_changed",
             {"provider": provider, "credential_mode": mode},
         )
 

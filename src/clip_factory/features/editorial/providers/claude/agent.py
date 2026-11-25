@@ -21,12 +21,21 @@ CALL_TIMEOUT_SECONDS = 180
 MAX_TURNS = "2"
 MAX_FRAME_BYTES = 5 * 1024 * 1024
 IMAGE_TYPES = {b"\xff\xd8\xff": "image/jpeg", b"\x89PNG\r\n\x1a\n": "image/png"}
-TOKEN_FIELDS = ("input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
+TOKEN_FIELDS = (
+    "input_tokens",
+    "output_tokens",
+    "cache_creation_input_tokens",
+    "cache_read_input_tokens",
+)
 API_FAILURE_STATES: dict[int, FailureState] = {
-    401: "auth_required", 403: "blocked", 404: "blocked", 429: "waiting_quota",
+    401: "auth_required",
+    403: "blocked",
+    404: "blocked",
+    429: "waiting_quota",
 }
 ASSISTANT_FAILURE_STATES: dict[str, FailureState] = {
-    "authentication_failed": "auth_required", "rate_limit": "waiting_quota",
+    "authentication_failed": "auth_required",
+    "rate_limit": "waiting_quota",
 }
 MESSAGE_CONTENT_TYPES = {"text", "thinking", "redacted_thinking", "image"}
 
@@ -39,13 +48,21 @@ def _message(packet: EvidencePacket, task: str) -> str:
         path = Path(frame.pop("file"))
         with path.open("rb") as image:
             data = image.read(MAX_FRAME_BYTES + 1)
-        media_type = next((kind for header, kind in IMAGE_TYPES.items() if data.startswith(header)), None)
+        media_type = next(
+            (kind for header, kind in IMAGE_TYPES.items() if data.startswith(header)), None
+        )
         if media_type is None or len(data) > MAX_FRAME_BYTES:
             raise ValueError("Editorial frame must be a JPEG or PNG within the size limit")
-        images.append({
-            "type": "image",
-            "source": {"type": "base64", "media_type": media_type, "data": base64.b64encode(data).decode("ascii")},
-        })
+        images.append(
+            {
+                "type": "image",
+                "source": {
+                    "type": "base64",
+                    "media_type": media_type,
+                    "data": base64.b64encode(data).decode("ascii"),
+                },
+            }
+        )
     text = {"type": "text", "text": task + "\nPACKET:\n" + json.dumps(payload)}
     return user_message([text, *images])
 
@@ -77,14 +94,18 @@ def _validated_events(path: Path) -> Iterator[dict[str, Any]]:
             raise ValueError("Claude Code reported a delegated tool call")
         if event.get("permission_denials") or event.get("local_command"):
             raise ValueError("Claude Code reported unexpected editorial activity")
-        if event.get("type") == "system" and event.get("subtype") == "init" and any(
-            tool != STRUCTURED_OUTPUT_TOOL for tool in event.get("tools", [])
+        if (
+            event.get("type") == "system"
+            and event.get("subtype") == "init"
+            and any(tool != STRUCTURED_OUTPUT_TOOL for tool in event.get("tools", []))
         ):
             raise ValueError("Claude Code exposed an unexpected tool")
         for block in content_blocks(event):
             kind = block.get("type")
             if kind == "tool_use":
-                if block.get("name") != STRUCTURED_OUTPUT_TOOL or not isinstance(block.get("id"), str):
+                if block.get("name") != STRUCTURED_OUTPUT_TOOL or not isinstance(
+                    block.get("id"), str
+                ):
                     raise ValueError("Claude Code reported unexpected tool use")
                 structured_tool_ids.add(block["id"])
             elif kind == "tool_result":
@@ -109,10 +130,14 @@ def _result(path: Path, metadata: dict[str, object]) -> object:
     usage = result.get("usage")
     if isinstance(usage, dict):
         metadata["usage"] = {
-            key: usage[key] for key in TOKEN_FIELDS if type(usage.get(key)) is int and usage[key] >= 0
+            key: usage[key]
+            for key in TOKEN_FIELDS
+            if type(usage.get(key)) is int and usage[key] >= 0
         }
     if failure_state:
-        raise EditorialFailure("Claude rejected the editorial request", state=failure_state, ambiguous=False)
+        raise EditorialFailure(
+            "Claude rejected the editorial request", state=failure_state, ambiguous=False
+        )
     if result.get("subtype") != "success" or result.get("is_error") is not False:
         raise EditorialFailure("Claude editorial failed", ambiguous=True)
     return result.get("structured_output")
@@ -120,8 +145,12 @@ def _result(path: Path, metadata: dict[str, object]) -> object:
 
 class ClaudeAgent:
     def __init__(
-        self, model: str, max_calls: int = DEFAULT_CALL_BUDGET, timeout_seconds: int = CALL_TIMEOUT_SECONDS,
-        *, credential_mode: CredentialMode | None = None,
+        self,
+        model: str,
+        max_calls: int = DEFAULT_CALL_BUDGET,
+        timeout_seconds: int = CALL_TIMEOUT_SECONDS,
+        *,
+        credential_mode: CredentialMode | None = None,
     ) -> None:
         self.model = model
         self.max_calls = max_calls
@@ -133,9 +162,14 @@ class ClaudeAgent:
     def select(self, packet: EvidencePacket, directory: str) -> Decision:
         return self._invoke(packet, "Select a moment or reject/review.", Decision, Path(directory))
 
-    def assess(self, packet: EvidencePacket, decision: Decision, directory: str) -> PreviewAssessment:
+    def assess(
+        self, packet: EvidencePacket, decision: Decision, directory: str
+    ) -> PreviewAssessment:
         return self._invoke(
-            packet, "Assess preview of edit: " + decision.model_dump_json(), PreviewAssessment, Path(directory)
+            packet,
+            "Assess preview of edit: " + decision.model_dump_json(),
+            PreviewAssessment,
+            Path(directory),
         )
 
     def _invoke[Response: BaseModel](
@@ -145,9 +179,13 @@ class ClaudeAgent:
             raise EditorialBudgetExhausted("Editorial invocation budget exhausted")
         status = EDITORIAL_ACCOUNTS[CLAUDE_PROVIDER].status(self.credential_mode)
         if self.model not in CLAUDE_MODELS or not status.version_matches:
-            raise EditorialFailure("Claude editorial requires a supported model and pinned CLI", ambiguous=False)
+            raise EditorialFailure(
+                "Claude editorial requires a supported model and pinned CLI", ambiguous=False
+            )
         if not status.signed_in:
-            raise EditorialFailure("Claude subscription sign-in required", state="auth_required", ambiguous=False)
+            raise EditorialFailure(
+                "Claude subscription sign-in required", state="auth_required", ambiguous=False
+            )
         number = self.calls + 1
         try:
             prompt = _message(packet, task)
@@ -156,8 +194,15 @@ class ClaudeAgent:
             (directory / f"schema-{number}.json").write_text(response_schema, encoding="utf-8")
             command, environment = print_command(self.credential_mode)
             command += [
-                "--model", self.model, "--max-turns", MAX_TURNS, "--disable-slash-commands",
-                "--system-prompt", EDITORIAL_INSTRUCTIONS, "--json-schema", response_schema,
+                "--model",
+                self.model,
+                "--max-turns",
+                MAX_TURNS,
+                "--disable-slash-commands",
+                "--system-prompt",
+                EDITORIAL_INSTRUCTIONS,
+                "--json-schema",
+                response_schema,
             ]
         except (OSError, ValueError, RuntimeError) as error:
             raise EditorialFailure("Claude editorial preflight failed", ambiguous=False) from error
@@ -165,18 +210,28 @@ class ClaudeAgent:
         events_path = directory / f"events-{number}.jsonl"
         started = time.monotonic()
         metadata: dict[str, object] = {
-            "model": self.model, "runtime_policy": CLAUDE_RUNTIME, "prompt_version": "editorial-v2",
-            "call": number, "events_file": events_path.name,
+            "model": self.model,
+            "runtime_policy": CLAUDE_RUNTIME,
+            "prompt_version": "editorial-v2",
+            "call": number,
+            "events_file": events_path.name,
         }
         try:
             run_editorial(
-                command, prompt, directory, events_path, self.timeout_seconds, environment,
+                command,
+                prompt,
+                directory,
+                events_path,
+                self.timeout_seconds,
+                environment,
                 failure_report=_reported_failure,
             )
             try:
                 return schema.model_validate(_result(events_path, metadata))
             except (OSError, ValueError, TypeError) as error:
-                raise EditorialFailure("Claude editorial result is invalid", ambiguous=True) from error
+                raise EditorialFailure(
+                    "Claude editorial result is invalid", ambiguous=True
+                ) from error
         except EditorialFailure as error:
             metadata["failure"] = {"state": error.state, "ambiguous": error.ambiguous}
             raise
@@ -184,4 +239,6 @@ class ClaudeAgent:
             metadata["elapsed_seconds"] = round(time.monotonic() - started, 3)
             self.executions.append(metadata)
             with suppress(OSError):
-                (directory / f"execution-{number}.json").write_text(json.dumps(metadata, indent=2), encoding="utf-8")
+                (directory / f"execution-{number}.json").write_text(
+                    json.dumps(metadata, indent=2), encoding="utf-8"
+                )

@@ -142,14 +142,17 @@ class EditorialFailurePropagationTests(unittest.TestCase):
                     ),
                     patch(
                         "clip_factory.features.editorial.providers.codex.agent.subprocess.run",
-                        return_value=subprocess.CompletedProcess([], 0, "Logged in using ChatGPT", ""),
+                        return_value=subprocess.CompletedProcess(
+                            [], 0, "Logged in using ChatGPT", ""
+                        ),
                     ),
                     patch(
                         "clip_factory.features.editorial.providers.codex.agent.restricted_catalog",
                         return_value=directory / "models.json",
                     ),
                     patch(
-                        "clip_factory.features.editorial.providers.codex.agent.run_editorial", side_effect=transport
+                        "clip_factory.features.editorial.providers.codex.agent.run_editorial",
+                        side_effect=transport,
                     ),
                     patch.object(Path, "read_text", new=read),
                     self.assertRaises(EditorialFailure) as raised,
@@ -201,7 +204,8 @@ class EditorialFailurePropagationTests(unittest.TestCase):
             agent = CodexAgent("fixture")
             with (
                 patch(
-                    "clip_factory.features.editorial.providers.codex.agent.codex_command", return_value=["fixture"]
+                    "clip_factory.features.editorial.providers.codex.agent.codex_command",
+                    return_value=["fixture"],
                 ),
                 patch(
                     "clip_factory.features.editorial.providers.codex.agent.subprocess.run",
@@ -249,7 +253,8 @@ class EditorialFailurePropagationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             with (
                 patch(
-                    "clip_factory.features.editorial.providers.codex.agent.codex_command", return_value=["fixture"]
+                    "clip_factory.features.editorial.providers.codex.agent.codex_command",
+                    return_value=["fixture"],
                 ),
                 patch(
                     "clip_factory.features.editorial.providers.codex.agent.subprocess.run",

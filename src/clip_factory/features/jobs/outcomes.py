@@ -51,7 +51,11 @@ def fail(
         if status in {"waiting_quota", "auth_required"} or ambiguous:
             connection.execute(
                 "UPDATE account_state SET state=%s,reason=%s,updated_at=now() WHERE provider=%s",
-                (status, "ambiguous_invocation" if ambiguous else status, job["editorial_provider"]),
+                (
+                    status,
+                    "ambiguous_invocation" if ambiguous else status,
+                    job["editorial_provider"],
+                ),
             )
         record_event(connection, job["run_id"], "failed", {"stage": job["stage"], "state": status})
         return True

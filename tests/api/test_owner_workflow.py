@@ -304,30 +304,49 @@ class OwnerWorkflowTests(unittest.TestCase):
         data = preview.json()
         self.assertEqual((data["clips"], data["skipped_clips"]), (2, 1))
         command = {
-            "rendered_from": start, "rendered_before": data["rendered_before"], "selection": data["selection"],
+            "rendered_from": start,
+            "rendered_before": data["rendered_before"],
+            "selection": data["selection"],
         }
         self.assertEqual(self.client.post(path, json=command).status_code, 401)
 
         cleared = self.client.post(path, json=command, headers=self.headers)
         self.assertEqual(cleared.status_code, 200, cleared.text)
-        self.assertEqual(cleared.json(), {
-            "deleted_clips": 2, "skipped_clips": 1, "reclaimed_bytes": unique["size_bytes"],
-            "reclaimed_artifacts": 1, "deferred_artifacts": 0,
-        })
+        self.assertEqual(
+            cleared.json(),
+            {
+                "deleted_clips": 2,
+                "skipped_clips": 1,
+                "reclaimed_bytes": unique["size_bytes"],
+                "reclaimed_artifacts": 1,
+                "deferred_artifacts": 0,
+            },
+        )
         for run_id in (recent, shared_recent):
-            self.assertEqual(self.client.get(f"/v1/clips/{run_id}", headers=self.headers).status_code, 404)
-            self.assertEqual(self.client.get(f"/v1/jobs/{run_id}", headers=self.headers).status_code, 200)
+            self.assertEqual(
+                self.client.get(f"/v1/clips/{run_id}", headers=self.headers).status_code, 404
+            )
+            self.assertEqual(
+                self.client.get(f"/v1/jobs/{run_id}", headers=self.headers).status_code, 200
+            )
         for run_id in (old, active):
-            self.assertEqual(self.client.get(f"/v1/clips/{run_id}", headers=self.headers).status_code, 200)
+            self.assertEqual(
+                self.client.get(f"/v1/clips/{run_id}", headers=self.headers).status_code, 200
+            )
         self.assertFalse(self.store.path_for(unique["id"]).exists())
         self.assertTrue(self.store.path_for(shared["id"]).exists())
         self.assertTrue(self.store.path_for(source["id"]).exists())
 
         full = self.client.get(path, headers=self.headers).json()
         self.assertEqual((full["clips"], full["skipped_clips"]), (1, 1))
-        result = self.client.post(path, json={
-            "rendered_before": full["rendered_before"], "selection": full["selection"],
-        }, headers=self.headers)
+        result = self.client.post(
+            path,
+            json={
+                "rendered_before": full["rendered_before"],
+                "selection": full["selection"],
+            },
+            headers=self.headers,
+        )
         self.assertEqual(result.status_code, 200, result.text)
         self.assertEqual(result.json()["deleted_clips"], 1)
         self.assertTrue(self.store.path_for(shared["id"]).exists())
@@ -346,11 +365,18 @@ class OwnerWorkflowTests(unittest.TestCase):
                 (revision,),
             ).fetchone()
             assert new is not None
-            connection.execute("UPDATE runs SET current_revision_id=%s WHERE id=%s", (new["id"], run))
+            connection.execute(
+                "UPDATE runs SET current_revision_id=%s WHERE id=%s", (new["id"], run)
+            )
 
-        stale = self.client.post(path, json={
-            "rendered_before": preview["rendered_before"], "selection": preview["selection"],
-        }, headers=self.headers)
+        stale = self.client.post(
+            path,
+            json={
+                "rendered_before": preview["rendered_before"],
+                "selection": preview["selection"],
+            },
+            headers=self.headers,
+        )
         self.assertEqual(stale.status_code, 409)
         self.assertEqual(self.client.get(f"/v1/clips/{run}", headers=self.headers).status_code, 200)
         self.assertTrue(self.store.path_for(video["id"]).exists())
