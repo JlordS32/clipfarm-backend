@@ -59,6 +59,13 @@ def layout_preview_source(db: Database, store: FilesystemArtifactStore) -> Previ
 def create_app(settings: ServiceSettings, database: Database | None = None) -> FastAPI:
     if len(settings.api_token) < MINIMUM_TOKEN_LENGTH:
         raise ValueError("API token must contain at least 32 characters")
+    previous = settings.api_token_previous
+    if previous is not None and (
+        len(previous) < MINIMUM_TOKEN_LENGTH or previous == settings.api_token
+    ):
+        raise ValueError(
+            "CLIPFARM_API_TOKEN_PREVIOUS must be another token of at least 32 characters"
+        )
     owned_database = database is None
     db = database if database is not None else Database(settings.database_url)
     try:
@@ -81,7 +88,10 @@ def create_app(settings: ServiceSettings, database: Database | None = None) -> F
 
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     app.add_middleware(
-        OwnerBoundary, token=settings.api_token, upload_limit_bytes=settings.upload_limit_bytes
+        OwnerBoundary,
+        token=settings.api_token,
+        previous_token=settings.api_token_previous,
+        upload_limit_bytes=settings.upload_limit_bytes,
     )
 
     @app.exception_handler(LookupError)
@@ -132,8 +142,11 @@ def create_app(settings: ServiceSettings, database: Database | None = None) -> F
             record_event(connection, None, "editorial_provider_checked", {"provider": provider})
 
     register_editorial_provider_routes(
-        app, queue.account_statuses, editorial_runtimes_by_provider(),
-        publish_editorial_check, queue.switch_credential_mode,
+        app,
+        queue.account_statuses,
+        editorial_runtimes_by_provider(),
+        publish_editorial_check,
+        queue.switch_credential_mode,
     )
     live_settings = LiveSettings.from_env(settings)
     register_stream_routes(

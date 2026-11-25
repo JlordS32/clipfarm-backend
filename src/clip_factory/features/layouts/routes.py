@@ -4,13 +4,14 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Annotated, Any
 
-from fastapi import FastAPI, Query, Response
+from fastapi import FastAPI, HTTPException, Query, Response
 
 from clip_factory.features.processing import (
     NormalizedRectangle,
     extract_source_frame,
     render_layout_still,
 )
+from clip_factory.infrastructure.concurrency import ConcurrencyLimit, ConcurrencyLimitReached
 
 from .contracts import MAXIMUM_PREVIEW_OFFSET_MS, LayoutCreate, LayoutPreviewRequest, LayoutUpdate
 from .store import LayoutStore
@@ -26,6 +27,10 @@ def register_layout_routes(
     sanitize: Callable[[Any], Any],
     preview_source: PreviewSource,
 ) -> None:
+    # Each preview or frame runs ffmpeg inside the request, so only a couple run at once.
+    renders = ConcurrencyLimit(2)
+    busy = HTTPException(status_code=429, detail="Preview busy", headers={"Retry-After": "2"})
+
     @app.get("/v1/layouts")
     def list_layouts() -> Any:
         return sanitize(layouts.list())
@@ -39,13 +44,16 @@ def register_layout_routes(
         source, webcam = preview_source(request.scan_id) if request.scan_id else (None, None)
         with tempfile.TemporaryDirectory(prefix="layout-preview-") as scratch:
             try:
-                still = render_layout_still(
-                    request.spec,
-                    Path(scratch) / "preview.png",
-                    source=source,
-                    webcam=webcam,
-                    at_ms=request.at_ms,
-                )
+                with renders.slot():
+                    still = render_layout_still(
+                        request.spec,
+                        Path(scratch) / "preview.png",
+                        source=source,
+                        webcam=webcam,
+                        at_ms=request.at_ms,
+                    )
+            except ConcurrencyLimitReached:
+                raise busy from None
             except (subprocess.SubprocessError, OSError):
                 raise ValueError("The preview could not be rendered") from None
             return Response(content=still.read_bytes(), media_type="image/png")
@@ -58,9 +66,12 @@ def register_layout_routes(
         source = preview_source(scan_id)[0] if scan_id else None
         with tempfile.TemporaryDirectory(prefix="layout-frame-") as scratch:
             try:
-                frame = extract_source_frame(
-                    Path(scratch) / "frame.png", source=source, at_ms=at_ms
-                )
+                with renders.slot():
+                    frame = extract_source_frame(
+                        Path(scratch) / "frame.png", source=source, at_ms=at_ms
+                    )
+            except ConcurrencyLimitReached:
+                raise busy from None
             except (subprocess.SubprocessError, OSError):
                 raise ValueError("The frame could not be read") from None
             return Response(content=frame.read_bytes(), media_type="image/png")

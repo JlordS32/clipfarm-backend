@@ -19,6 +19,7 @@ Use the actual database credentials in place of the example. The `clipfarm` serv
 |---|---|
 | `CLIPFARM_DATABASE_URL` | Required PostgreSQL connection string |
 | `CLIPFARM_API_TOKEN` | Required for API startup, at least 32 characters |
+| `CLIPFARM_API_TOKEN_PREVIOUS` | Optional. A second accepted token while clients move to a rotated one, at least 32 characters and different from the current token. Remove it once rotation is done; see [rotating the token](setup.md#rotating-the-api-token) |
 | `CLIPFARM_API_PORT` | Loopback API port, defaults to `8000` |
 | `CLIPFARM_ARTIFACT_ROOT` | `~/.clipfarm/artifacts` |
 | `CLIPFARM_WORK_ROOT` | `~/.clipfarm/work` |

@@ -4,10 +4,11 @@ from collections.abc import AsyncIterator
 from time import monotonic
 from typing import Annotated, Any
 
-from fastapi import FastAPI, Header, Query
+from fastapi import FastAPI, Header, HTTPException, Query
 from starlette.concurrency import run_in_threadpool
 from starlette.responses import StreamingResponse
 
+from clip_factory.infrastructure.concurrency import ConcurrencyLimit, ConcurrencyLimitReached
 from clip_factory.infrastructure.database import Database
 
 from .feed import ChangeFeed
@@ -17,6 +18,8 @@ POLL_SECONDS = 1.0
 HEARTBEAT_SECONDS = 15.0
 CONNECTION_LIFETIME_SECONDS = 60.0
 RECONNECT_MILLISECONDS = 1000
+# A few dashboard tabs need a stream each; more than this is runaway reconnects or abuse.
+MAXIMUM_STREAMS = 8
 
 
 def _frame(event: str, cursor: int, data: dict[str, Any]) -> str:
@@ -43,6 +46,17 @@ async def stream_frames(feed: ChangeFeed, cursor: int) -> AsyncIterator[str]:
 
 def register_event_stream_routes(app: FastAPI, database: Database) -> None:
     feed = ChangeFeed(database)
+    # A slot outlives a connection by a margin, so one that never released still frees itself.
+    streams = ConcurrencyLimit(
+        MAXIMUM_STREAMS, lease_seconds=CONNECTION_LIFETIME_SECONDS + HEARTBEAT_SECONDS
+    )
+
+    async def held_stream(cursor: int, key: object) -> AsyncIterator[str]:
+        try:
+            async for frame in stream_frames(feed, cursor):
+                yield frame
+        finally:
+            streams.release(key)
 
     @app.get("/v1/events/stream")
     async def event_stream(
@@ -54,8 +68,14 @@ def register_event_stream_routes(app: FastAPI, database: Database) -> None:
         cursor = last_event_id if last_event_id is not None else after
         if cursor is None:
             cursor = await run_in_threadpool(feed.tail)
+        try:
+            key = streams.acquire()
+        except ConcurrencyLimitReached:
+            raise HTTPException(
+                status_code=429, detail="Too many event streams", headers={"Retry-After": "5"}
+            ) from None
         return StreamingResponse(
-            stream_frames(feed, cursor),
+            held_stream(cursor, key),
             media_type="text/event-stream",
             headers={"Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no"},
         )

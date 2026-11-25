@@ -21,6 +21,7 @@ DEFAULT_QUEUE_POLICY = QueuePolicy()
 class ServiceSettings:
     database_url: str = field(repr=False)
     api_token: str = field(default="", repr=False)
+    api_token_previous: str | None = field(default=None, repr=False)
     artifact_root: Path = field(default_factory=lambda: Path.home() / ".clipfarm" / "artifacts")
     work_root: Path = field(default_factory=lambda: Path.home() / ".clipfarm" / "work")
     host: str = "127.0.0.1"
@@ -86,6 +87,7 @@ class ServiceSettings:
         return cls(
             database_url=dsn,
             api_token=os.getenv("CLIPFARM_API_TOKEN", ""),
+            api_token_previous=os.getenv("CLIPFARM_API_TOKEN_PREVIOUS") or None,
             port=int(os.getenv("CLIPFARM_API_PORT", str(defaults.port))),
             artifact_root=Path(os.getenv("CLIPFARM_ARTIFACT_ROOT", str(defaults.artifact_root)))
             .expanduser()
