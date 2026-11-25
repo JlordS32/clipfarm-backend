@@ -15,6 +15,7 @@ dependencies = [
     "filelock>=4.2.12",
     "keyring>=25.7.0",
     "numpy>=2.5.5",
+    "openai>=3.59.0",
     "opencv-python-headless>=4.13,<5",
     "psycopg[binary,pool]>=3.3.9",
     "pydantic>=2.14.4",

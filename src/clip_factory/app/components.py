@@ -13,18 +13,21 @@ from clip_factory.features.detection import (
     ScoreRanker,
 )
 from clip_factory.features.editorial import (
-    ANTHROPIC_API_PROVIDER,
-    ANTHROPIC_API_RUNTIME,
+    API_FAMILIES,
     CLAUDE_PROVIDER,
     CLAUDE_RUNTIME,
     CODEX_PROVIDER,
     RUNTIME_POLICY_VERSION,
     AnthropicApiAgent,
+    ApiUsageLedger,
     ClaudeAgent,
     CodexAgent,
     CredentialMode,
     EditorialAgent,
+    OpenAiApiAgent,
     anthropic_api_key,
+    api_credentials,
+    api_model,
 )
 from clip_factory.features.processing import (
     FFMPEG_RENDERER_ID,
@@ -105,7 +108,7 @@ def _claude_agent(
     return ClaudeAgent(model, max_calls=max_calls, credential_mode=credential_mode)
 
 
-def _anthropic_api_agent(
+def _api_agent(
     model: str,
     max_calls: int,
     credential_mode: CredentialMode | None,
@@ -113,9 +116,34 @@ def _anthropic_api_agent(
     *,
     secrets: SecretStore | None = None,
 ) -> EditorialAgent:
-    # Without a store (offline tools) the agent reports a missing key instead of calling the API.
-    key = anthropic_api_key(secrets) if secrets is not None else lambda: None
-    return AnthropicApiAgent(model, key, max_calls=max_calls)
+    """An API editor with the owner's key and the monthly token guard, for any API family."""
+    found = api_model(model)
+    if found is None:
+        raise ValueError("API editorial runtime requires an api: model")
+    family = found[0]
+    # Without a store (offline tools) the agent reports missing credentials instead of calling the API.
+    if secrets is None:
+        return (
+            AnthropicApiAgent(model, lambda: None, max_calls=max_calls)
+            if family.group == "anthropic"
+            else OpenAiApiAgent(model, lambda: None, max_calls=max_calls)
+        )
+    ledger = ApiUsageLedger(secrets.db)
+    if family.group == "anthropic":
+        return AnthropicApiAgent(
+            model,
+            anthropic_api_key(secrets),
+            max_calls=max_calls,
+            guard=ledger.guard,
+            record=ledger.record,
+        )
+    return OpenAiApiAgent(
+        model,
+        api_credentials(secrets, family.group),
+        max_calls=max_calls,
+        guard=ledger.guard,
+        record=ledger.record,
+    )
 
 
 @dataclass(frozen=True)
@@ -143,7 +171,10 @@ class ComponentRegistry:
             {
                 RUNTIME_POLICY_VERSION: RuntimeEntry(CODEX_PROVIDER, _codex_agent),
                 CLAUDE_RUNTIME: RuntimeEntry(CLAUDE_PROVIDER, _claude_agent),
-                ANTHROPIC_API_RUNTIME: RuntimeEntry(ANTHROPIC_API_PROVIDER, _anthropic_api_agent),
+                **{
+                    family.runtime: RuntimeEntry(family.provider, _api_agent)
+                    for family in API_FAMILIES.values()
+                },
             }
         )
     )

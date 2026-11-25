@@ -246,6 +246,7 @@ class SecretStore:
                 "name": item.name,
                 "label": item.label,
                 "secret": item.secret,
+                "optional": item.optional,
                 "configured": row is not None,
             }
             if row is not None:
@@ -255,11 +256,15 @@ class SecretStore:
                 if not item.secret and key is not None:
                     shown["value"] = unseal(key, row["name"], row["nonce"], row["ciphertext"])
             fields.append(shown)
-        managed = [
-            {"name": name, "configured": True, "expires_at": row["expires_at"]}
-            for name in group.managed
-            if (row := rows.get(group.stored_name(name))) is not None
-        ]
+        managed = []
+        for name in group.managed:
+            row = rows.get(group.stored_name(name))
+            if row is None:
+                continue
+            entry: Row = {"name": name, "configured": True, "expires_at": row["expires_at"]}
+            if name in group.public_managed and key is not None:
+                entry["value"] = unseal(key, row["name"], row["nonce"], row["ciphertext"])
+            managed.append(entry)
         first = rows.get(group.stored_name(group.fields[0].name))
         return {
             "group": group.name,

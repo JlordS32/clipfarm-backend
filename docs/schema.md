@@ -486,6 +486,28 @@ Singleton row proving which master key sealed the secrets, without storing it.
 
 Saving a group writes every field and its managed values in one transaction, after the provider check passed. Renewal of a managed value takes a PostgreSQL advisory lock on its name, so one process renews it across machines.
 
+## API editor usage (`editorial` feature)
+
+Migration 028.
+
+### `api_usage`
+
+| Column | Type | Notes |
+|---|---|---|
+| `provider`, `month` | text, date; PK | Admission provider (`openai-api` and so on) and the first day of the UTC month |
+| `calls` | integer | Calls that returned a response, including ones whose result was then refused |
+| `input_tokens`, `output_tokens` | bigint | As reported by the provider |
+| `cost_usd` | numeric(14,6), nullable | Only where the provider reports a charge (OpenRouter) |
+| `updated_at` | timestamptz | |
+
+### `api_token_limits`
+
+| Column | Type | Notes |
+|---|---|---|
+| `provider` | text PK | |
+| `monthly_tokens` | bigint, check `> 0` | Input plus output tokens allowed per UTC month. No row means no limit |
+| `updated_at` | timestamptz | |
+
 ## Process heartbeats (`processes` feature)
 
 ### `process_heartbeats`

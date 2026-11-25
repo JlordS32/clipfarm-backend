@@ -32,7 +32,10 @@ class SecretService:
         # Fields left out keep their stored value, so one credential can be replaced on its own.
         given = {name: validated_value(group, name, value) for name, value in values.items()}
         stored = self._stored(group) if set(given) != set(group.field_names()) else {}
-        complete = {name: given.get(name) or stored.get(name, "") for name in group.field_names()}
+        complete = {
+            name: given[name] if name in given else stored.get(name, "")
+            for name in group.field_names()
+        }
         for name, value in complete.items():
             validated_value(group, name, value)
         outcome = self._check(group, complete)

@@ -49,6 +49,9 @@ All successful responses are 200 unless specified.
 | POST   | `/v1/secrets/{group}`           | Check credentials with their provider, then store them encrypted; 409 with a reason when the check fails |
 | POST   | `/v1/secrets/{group}/check`     | Re-run the check against the stored credentials |
 | DELETE | `/v1/secrets/{group}`           | Remove a group's stored credentials, including backend-managed tokens; returns the group's now-empty status |
+| GET    | `/v1/editorial/api-usage`       | Calls, tokens, reported cost and monthly token limit per API editor provider, this calendar month (UTC) |
+| POST   | `/v1/editorial/api-usage/{group}/limit` | Set (`{"monthly_tokens": 500000}`) or clear (`null`) a provider's monthly token limit |
+| POST   | `/v1/editorial/probe`           | Paid: one editorial select on a tiny fixed sample moment with `{"model": "api:..."}` |
 | GET    | `/v1/jobs`                      | Run array; optional `profile_id`                                                      |
 | GET    | `/v1/jobs/{run_id}`             | Run with stage jobs and invocation records                                            |
 | POST   | `/v1/jobs/{run_id}/cancel`      | Updated run                                                                           |
@@ -189,6 +192,19 @@ Provider credentials are pasted in Night Studio and stored encrypted; they are n
 |---|---|---|---|
 | `twitch` | `client_id` (shown), `client_secret` | Obtain an app access token with the pair (client credentials flow), then one Helix read with it | `app_token`, renewed by the backend an hour before expiry or after Helix refuses it |
 | `anthropic` | `api_key` | List the key's active models (no charge); at least one must accept images and structured output | `models`, the editor-capable models, refreshed by each check |
+| `openai` | `api_key` | List the key's models; chat model families (`gpt-4` and later, `chatgpt-`, `o1` and later) are kept, and audio, realtime, image, search, embedding, moderation and legacy models are left out, because OpenAI's listing carries no capabilities | `models` |
+| `openrouter` | `api_key` | The key endpoint must accept the key; then the public listing is filtered to models with image input and `structured_outputs` or `response_format` | `models` |
+| `compatible` | `base_url` (shown, `http` or `https`), `api_key` (optional) | List the server's models. None is selectable yet: a model joins the catalogue only after it passes `POST /v1/editorial/probe` | `models` (discovered), `probed` (selectable) |
+
+Model lists in `managed` entries return their JSON `value`; they are not secret.
+
+### API editors
+
+API models run through their provider's SDK with the owner's key: `anthropic` through the Anthropic SDK, and `openai`, `openrouter` and `compatible` through the OpenAI SDK's chat completions with a JSON schema response format. The reply is validated against the editor's schema in code before use. Each call records its tokens (and OpenRouter's reported US-dollar cost) for the month. When a provider has a monthly token limit and this month's tokens reach it, the job waits with `waiting_quota` and the reason "Monthly API token limit reached", like an exhausted subscription; raise the limit and resume the account, or wait for the next month. An API editor never stands in for another provider.
+
+`GET /v1/editorial/api-usage` returns `providers`: for each of `anthropic`, `openai`, `openrouter` and `compatible`, its `group`, admission `provider`, `label`, `calls`, `input_tokens`, `output_tokens`, `cost_usd` (null unless the provider reports it) and `monthly_token_limit` (null for none). Setting a limit for an unknown group is 404; a limit below 1 is 422.
+
+`POST /v1/editorial/probe` costs one small model call and is never automatic. It returns `{"ok": true, "model", "message", "usage"}` when the model returned a valid decision, or `{"ok": false, "model", "message"}` with the provider's refusal; a passing compatible-endpoint model becomes selectable. A model not listed for a saved, checked key is 404.
 
 A 409 with a key message (for example "This machine has no secrets key") means this machine cannot read the store; see [service setup](service-setup.md#stored-credentials).
 

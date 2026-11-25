@@ -17,6 +17,8 @@ class SecretField:
     name: str
     label: str
     secret: bool = True
+    # An optional field may be saved empty, such as the key of a local model server.
+    optional: bool = False
 
 
 @dataclass(frozen=True)
@@ -27,6 +29,8 @@ class SecretGroup:
     label: str
     fields: tuple[SecretField, ...]
     managed: tuple[str, ...] = ()
+    # Managed values that are not secret (model lists) and may be shown to the owner.
+    public_managed: tuple[str, ...] = ()
 
     def stored_name(self, field_name: str) -> str:
         return f"{self.name}.{field_name}"
@@ -56,6 +60,32 @@ SECRET_GROUPS: dict[str, SecretGroup] = {
             "Anthropic API",
             (SecretField("api_key", "API key"),),
             managed=("models",),
+            public_managed=("models",),
+        ),
+        SecretGroup(
+            "openai",
+            "OpenAI API",
+            (SecretField("api_key", "API key"),),
+            managed=("models",),
+            public_managed=("models",),
+        ),
+        SecretGroup(
+            "openrouter",
+            "OpenRouter",
+            (SecretField("api_key", "API key"),),
+            managed=("models",),
+            public_managed=("models",),
+        ),
+        SecretGroup(
+            "compatible",
+            "OpenAI-compatible endpoint",
+            (
+                SecretField("base_url", "Base URL", secret=False),
+                SecretField("api_key", "API key", optional=True),
+            ),
+            # Discovered models, and the ones that passed a sample-moment test and may be selected.
+            managed=("models", "probed"),
+            public_managed=("models", "probed"),
         ),
     )
 }
@@ -89,8 +119,11 @@ SecretChecker = Callable[[dict[str, str]], CheckOutcome]
 
 
 def validated_value(group: SecretGroup, field_name: str, value: str) -> str:
-    label = next(item.label for item in group.fields if item.name == field_name)
+    spec = next(item for item in group.fields if item.name == field_name)
+    label = spec.label
     clean = value.strip()
+    if not clean and spec.optional:
+        return ""
     if not clean:
         raise SecretRefused(f"{group.label} {label.lower()} is required")
     if len(clean) > MAXIMUM_SECRET_LENGTH or not CREDENTIAL_TEXT.fullmatch(clean):

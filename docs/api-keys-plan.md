@@ -1,7 +1,7 @@
 
 # API keys and LLM API editors (proposed)
 
-Status: phase 1 (secret store and Twitch) implemented on 25 November 2026; phase 2 (Anthropic API editor) implemented on 26 November 2026; phases 3-4 proposed.
+Status: implemented. Phase 1 (secret store and Twitch) on 25 November 2026; phases 2-4 (Anthropic, OpenAI, OpenRouter and compatible editors, spending guard, sample-moment test) on 26 November 2026. Decision: the spending guard limits tokens per month rather than dollars, because only OpenRouter reports a charge and a price table would drift; OpenRouter's reported cost is shown alongside.
 
 ## Goal
 

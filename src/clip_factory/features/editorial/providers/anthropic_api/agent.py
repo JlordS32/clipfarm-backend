@@ -11,7 +11,7 @@ from pydantic import BaseModel, ValidationError
 
 from ...contracts import Decision, EvidencePacket, PreviewAssessment
 from ...instructions import EDITORIAL_INSTRUCTIONS
-from ...models import ANTHROPIC_API_RUNTIME, anthropic_api_model
+from ...models import ANTHROPIC_API_PROVIDER, ANTHROPIC_API_RUNTIME, anthropic_api_model
 from ...runtime import EditorialBudgetExhausted, EditorialFailure
 from ..claude.agent import packet_content
 
@@ -71,12 +71,17 @@ class AnthropicApiAgent:
         max_calls: int = DEFAULT_CALL_BUDGET,
         timeout_seconds: int = CALL_TIMEOUT_SECONDS,
         client_factory: ClientFactory = default_client,
+        guard: Callable[[str], None] | None = None,
+        record: Callable[[str, dict[str, Any]], None] | None = None,
     ) -> None:
         self.model = model
         self.api_key = api_key
         self.max_calls = max_calls
         self.timeout_seconds = timeout_seconds
         self.client_factory = client_factory
+        # Spend controls: guard refuses a call over the monthly limit; record counts what each call used.
+        self.guard = guard
+        self.record = record
         self.calls = 0
         self.executions: list[dict[str, object]] = []
 
@@ -116,6 +121,8 @@ class AnthropicApiAgent:
                 state="auth_required",
                 ambiguous=False,
             )
+        if self.guard is not None:
+            self.guard(ANTHROPIC_API_PROVIDER)
         self.calls += 1
         number = self.calls
         directory.mkdir(parents=True, exist_ok=True)
@@ -151,6 +158,8 @@ class AnthropicApiAgent:
                 for field in TOKEN_FIELDS
                 if isinstance(value := getattr(usage, field, None), int)
             }
+            if self.record is not None:
+                self.record(ANTHROPIC_API_PROVIDER, metadata["usage"])  # type: ignore[arg-type]
             if response.stop_reason == "refusal":
                 raise EditorialFailure("Anthropic declined the editorial request", ambiguous=False)
             parsed = response.parsed_output

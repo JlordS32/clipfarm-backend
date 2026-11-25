@@ -8,6 +8,7 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from starlette.responses import JSONResponse
 
+from clip_factory.app.api_probe import api_model_probe
 from clip_factory.app.components import (
     editorial_runtimes_by_provider,
     provider_for_runtime,
@@ -28,7 +29,12 @@ from clip_factory.features.api import (
 from clip_factory.features.clips import ClipReviews, register_edit_routes
 from clip_factory.features.credentials import SecretService, SecretStore, register_secret_routes
 from clip_factory.features.editorial import (
+    ApiUsageLedger,
     anthropic_checker,
+    compatible_checker,
+    openai_checker,
+    openrouter_checker,
+    register_api_editor_routes,
     register_editorial_provider_routes,
     stored_api_models,
 )
@@ -230,9 +236,19 @@ def create_app(settings: ServiceSettings, database: Database | None = None) -> F
     secrets = SecretStore(db)
     register_secret_routes(
         app,
-        SecretService(secrets, {"twitch": twitch_checker(), "anthropic": anthropic_checker()}),
+        SecretService(
+            secrets,
+            {
+                "twitch": twitch_checker(),
+                "anthropic": anthropic_checker(),
+                "openai": openai_checker(),
+                "openrouter": openrouter_checker(),
+                "compatible": compatible_checker(),
+            },
+        ),
         public_data,
     )
+    register_api_editor_routes(app, ApiUsageLedger(db), api_model_probe(secrets), public_data)
     register_settings_routes(
         app,
         SettingsStore(db),
