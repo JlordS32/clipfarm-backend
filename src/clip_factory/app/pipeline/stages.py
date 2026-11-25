@@ -29,6 +29,8 @@ from clip_factory.features.editorial import (
     Decision,
     EditorialAgent,
     EditorialDisabled,
+    EvidencePacket,
+    as_picked_decision,
     validate_decision,
     with_recording_box,
 )
@@ -51,7 +53,7 @@ from clip_factory.features.processing import (
     Word,
     validate_render,
 )
-from clip_factory.features.scans import recording_clip_layout
+from clip_factory.features.scans import recording_clip_layout, recording_display_name
 from clip_factory.features.storage import FilesystemArtifactStore
 
 
@@ -157,7 +159,48 @@ class StageActions:
         }
         if fetched:
             result["fetched_source"] = fetched
+        if self._renders_as_picked() and (picked := self._as_picked(prepared.packet)) is not None:
+            result.update(picked)
+            return result, "render"
         return result, "select"
+
+    def _renders_as_picked(self) -> bool:
+        """With the AI editor off, a moment the owner chose renders as picked. Live capture has no owner pick, so its
+        moments keep waiting for the editor instead of becoming unjudged clips."""
+        return (
+            not self.settings.editorial_enabled
+            and "capture_context" not in self.claim["source_metadata"]
+        )
+
+    def _as_picked(self, packet: EvidencePacket) -> dict[str, Any] | None:
+        metadata = self.claim["source_metadata"]
+        origin = metadata.get("origin") if isinstance(metadata.get("origin"), dict) else {}
+        window = metadata.get("video_link") if isinstance(metadata.get("video_link"), dict) else {}
+        anchor = origin.get("anchor_ms")
+        title = None
+        if isinstance(origin.get("scan_id"), str):
+            with self.queue.db.connection() as connection:
+                title = recording_display_name(connection, origin["scan_id"])
+        credit = metadata.get("credit") if isinstance(metadata.get("credit"), dict) else {}
+        try:
+            decision = as_picked_decision(
+                packet,
+                title or str(credit.get("creator") or ""),
+                anchor - int(window.get("start_ms") or 0) if isinstance(anchor, int) else None,
+            )
+        except ValueError:
+            # Nothing sampled to anchor the edit on; the run waits for the editor as it did before.
+            return None
+        result: dict[str, Any] = {
+            "decision": decision.model_dump(),
+            "disposition": decision.disposition,
+            "editorial_mode": "off",
+        }
+        verdicts = verdict_history(self.context, result)
+        # No editor judged it, so the verdict says how the clip was made rather than claiming a selection.
+        verdicts[-1] = {**verdicts[-1], "stage": "as_picked"}
+        result["verdicts"] = verdicts
+        return result
 
     def _agent(self) -> EditorialAgent:
         if not self.settings.editorial_enabled:
@@ -179,6 +222,9 @@ class StageActions:
 
     def select(self) -> tuple[dict[str, Any], str | None]:
         packet = self.artifacts.packet(self.context["packet_artifact_id"])
+        # Runs prepared before the editor was switched off render as picked instead of staying blocked.
+        if self._renders_as_picked() and (picked := self._as_picked(packet)) is not None:
+            return picked, "render"
         try:
             agent = self._agent()
         except InvocationBudgetExhausted:
@@ -242,7 +288,15 @@ class StageActions:
             "decision": decision.model_dump(),
             "layout_spec": spec.model_dump() if spec is not None else None,
             "preview_packet_artifact_id": self.artifacts.persist_packet(preview, "preview.json"),
-        }, "assess"
+            **self._after_render(),
+        }, self._stage_after_render()
+
+    def _stage_after_render(self) -> str | None:
+        # A clip rendered as picked has no editor to assess it; the owner reviews it directly.
+        return None if self.context.get("editorial_mode") == "off" else "assess"
+
+    def _after_render(self) -> dict[str, Any]:
+        return {"disposition": "ready_for_review"} if self._stage_after_render() is None else {}
 
     def render_owner_edit(self) -> dict[str, Any]:
         packet = with_recording_box(

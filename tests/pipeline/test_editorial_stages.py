@@ -53,6 +53,8 @@ class EditorialStageTests(unittest.TestCase):
             "lease_token": "lease",
             "context": context,
             "snapshot": {"model": "m"},
+            # A live capture run: with the editor off it waits instead of rendering as picked.
+            "source_metadata": {"capture_context": {"session_id": "s"}},
         }
         actions = StageActions(self.queue, settings, claim, root / "work")  # type: ignore[arg-type]
         actions.components = ComponentConfig()
@@ -86,7 +88,7 @@ class EditorialStageTests(unittest.TestCase):
         )
         self.agent.select.assert_not_called()
 
-    def test_editorial_switched_off_refuses_before_reserving(self) -> None:
+    def test_editorial_switched_off_holds_live_moments_before_reserving(self) -> None:
         with self.assertRaises(EditorialDisabled):
             self.actions({"packet_artifact_id": "a"}, enabled=False).select()
         self.queue.reserve_invocation.assert_not_called()

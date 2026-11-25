@@ -1,4 +1,5 @@
 from .accounts import CLAUDE_PROVIDER, EDITORIAL_ACCOUNTS
+from .as_picked import AS_PICKED_REASON, as_picked_decision
 from .contracts import (
     Decision,
     EditorialAgent,
@@ -21,6 +22,7 @@ from .runtime import (
 )
 
 __all__ = [
+    "AS_PICKED_REASON",
     "CLAUDE_MODELS",
     "CLAUDE_PROVIDER",
     "CLAUDE_RUNTIME",
@@ -38,6 +40,7 @@ __all__ = [
     "EvidencePacket",
     "PreviewAssessment",
     "SourceFrameReference",
+    "as_picked_decision",
     "editorial_runtime_for_model",
     "register_editorial_provider_routes",
     "reported_failure",

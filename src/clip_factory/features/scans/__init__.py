@@ -11,6 +11,7 @@ from .contracts import (
     preview_url,
 )
 from .merging import merge_proposals
+from .naming import recording_display_name
 from .routes import register_scan_routes
 from .scanner import AudioFetcher, RecordingScanner
 from .service import ScanService
@@ -33,6 +34,7 @@ __all__ = [
     "merge_proposals",
     "preview_url",
     "recording_clip_layout",
+    "recording_display_name",
     "recording_webcam_box",
     "register_scan_routes",
     "remember_detected_webcam_box",

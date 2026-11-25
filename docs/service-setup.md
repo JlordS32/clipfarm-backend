@@ -28,7 +28,7 @@ Use the actual database credentials in place of the example. The `clipfarm` serv
 | `CLIPFARM_MAX_RUNNING_PREPARE` | `1`; shared live preparation slots |
 | `CLIPFARM_MAX_RUNNING_RENDER` | `1`; shared live render slots |
 | `CLIPFARM_MAX_RUNNING_MEDIA` | `2`; combined media slots, separate from model admission |
-| `CLIPFARM_EDITORIAL_ENABLED` | `false`; real editorial admission remains explicitly gated pending remaining acceptance |
+| `CLIPFARM_EDITORIAL_ENABLED` | `false`. On, the AI editor selects and assesses each clip. Off, moments the owner picked (and time-range imports) render as picked with no model call, and moments from live capture wait for the editor. Saved from Settings once changed there |
 | `CLIPFARM_DEFAULT_MODEL` | `gpt-5.6-sol`; model the UI preselects for new scans |
 | `CLIPFARM_CODEX_HOME` | Optional dedicated Codex profile directory. Use an absolute path or a path starting with `~/` |
 | `CLIPFARM_CLAUDE_CONFIG_DIR` | Optional dedicated Claude Code profile directory. Use an absolute path or a path starting with `~/` |
@@ -94,7 +94,7 @@ In a separate configured terminal:
 clipfarm worker --once
 ```
 
-`--once` processes at most one claimed stage, not an entire clip. Run the worker continuously without this option to process eligible stages. The stages are `prepare`, `select`, `render` and `assess`. With editorial disabled, prepare can run while model stages remain visibly blocked. Enabling real model work is a separate decision after remaining quality and operational acceptance checks; the integration tests use substitute editorial behavior and make no paid model calls.
+`--once` processes at most one claimed stage, not an entire clip. Run the worker continuously without this option to process eligible stages. The stages are `prepare`, `select`, `render` and `assess`. With editorial disabled, owner-picked moments go from `prepare` straight to `render` as picked: the whole window up to 60 seconds (centred on the peak when longer), the recording's name as title, the layout preference and transcript captions, then straight to review. Live capture moments keep waiting at `select`, visibly blocked. Enabling real model work is a separate decision after remaining quality and operational acceptance checks; the integration tests use substitute editorial behavior and make no paid model calls.
 
 Worker attempts run in separate child processes. On Windows, stage startup uses a PID handshake and readiness gate before loading adapters, with direct base-interpreter launch preserving the virtual environment. This avoids venv redirector processes escaping per-stage containment. On Windows, a Job Object terminates the stage and its descendants when the supervising handle closes, including on worker exit. A native test verifies descendant cleanup on handle closure; this does not provide filesystem or network isolation. The parent renews the lease, checks cancellation and enforces a stage deadline. Models are not retained in a shared resident process across jobs. Completion requires the current lease token; a stale attempt cannot publish a database-visible winning result. Publishing the result and scheduling its successor happen transactionally. Files left by interrupted attempts need reconciliation/retention rather than being treated as successful output.
 

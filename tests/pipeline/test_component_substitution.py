@@ -439,7 +439,10 @@ class ComponentSubstitutionTests(unittest.TestCase):
         }
         workspace = self.root / "attempt"
         workspace.mkdir()
-        settings = ServiceSettings(database_url="unused", artifact_root=self.store.root)
+        # With the editor on, prepare hands the moment to selection.
+        settings = ServiceSettings(
+            database_url="unused", artifact_root=self.store.root, editorial_enabled=True
+        )
         self.assertNotEqual(settings.detector_id, TEST_CONFIG.detector_id)
         with (
             patch("clip_factory.app.components.DEFAULT_REGISTRY", fixture_registry()),
