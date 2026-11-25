@@ -14,6 +14,7 @@ Active documentation describes the current local backend. The Night Studio front
 | [Watch example](live-watch.example.json) | Sanitized channel configuration |
 | [Production setup (draft)](setup.md) | Proposed hosts, editorial CLIs, PostgreSQL, backups and network access for running beyond a development machine |
 | [Editorial providers plan](editorial-providers-plan.md) | Proposed: Claude beside Codex as the editor, and provider sign-in from Night Studio |
+| [API keys plan](api-keys-plan.md) | Proposed: encrypted keys pasted in Night Studio (Twitch first), and Anthropic, OpenAI and OpenRouter API editors with key checks |
 | [Framing](framing.md) | Conservative webcam-region estimation and supported layouts |
 | [Evaluation guide](evaluation-guide.md) | Existing-report analysis and explicit bounded evaluations |
 | [Editorial rubric](evaluation/editorial-rubric.md) | Independent labels and quality-review requirements |
