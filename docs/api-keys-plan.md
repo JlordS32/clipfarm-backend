@@ -66,6 +66,7 @@ Without a configured source, the store refuses writes with a setup message. It n
 | `anthropic.api_key` | Anthropic editor | List models through the Anthropic SDK, then confirm the chosen model |
 | `openai.api_key` | OpenAI editor | Retrieve the chosen model through the OpenAI SDK |
 | `openrouter.api_key` | OpenRouter editor | OpenRouter key endpoint, then the model's listing |
+| `compatible.base_url` + `compatible.api_key` | Custom OpenAI-compatible endpoint (Ollama, LM Studio, vLLM, Groq, Together, DeepSeek, xAI) | Saved as a pair; the key may be empty for local servers. List models at the base URL. The model must then pass the sample-moment probe before it can be selected, because these servers publish no capability data |
 
 The allow-list is code, not data. Arbitrary names are refused, so the store cannot become a general key-value dump.
 
@@ -93,8 +94,11 @@ One adapter per SDK, each implementing the same `select` / `assess` contract as 
 | Anthropic | `anthropic` | JSON schema output format | base64 image blocks (reuses the Claude adapter's frame encoder) |
 | OpenAI | `openai` | Responses API with a strict JSON schema | base64 data-URL image inputs |
 | OpenRouter | `openai` with OpenRouter's base URL | JSON schema response format, on models that list support | data-URL images |
+| Custom OpenAI-compatible | `openai` with the owner's base URL | JSON schema response format, proven by the probe | data-URL images |
 
-OpenRouter is OpenAI-compatible, so it shares the OpenAI adapter with a different base URL, headers and capability source. Anthropic stays on its own SDK.
+OpenRouter and custom endpoints are OpenAI-compatible, so they share the OpenAI adapter with a different base URL, headers and capability source. Anthropic stays on its own SDK.
+
+The custom base URL must be `http` or `https`. A local address (`localhost`, a private network) is allowed, because local model servers are the main use; this is an owner-only setting. The base URL is not secret and is shown in full.
 
 Shared rules, matching the CLI editors:
 
@@ -104,7 +108,7 @@ Shared rules, matching the CLI editors:
 - Runtime IDs `anthropic-api-v1`, `openai-api-v1` and `openrouter-api-v1` are recorded with each stage result, so later evaluation can tell API output from CLI output.
 - No automatic retries beyond the existing stage retry. No switching providers mid-job.
 
-Model IDs are namespaced so a model is never ambiguous between a subscription and the API: `api:anthropic/claude-sonnet-5-5`, `api:openai/<id>`, `api:openrouter/<vendor>/<model>`. Unprefixed IDs keep their current meaning (CLI runtimes).
+Model IDs are namespaced so a model is never ambiguous between a subscription and the API: `api:anthropic/claude-sonnet-5-5`, `api:openai/<id>`, `api:openrouter/<vendor>/<model>`, `api:compatible/<model>`. Unprefixed IDs keep their current meaning (CLI runtimes).
 
 ### 5. Spending guard
 
@@ -163,7 +167,7 @@ One install serving several people, each with their own keys, is a different mod
 
 1. **Secret store and Twitch.** Migration 027, `features/secrets`, the `keyring`, `file` and `env` master key sources, key check row, `init` / `export-key` / `import-key` / `rotate-key`, routes, Twitch client ID and secret with backend-managed app tokens, the environment variables removed, `clipfarm secrets import-env`, Settings "Keys" with Twitch. Tests: encrypt/decrypt round trip, associated-data mismatch, allow-list refusal, check failure stores nothing, values never appear in responses or logs, token refresh on expiry and on 401, one refresher under the lock.
 2. **Anthropic API editor.** Add the `anthropic` dependency, an adapter, the model allow-list, key check, and runtime and failure mapping. Tests use a stubbed SDK client: schema validation, failure states, budget, image encoding.
-3. **OpenAI and OpenRouter.** Add the `openai` dependency, one adapter with two configurations, the OpenRouter capability check from its model listing, and namespaced model IDs in the picker.
+3. **OpenAI, OpenRouter and custom endpoints.** Add the `openai` dependency, one adapter with three configurations, the OpenRouter capability check from its model listing, the required probe for custom endpoints, and namespaced model IDs in the picker.
 4. **Spending guard and live probe.** Cost recording, monthly budget, and the probe button.
 
 Each phase updates `docs/api.md`, `docs/schema.md`, `docs/setup.md` and the operational events list, and lands as its own commit.
