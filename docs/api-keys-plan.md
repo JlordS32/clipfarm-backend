@@ -1,6 +1,7 @@
+
 # API keys and LLM API editors (proposed)
 
-Status: phase 1 (secret store and Twitch) implemented on 25 November 2026; phases 2-4 proposed.
+Status: phase 1 (secret store and Twitch) implemented on 25 November 2026; phase 2 (Anthropic API editor) implemented on 26 November 2026; phases 3-4 proposed.
 
 ## Goal
 
@@ -31,12 +32,12 @@ A small feature with a typed public API: `put(name, value)`, `get(name) -> str |
 
 Where a machine reads the master key comes from a `MasterKeySource` contract, selected by `CLIPFARM_SECRETS_KEY_SOURCE` in validated configuration:
 
-| Source | Fits | Notes |
-|---|---|---|
-| `keyring` (default on desktops) | Windows (Credential Manager), macOS (Keychain), Linux desktops (Secret Service) | Protected by the OS login. Headless Linux usually has no Secret Service, so use another source there |
-| `file` | Linux servers, Docker and Kubernetes secrets, systemd credentials | `CLIPFARM_SECRETS_KEY_FILE` names a file. The backend refuses it if other users can read it (POSIX mode stricter than 0600; on Windows, an ACL check) |
-| `env` | Simple hosts, CI | `CLIPFARM_SECRETS_KEY` (base64). Weakest, because environments leak into process listings and crash reports |
-| Cloud KMS (later) | Cloud hosting | Envelope encryption: the KMS wraps the master key and the database holds only the wrapped copy. Fits AWS KMS, Google Cloud KMS and Azure Key Vault behind the same contract. Not built until cloud hosting is chosen |
+| Source                            | Fits                                                                            | Notes                                                                                                                                                                                                                |
+| --------------------------------- | ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `keyring` (default on desktops) | Windows (Credential Manager), macOS (Keychain), Linux desktops (Secret Service) | Protected by the OS login. Headless Linux usually has no Secret Service, so use another source there                                                                                                                 |
+| `file`                          | Linux servers, Docker and Kubernetes secrets, systemd credentials               | `CLIPFARM_SECRETS_KEY_FILE` names a file. The backend refuses it if other users can read it (POSIX mode stricter than 0600; on Windows, an ACL check)                                                              |
+| `env`                           | Simple hosts, CI                                                                | `CLIPFARM_SECRETS_KEY` (base64). Weakest, because environments leak into process listings and crash reports                                                                                                        |
+| Cloud KMS (later)                 | Cloud hosting                                                                   | Envelope encryption: the KMS wraps the master key and the database holds only the wrapped copy. Fits AWS KMS, Google Cloud KMS and Azure Key Vault behind the same contract. Not built until cloud hosting is chosen |
 
 Without a configured source, the store refuses writes with a setup message. It never generates a key into an unprotected file.
 
@@ -59,13 +60,13 @@ Without a configured source, the store refuses writes with a setup message. It n
 
 ### 2. Allowed secrets
 
-| Name | Used by | Check before accepting |
-|---|---|---|
-| `twitch.client_id` + `twitch.client_secret` | Twitch metadata, thumbnails | Saved as a pair. The backend requests an app access token with them (client credentials flow), then one Helix call (`GET /helix/users?login=twitch`) with that token must return 200 |
-| `twitch.app_token` | Helix calls | Not entered by anyone. Obtained and stored by the backend from the pair above |
-| `anthropic.api_key` | Anthropic editor | List models through the Anthropic SDK, then confirm the chosen model |
-| `openai.api_key` | OpenAI editor | Retrieve the chosen model through the OpenAI SDK |
-| `openrouter.api_key` | OpenRouter editor | OpenRouter key endpoint, then the model's listing |
+| Name                                             | Used by                                                                                    | Check before accepting                                                                                                                                                                                             |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `twitch.client_id` + `twitch.client_secret`  | Twitch metadata, thumbnails                                                                | Saved as a pair. The backend requests an app access token with them (client credentials flow), then one Helix call (`GET /helix/users?login=twitch`) with that token must return 200                             |
+| `twitch.app_token`                             | Helix calls                                                                                | Not entered by anyone. Obtained and stored by the backend from the pair above                                                                                                                                      |
+| `anthropic.api_key`                            | Anthropic editor                                                                           | List models through the Anthropic SDK, then confirm the chosen model                                                                                                                                               |
+| `openai.api_key`                               | OpenAI editor                                                                              | Retrieve the chosen model through the OpenAI SDK                                                                                                                                                                   |
+| `openrouter.api_key`                           | OpenRouter editor                                                                          | OpenRouter key endpoint, then the model's listing                                                                                                                                                                  |
 | `compatible.base_url` + `compatible.api_key` | Custom OpenAI-compatible endpoint (Ollama, LM Studio, vLLM, Groq, Together, DeepSeek, xAI) | Saved as a pair; the key may be empty for local servers. List models at the base URL. The model must then pass the sample-moment probe before it can be selected, because these servers publish no capability data |
 
 The allow-list is code, not data. Arbitrary names are refused, so the store cannot become a general key-value dump.
@@ -89,12 +90,12 @@ Results are stored in `check_result` with the time, so Settings can show "Checke
 
 One adapter per SDK, each implementing the same `select` / `assess` contract as `ClaudeAgent`:
 
-| Provider | SDK | Structured output | Images |
-|---|---|---|---|
-| Anthropic | `anthropic` | JSON schema output format | base64 image blocks (reuses the Claude adapter's frame encoder) |
-| OpenAI | `openai` | Responses API with a strict JSON schema | base64 data-URL image inputs |
-| OpenRouter | `openai` with OpenRouter's base URL | JSON schema response format, on models that list support | data-URL images |
-| Custom OpenAI-compatible | `openai` with the owner's base URL | JSON schema response format, proven by the probe | data-URL images |
+| Provider                 | SDK                                   | Structured output                                        | Images                                                          |
+| ------------------------ | ------------------------------------- | -------------------------------------------------------- | --------------------------------------------------------------- |
+| Anthropic                | `anthropic`                         | JSON schema output format                                | base64 image blocks (reuses the Claude adapter's frame encoder) |
+| OpenAI                   | `openai`                            | Responses API with a strict JSON schema                  | base64 data-URL image inputs                                    |
+| OpenRouter               | `openai` with OpenRouter's base URL | JSON schema response format, on models that list support | data-URL images                                                 |
+| Custom OpenAI-compatible | `openai` with the owner's base URL  | JSON schema response format, proven by the probe         | data-URL images                                                 |
 
 OpenRouter and custom endpoints are OpenAI-compatible, so they share the OpenAI adapter with a different base URL, headers and capability source. Anthropic stays on its own SDK.
 
@@ -136,19 +137,19 @@ The Settings page gets a "Keys" section:
 
 ### 8. Security summary
 
-| Threat | Mitigation |
-|---|---|
-| Database dump or backup leaks | Ciphertext only. The master key lives in the OS credential store or the host's secret mechanism |
-| A node with the wrong master key | Startup verifies the key against the key check row and refuses to decrypt or write |
-| Capture or render nodes compromised | They hold no master key and never receive decrypted keys |
-| Master key copied between machines | Only through `export-key` / `import-key` over standard input, never as a command argument or in logs |
-| Key shown back in UI or logs | Write-only API. `last_four` and fingerprint only. Log scrubbing redacts credential patterns and URL user information |
-| Browser compromise reads stored keys | No route returns them, and the browser never stores them |
-| Child processes inherit keys | Keys are decrypted only in-process for SDK calls and never put in a child environment |
-| Arbitrary or oversized writes | Fixed name allow-list, length bounds, owner token, rate limit |
-| Row swapping between secrets | Name bound as associated data in AES-GCM |
-| Silent paid usage | API editors only when chosen per model. No fallback from subscriptions. Optional monthly budget. Paid probe only on request |
-| Lost master key | Settings shows "Key store locked". The owner re-enters keys; the plan never tries to recover them |
+| Threat                               | Mitigation                                                                                                                  |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
+| Database dump or backup leaks        | Ciphertext only. The master key lives in the OS credential store or the host's secret mechanism                             |
+| A node with the wrong master key     | Startup verifies the key against the key check row and refuses to decrypt or write                                          |
+| Capture or render nodes compromised  | They hold no master key and never receive decrypted keys                                                                    |
+| Master key copied between machines   | Only through `export-key` / `import-key` over standard input, never as a command argument or in logs                    |
+| Key shown back in UI or logs         | Write-only API. `last_four` and fingerprint only. Log scrubbing redacts credential patterns and URL user information      |
+| Browser compromise reads stored keys | No route returns them, and the browser never stores them                                                                    |
+| Child processes inherit keys         | Keys are decrypted only in-process for SDK calls and never put in a child environment                                       |
+| Arbitrary or oversized writes        | Fixed name allow-list, length bounds, owner token, rate limit                                                               |
+| Row swapping between secrets         | Name bound as associated data in AES-GCM                                                                                    |
+| Silent paid usage                    | API editors only when chosen per model. No fallback from subscriptions. Optional monthly budget. Paid probe only on request |
+| Lost master key                      | Settings shows "Key store locked". The owner re-enters keys; the plan never tries to recover them                           |
 
 ### 9. Other people's installs and open source
 

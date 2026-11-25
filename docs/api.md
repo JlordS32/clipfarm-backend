@@ -156,7 +156,9 @@ Every clip of a recording shares one webcam box, because a streamer's cam does n
 
 ## Settings
 
-`GET /v1/settings` returns `operational`, `environment` and `editorial_models`. The catalogue additions advertise the supported Claude model IDs and labels. Existing Codex options are built into Night Studio.
+`GET /v1/settings` returns `operational`, `environment` and `editorial_models`. The catalogue additions advertise the supported Claude model IDs and labels, then any API models: those listed by the last passed check of a saved API key, such as `api:anthropic/claude-sonnet-5-5` labelled "Claude Sonnet 5.5 (Anthropic API)". Existing Codex options are built into Night Studio.
+
+Model identifiers in every request match `^[A-Za-z0-9][A-Za-z0-9._:/-]{0,159}$`. API models carry the `api:<provider>/` namespace, so they are never mistaken for a subscription CLI model. Saving an API model as `default_model` returns 409 unless its key is saved and its last check listed that model. API models are billed per token to the owner's key and are never used as a fallback for a subscription.
 
 | `operational` field | Meaning | Bounds |
 |---|---|---|
@@ -186,6 +188,7 @@ Provider credentials are pasted in Night Studio and stored encrypted; they are n
 | Group | Fields | Check | Managed |
 |---|---|---|---|
 | `twitch` | `client_id` (shown), `client_secret` | Obtain an app access token with the pair (client credentials flow), then one Helix read with it | `app_token`, renewed by the backend an hour before expiry or after Helix refuses it |
+| `anthropic` | `api_key` | List the key's active models (no charge); at least one must accept images and structured output | `models`, the editor-capable models, refreshed by each check |
 
 A 409 with a key message (for example "This machine has no secrets key") means this machine cannot read the store; see [service setup](service-setup.md#stored-credentials).
 

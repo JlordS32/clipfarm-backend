@@ -33,6 +33,7 @@ Night Studio prefixes the same names with `[Night Studio]` in the browser consol
 | `twitch.credentials_unavailable` | warning | Twitch channels show unknown | This machine cannot read the secret store (no or a different master key) |
 | `twitch.token_refreshed` | info | Nothing | The backend obtained a new Twitch app token |
 | `twitch.token_refresh_failed` | warning | Twitch channels show unknown | Twitch refused the stored client ID and secret, or could not be reached |
+| `editorial.api_key_unavailable` | warning | The clip job waits for sign-in | An API editor could not read its key from the credential store on this machine |
 | `api.not_found` | info | "Not found." | A command named something that is gone |
 | `api.rejected` | warning | "The backend refused this in its current state." plus the short reason when it is safe to show | A command did not fit the current state |
 | `api.invalid` | warning | "The backend rejected some of the input." | The request body or query failed validation. Field names are logged, not the submitted values |
