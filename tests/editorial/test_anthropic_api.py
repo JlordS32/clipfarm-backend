@@ -12,6 +12,7 @@ from clip_factory.features.editorial import (
     ANTHROPIC_API_RUNTIME,
     RUNTIME_POLICY_VERSION,
     AnthropicApiAgent,
+    EditorialBudgetExhausted,
     EditorialFailure,
     EvidencePacket,
     anthropic_checker,
@@ -124,7 +125,7 @@ class AnthropicApiAgentTests(unittest.TestCase):
         self.assertEqual(
             [block["type"] for block in request["messages"][0]["content"]], ["text", "image"]
         )
-        with self.assertRaises(Exception):
+        with self.assertRaises(EditorialBudgetExhausted):
             agent.select(self.packet, self.work)
         self.assertEqual(len(client.calls), 1)
 

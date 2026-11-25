@@ -4,8 +4,6 @@ import json
 from collections.abc import Callable
 from typing import Any
 
-import anthropic
-
 from clip_factory.features.credentials import CheckOutcome, ManagedValue, SecretRefused
 
 from ...models import ANTHROPIC_API_PREFIX
@@ -32,15 +30,21 @@ def editor_models(client: Any) -> list[dict[str, str]]:
 
 
 def anthropic_checker(
-    client_factory: Callable[[str], Any] = lambda key: anthropic.Anthropic(
-        api_key=key, timeout=CHECK_TIMEOUT_SECONDS, max_retries=0
-    ),
+    client_factory: Callable[[str], Any] | None = None,
 ) -> Callable[[dict[str, str]], CheckOutcome]:
     """Listing models is free and proves the key works; it also tells which models can edit."""
 
     def check(values: dict[str, str]) -> CheckOutcome:
+        # Imported on first use: the SDK takes seconds to load.
+        import anthropic
+
+        factory = client_factory or (
+            lambda key: anthropic.Anthropic(
+                api_key=key, timeout=CHECK_TIMEOUT_SECONDS, max_retries=0
+            )
+        )
         try:
-            models = editor_models(client_factory(values["api_key"]))
+            models = editor_models(factory(values["api_key"]))
         except anthropic.AuthenticationError:
             raise SecretRefused("Anthropic refused this API key") from None
         except anthropic.PermissionDeniedError:

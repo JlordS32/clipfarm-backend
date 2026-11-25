@@ -7,7 +7,6 @@ from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
-import anthropic
 from pydantic import BaseModel, ValidationError
 
 from ...contracts import Decision, EvidencePacket, PreviewAssessment
@@ -30,13 +29,21 @@ TOKEN_FIELDS = (
 ClientFactory = Callable[[str, float], Any]
 
 
-def default_client(api_key: str, timeout: float) -> anthropic.Anthropic:
+# The SDK is imported where it is used: it takes seconds to load, and every stage process
+# (most of which never call the API) would otherwise pay for it at startup.
+
+
+def default_client(api_key: str, timeout: float) -> Any:
+    import anthropic
+
     # One SDK retry covers a dropped connection; stage retries own anything longer.
     return anthropic.Anthropic(api_key=api_key, timeout=timeout, max_retries=1)
 
 
 def failure_for(error: Exception) -> EditorialFailure:
     """Map an SDK error to the queue's failure states. Ambiguous means the call may have been billed."""
+    import anthropic
+
     if isinstance(error, anthropic.AuthenticationError):
         return EditorialFailure(
             "Anthropic refused the API key", state="auth_required", ambiguous=False
@@ -119,6 +126,8 @@ class AnthropicApiAgent:
             "prompt_version": PROMPT_VERSION,
             "call": number,
         }
+        import anthropic
+
         try:
             try:
                 response = self.client_factory(key, float(self.timeout_seconds)).messages.parse(
