@@ -27,12 +27,29 @@ A small feature with a typed public API: `put(name, value)`, `get(name) -> str |
 
 **Encryption.** AES-256-GCM through the `cryptography` package. The secret's name is the associated data, so a ciphertext copied onto another row does not decrypt. Each write uses a fresh random 96-bit nonce.
 
-**Master key.** One random 256-bit key, created on first use and kept outside the database, so a database dump or backup alone does not reveal secrets:
+**Master key.** One random 256-bit key, kept outside the database, so a database dump or backup alone does not reveal secrets. Every machine that shares the database and decrypts keys must hold the same master key.
 
-- Default: the operating system's credential store through `keyring` (Windows Credential Manager on the owner's machine, protected by the Windows login).
-- Headless hosts without a credential store: `CLIPFARM_SECRETS_KEY` (base64), supplied by the host's own secret mechanism. Without either, the store refuses writes with a clear setup message. It never generates a key into a plain file.
+Where a machine reads the master key comes from a `MasterKeySource` contract, selected by `CLIPFARM_SECRETS_KEY_SOURCE` in validated configuration:
 
-`key_version` allows rotation: `clipfarm secrets rotate-key` re-encrypts every row under a new key, then retires the old one.
+| Source | Fits | Notes |
+|---|---|---|
+| `keyring` (default on desktops) | Windows (Credential Manager), macOS (Keychain), Linux desktops (Secret Service) | Protected by the OS login. Headless Linux usually has no Secret Service, so use another source there |
+| `file` | Linux servers, Docker and Kubernetes secrets, systemd credentials | `CLIPFARM_SECRETS_KEY_FILE` names a file. The backend refuses it if other users can read it (POSIX mode stricter than 0600; on Windows, an ACL check) |
+| `env` | Simple hosts, CI | `CLIPFARM_SECRETS_KEY` (base64). Weakest, because environments leak into process listings and crash reports |
+| Cloud KMS (later) | Cloud hosting | Envelope encryption: the KMS wraps the master key and the database holds only the wrapped copy. Fits AWS KMS, Google Cloud KMS and Azure Key Vault behind the same contract. Not built until cloud hosting is chosen |
+
+Without a configured source, the store refuses writes with a setup message. It never generates a key into an unprotected file.
+
+**Same key on every machine.**
+
+- The first machine creates the key: `clipfarm secrets init` (or it is created on first save).
+- `clipfarm secrets export-key` prints the key once, behind a confirmation, for moving it into another machine's source. `clipfarm secrets import-key` reads it from standard input, never from a command-line argument, and stores it in that machine's source.
+- The database keeps a key check row: a keyed hash of the master key and its `key_version`, never the key. Each process verifies its master key against that row at startup. A machine with a missing or different key fails with "This machine's secrets key does not match the database". It does not produce garbage or overwrite rows.
+- Health reports per process: `secrets: ready | locked | mismatched`, never the key.
+
+**Only machines that need keys get the master key.** The editorial worker needs LLM keys. Whichever process calls Helix needs Twitch keys. Recorders, renderers and capture nodes do not, so they run without a master key and never decrypt anything. The backend never sends decrypted keys over the network to other nodes. Each node that needs a key decrypts it locally.
+
+`key_version` allows rotation: `clipfarm secrets rotate-key` re-encrypts every row under a new key and writes the new key check row. Machines still on the old key report `mismatched` until they import the new one. Until rotation finishes, the old version stays readable.
 
 **Who can read.** Only backend processes running as the owner: API, worker, scanner and live observer. They decrypt on use and keep plaintext only for the length of a call. The worker supervisor already strips `CLIPFARM_API_TOKEN` from child environments. API keys follow the same rule: no child process (yt-dlp, ffmpeg, the CLIs) receives them.
 
@@ -113,6 +130,9 @@ The Settings page gets a "Keys" section:
 | Threat | Mitigation |
 |---|---|
 | Database dump or backup leaks | Ciphertext only. The master key lives in the OS credential store or the host's secret mechanism |
+| A node with the wrong master key | Startup verifies the key against the key check row and refuses to decrypt or write |
+| Capture or render nodes compromised | They hold no master key and never receive decrypted keys |
+| Master key copied between machines | Only through `export-key` / `import-key` over standard input, never as a command argument or in logs |
 | Key shown back in UI or logs | Write-only API. `last_four` and fingerprint only. Log scrubbing redacts credential patterns and URL user information |
 | Browser compromise reads stored keys | No route returns them, and the browser never stores them |
 | Child processes inherit keys | Keys are decrypted only in-process for SDK calls and never put in a child environment |
@@ -123,7 +143,7 @@ The Settings page gets a "Keys" section:
 
 ## Phases
 
-1. **Secret store and Twitch.** Migration 027, `features/secrets`, keyring master key, routes, Twitch reading the store first and `.env` second, Settings "Keys" with Twitch. Tests: encrypt/decrypt round trip, associated-data mismatch, allow-list refusal, check failure stores nothing, values never appear in responses or logs.
+1. **Secret store and Twitch.** Migration 027, `features/secrets`, the `keyring`, `file` and `env` master key sources, key check row, `init` / `export-key` / `import-key` / `rotate-key`, routes, Twitch reading the store first and `.env` second, Settings "Keys" with Twitch. Tests: encrypt/decrypt round trip, associated-data mismatch, allow-list refusal, check failure stores nothing, values never appear in responses or logs.
 2. **Anthropic API editor.** Add the `anthropic` dependency, an adapter, the model allow-list, key check, and runtime and failure mapping. Tests use a stubbed SDK client: schema validation, failure states, budget, image encoding.
 3. **OpenAI and OpenRouter.** Add the `openai` dependency, one adapter with two configurations, the OpenRouter capability check from its model listing, and namespaced model IDs in the picker.
 4. **Spending guard and live probe.** Cost recording, monthly budget, and the probe button.
