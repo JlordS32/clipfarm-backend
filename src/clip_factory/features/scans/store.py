@@ -493,7 +493,7 @@ class ScanStore:
         with self.db.connection() as connection:
             connection.execute(
                 "UPDATE recording_scans SET thumbnail_url=%s WHERE id=%s AND deleted_at IS NULL "
-                "AND thumbnail_url IS NULL",
+                "AND (thumbnail_url IS NULL OR thumbnail_url='')",
                 (thumbnail, scan_id),
             )
 

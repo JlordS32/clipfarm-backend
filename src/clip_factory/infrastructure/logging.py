@@ -6,9 +6,13 @@ import re
 import sys
 from typing import Any
 
-_URL = re.compile(r"https?://\S+")
+_URL = re.compile(r"[a-zA-Z][a-zA-Z0-9+.-]*://\S+")
+# user:password@ in any URL, including database connection strings.
+_USERINFO = re.compile(r"(://)[^/@\s]+@")
 _SECRET = re.compile(r"(?i)(bearer\s+)\S+|((?:token|password|secret|authorization)\s*[=:]\s*)\S+")
 _DEFAULT_LEVEL = "INFO"
+# A local file path anywhere in a message, which Night Studio must not be shown.
+_LOCAL_PATH = re.compile(r"(?:^|\s)/[^\s/]+/|[A-Za-z]:[\\/]")
 _RESET = "\033[0m"
 _DIM = "\033[2m"
 _LEVEL_COLOR = {
@@ -36,7 +40,8 @@ class EventFormatter(logging.Formatter):
         else:
             line = f"{stamp} {record.levelname} {message}"
         if record.exc_info:
-            line = f"{line}\n{self.formatException(record.exc_info)}"
+            # Tracebacks keep their shape, but credentials in exception text are still removed.
+            line = f"{line}\n{redact_credentials(self.formatException(record.exc_info))}"
         return line
 
 
@@ -55,11 +60,16 @@ def _redact(match: re.Match[str]) -> str:
     return (match.group(1) or match.group(2)) + "[redacted]"
 
 
+def redact_credentials(text: str) -> str:
+    """Text with URL user information and credential values removed, layout untouched."""
+    return _SECRET.sub(_redact, _USERINFO.sub(r"\1[redacted]@", text))
+
+
 def scrub_text(text: str, limit: int = 300) -> str:
     """One line, without signed URL queries or credential values."""
     collapsed = " ".join(text.split())
     collapsed = _URL.sub(lambda match: match.group(0).split("?", 1)[0], collapsed)
-    collapsed = _SECRET.sub(_redact, collapsed)
+    collapsed = redact_credentials(collapsed)
     if len(collapsed) > limit:
         return collapsed[: limit - 3] + "..."
     return collapsed
@@ -105,7 +115,7 @@ def owner_reason(error: BaseException, fallback: str) -> str:
         or text == type(error).__name__
         or text.endswith("validation error(s)")
         or "\\" in text
-        or text.startswith("/")
+        or _LOCAL_PATH.search(text)
         or "://" in text
     ):
         return fallback

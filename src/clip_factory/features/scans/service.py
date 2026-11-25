@@ -1,12 +1,13 @@
 import logging
 from collections.abc import Callable
+from time import monotonic
 from typing import Any
 
 from clip_factory.features.editorial import editorial_runtime_for_model
-from clip_factory.features.providers.page_image import page_image
 from clip_factory.features.imports import VideoLinkImport, submit_video_link
 from clip_factory.features.jobs import JobQueue, QueueCapacityReached
 from clip_factory.features.processing import ClipLayoutPreference, NormalizedRectangle
+from clip_factory.features.providers.page_image import page_image
 from clip_factory.infrastructure.logging import log_event
 
 from .contracts import DEFAULT_PAGE_SIZE, ScanPolicy, ScanRequest
@@ -37,6 +38,8 @@ class ScanService:
         self.ranker_id = ranker_id
         self.editorial_runtime = editorial_runtime
         self.policy = policy or ScanPolicy()
+        # Recordings whose page had no still, and when to ask the page again.
+        self._poster_retry_at: dict[str, float] = {}
 
     def create(self, request: ScanRequest, key: str) -> Row:
         if not key.strip():
@@ -49,11 +52,19 @@ class ScanService:
         if found is None:
             raise LookupError("Scan not found")
         page, thumbnail = found
-        if thumbnail is None:
-            thumbnail = page_image(page) or ""
-            self.store.remember_thumbnail(scan_id, thumbnail)
-        if not thumbnail:
+        if thumbnail:
+            return thumbnail
+        # A miss may be a passing network failure, so the page is asked again later rather than never; meanwhile
+        # recording cards do not each wait on the page.
+        retry_seconds = 600
+        if monotonic() < self._poster_retry_at.get(scan_id, 0.0):
             raise LookupError("Thumbnail not available")
+        thumbnail = page_image(page)
+        if not thumbnail:
+            self._poster_retry_at[scan_id] = monotonic() + retry_seconds
+            raise LookupError("Thumbnail not available")
+        self._poster_retry_at.pop(scan_id, None)
+        self.store.remember_thumbnail(scan_id, thumbnail)
         return thumbnail
 
     def list_scans(

@@ -61,3 +61,39 @@ class OperationLogTests(unittest.TestCase):
         self.assertIn("scan=abc", line)
         self.assertNotIn("sig=", line)
         self.assertIn("token=[redacted]", line)
+
+
+class CredentialRedactionTests(unittest.TestCase):
+    def test_database_urls_and_tracebacks_lose_their_credentials(self) -> None:
+        from clip_factory.infrastructure.logging import EventFormatter, redact_credentials
+
+        dsn = "postgresql://clipfarm:hunter2@127.0.0.1:5432/clipfarm"
+        self.assertNotIn("hunter2", scrub_text(f"could not connect: {dsn}"))
+        self.assertEqual(
+            redact_credentials(f"failed {dsn}"),
+            "failed postgresql://[redacted]@127.0.0.1:5432/clipfarm",
+        )
+        try:
+            raise RuntimeError(f"connect {dsn} password=hunter2")
+        except RuntimeError:
+            import sys
+
+            record = logging.LogRecord(
+                "t", logging.ERROR, __file__, 1, "api.failed", (), sys.exc_info()
+            )
+        formatted = EventFormatter(colored=False).format(record)
+        self.assertIn("Traceback", formatted)
+        self.assertNotIn("hunter2", formatted)
+
+    def test_owner_reason_hides_paths_anywhere_in_the_sentence(self) -> None:
+        fallback = "Command conflicts with current state"
+        self.assertEqual(
+            owner_reason(ValueError("Could not open /home/owner/clip.mp4"), fallback), fallback
+        )
+        self.assertEqual(
+            owner_reason(ValueError("Could not open C:/Users/owner/clip.mp4"), fallback), fallback
+        )
+        self.assertEqual(
+            owner_reason(ValueError("Clip revision is no longer current"), fallback),
+            "Clip revision is no longer current.",
+        )
