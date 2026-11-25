@@ -21,6 +21,7 @@ from .contracts import (
 from .probe import ProbeResult, probe_metadata
 from .recorded import RecordedMedia, canonical_recording_url, resolve_recording
 from .twitch import TwitchCredentials, TwitchProvider, twitch_channel_url
+from .twitch_auth import StoredTwitchCredentials, twitch_checker
 from .youtube import YouTubeProvider, youtube_channel_url
 
 __all__ = [
@@ -37,6 +38,7 @@ __all__ = [
     "RecordedMedia",
     "ReplayProgress",
     "ResolvedMedia",
+    "StoredTwitchCredentials",
     "StreamProvider",
     "TwitchCredentials",
     "TwitchProvider",
@@ -52,5 +54,6 @@ __all__ = [
     "resolve_twitch_channel",
     "resolve_youtube_channel",
     "twitch_channel_url",
+    "twitch_checker",
     "youtube_channel_url",
 ]

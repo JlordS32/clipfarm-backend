@@ -1,11 +1,10 @@
 from __future__ import annotations
 
 import json
-import os
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Protocol
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
@@ -22,6 +21,7 @@ from .youtube import (
 TWITCH_LOGIN = re.compile(r"[a-z0-9_]{1,25}\Z")
 TWITCH_BROADCAST_ID = re.compile(r"[0-9]{1,30}\Z")
 HELIX_ROOT = "https://api.twitch.tv/helix/"
+TOKEN_URL = "https://id.twitch.tv/oauth2/token"
 HELIX_TIMEOUT_SECONDS = 10
 MAXIMUM_HELIX_BYTES = 256 * 1024
 TWITCH_MEDIA_DOMAINS = ("ttvnw.net", "twitch.tv")
@@ -39,14 +39,55 @@ class TwitchCredentials:
     client_id: str = field(repr=False)
     app_token: str = field(repr=False)
 
-    @classmethod
-    def from_env(cls) -> TwitchCredentials | None:
-        client_id = os.getenv("CLIPFARM_TWITCH_CLIENT_ID", "")
-        token = os.getenv("CLIPFARM_TWITCH_APP_TOKEN", "")
-        return cls(client_id, token) if client_id and token else None
+
+class TwitchCredentialSource(Protocol):
+    """Supplies Helix credentials and replaces an app token Twitch has stopped accepting."""
+
+    def current(self) -> TwitchCredentials | None: ...
+
+    def refresh(self, rejected: TwitchCredentials) -> TwitchCredentials | None: ...
+
+
+class FixedCredentials:
+    def __init__(self, credentials: TwitchCredentials) -> None:
+        self._credentials = credentials
+
+    def current(self) -> TwitchCredentials | None:
+        return self._credentials
+
+    def refresh(self, rejected: TwitchCredentials) -> TwitchCredentials | None:
+        return None
 
 
 HelixRequest = Callable[[str, dict[str, str], TwitchCredentials], dict[str, Any]]
+
+
+def request_app_token(client_id: str, client_secret: str) -> tuple[str, int]:
+    """An app access token and its lifetime in seconds, from Twitch's client credentials flow."""
+    body = urlencode(
+        {"client_id": client_id, "client_secret": client_secret, "grant_type": "client_credentials"}
+    ).encode("ascii")
+    request = Request(TOKEN_URL, data=body, method="POST")
+    try:
+        with urlopen(request, timeout=HELIX_TIMEOUT_SECONDS) as response:
+            raw = response.read(MAXIMUM_HELIX_BYTES + 1)
+        result = json.loads(raw) if len(raw) <= MAXIMUM_HELIX_BYTES else None
+    except HTTPError as error:
+        # Twitch answers an unknown client or wrong secret with 400 or 403.
+        reason = "auth_required" if error.code in {400, 401, 403} else "provider_unavailable"
+        if error.code == 429:
+            reason = "provider_rate_limited"
+        error.close()
+        raise ProviderError(reason) from None
+    except (OSError, URLError):
+        raise ProviderError("provider_unavailable") from None
+    except (ValueError, UnicodeError):
+        raise ProviderError("invalid_provider_response") from None
+    token = result.get("access_token") if isinstance(result, dict) else None
+    lifetime = result.get("expires_in") if isinstance(result, dict) else None
+    if not isinstance(token, str) or not token or not isinstance(lifetime, int) or lifetime <= 0:
+        raise ProviderError("invalid_provider_response")
+    return token, lifetime
 
 
 def request_helix(
@@ -89,27 +130,43 @@ def twitch_channel_url(channel_id: str) -> str:
 class TwitchProvider:
     def __init__(
         self,
-        credentials: TwitchCredentials | None = None,
+        credentials: TwitchCredentials | TwitchCredentialSource | None = None,
         request: HelixRequest = request_helix,
         probe: MetadataProbe = probe_metadata,
     ) -> None:
-        self._credentials = credentials
+        self._credentials = (
+            FixedCredentials(credentials)
+            if isinstance(credentials, TwitchCredentials)
+            else credentials
+        )
         self._request = request
         self._probe = probe
 
+    def _helix(self, endpoint: str, query: dict[str, str]) -> dict[str, Any]:
+        credentials = self._credentials.current() if self._credentials else None
+        if credentials is None:
+            raise ProviderError("auth_required")
+        try:
+            return self._request(endpoint, query, credentials)
+        except ProviderError as error:
+            # App tokens expire or get revoked; one replacement and retry, never a loop.
+            if error.reason != "auth_required" or self._credentials is None:
+                raise
+            replacement = self._credentials.refresh(credentials)
+            if replacement is None:
+                raise
+            return self._request(endpoint, query, replacement)
+
     def observe(self, channel_id: str) -> ProviderObservation:
         url = twitch_channel_url(channel_id)
-        credentials = self._credentials
-        if credentials is None:
-            return ProviderObservation("unknown", reason="auth_required")
         try:
-            users = self._request("users", {"login": channel_id}, credentials)["data"]
+            users = self._helix("users", {"login": channel_id})["data"]
             if not users:
                 return ProviderObservation("unknown", reason="channel_unavailable")
             user = users[0]
             if not isinstance(user, dict) or str(user.get("login", "")).casefold() != channel_id:
                 return ProviderObservation("unknown", reason="channel_identity_mismatch")
-            streams = self._request("streams", {"user_login": channel_id}, credentials)["data"]
+            streams = self._helix("streams", {"user_login": channel_id})["data"]
             if not streams:
                 return ProviderObservation("offline", reason="channel_offline")
             stream = streams[0]

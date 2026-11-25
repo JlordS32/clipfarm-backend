@@ -1,31 +1,40 @@
 import logging
 from collections.abc import Callable
 
+from clip_factory.features.credentials import SecretStore
 from clip_factory.features.providers import (
+    StoredTwitchCredentials,
     StreamProvider,
-    TwitchCredentials,
     TwitchProvider,
     YouTubeProvider,
 )
 from clip_factory.features.streamers import Observation, OwnershipLost, Streamers
+from clip_factory.infrastructure.database import Database
 from clip_factory.infrastructure.logging import log_event
 
 logger = logging.getLogger(__name__)
 
 
-def provider_for(name: str) -> StreamProvider:
-    if name == "youtube":
-        return YouTubeProvider()
-    if name == "twitch":
-        return TwitchProvider(TwitchCredentials.from_env())
-    raise ValueError("Unsupported stream provider")
+def stream_providers(database: Database) -> Callable[[str], StreamProvider]:
+    """Providers by name. Twitch reads its credentials from the secret store on each use."""
+    twitch = TwitchProvider(StoredTwitchCredentials(SecretStore(database)))
+
+    def provider_for(name: str) -> StreamProvider:
+        if name == "youtube":
+            return YouTubeProvider()
+        if name == "twitch":
+            return twitch
+        raise ValueError("Unsupported stream provider")
+
+    return provider_for
 
 
 def observe_once(
     streamers: Streamers,
     owner: str,
-    provider_factory: Callable[[str], StreamProvider] = provider_for,
+    provider_factory: Callable[[str], StreamProvider] | None = None,
 ) -> int:
+    provider_factory = provider_factory or stream_providers(streamers.db)
     token = streamers.acquire_leadership(owner)
     if token is None:
         return 0

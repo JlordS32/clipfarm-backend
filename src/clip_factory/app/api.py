@@ -26,12 +26,14 @@ from clip_factory.features.api import (
     register_routes,
 )
 from clip_factory.features.clips import ClipReviews, register_edit_routes
+from clip_factory.features.credentials import SecretService, SecretStore, register_secret_routes
 from clip_factory.features.editorial import register_editorial_provider_routes
 from clip_factory.features.events import record_event, register_event_stream_routes
 from clip_factory.features.jobs import JobQueue
 from clip_factory.features.layouts import LayoutStore, PreviewSource, register_layout_routes
 from clip_factory.features.processes import HeartbeatStore, register_process_routes
 from clip_factory.features.processing import NormalizedRectangle
+from clip_factory.features.providers import twitch_checker
 from clip_factory.features.quality import register_quality_routes
 from clip_factory.features.scans import ScanStore, register_scan_routes
 from clip_factory.features.settings import SettingsStore, register_settings_routes
@@ -221,12 +223,14 @@ def create_app(settings: ServiceSettings, database: Database | None = None) -> F
     register_quality_routes(app, db)
     register_analytics_routes(app, db)
     register_layout_routes(app, LayoutStore(db), public_data, layout_preview_source(db, store))
+    secrets = SecretStore(db)
+    register_secret_routes(app, SecretService(secrets, {"twitch": twitch_checker()}), public_data)
     register_settings_routes(
         app,
         SettingsStore(db),
         settings.operational(),
         provider_for_runtime,
-        lambda: environment_summary(settings),
+        lambda: environment_summary(settings, secrets),
         public_data,
     )
     return app

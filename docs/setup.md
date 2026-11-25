@@ -107,7 +107,8 @@ Rotate after any suspected leak, and when someone who had access no longer shoul
 
 ## Configuration
 
-- Secrets and bootstrap values (`CLIPFARM_DATABASE_URL`, `CLIPFARM_API_TOKEN`, Twitch credentials, storage folders, limits) live in the server's environment or `.env`, never in the database or Git.
+- Bootstrap values (`CLIPFARM_DATABASE_URL`, `CLIPFARM_API_TOKEN`, the secrets key source, storage folders, limits) live in the server's environment or `.env`, never in the database or Git.
+- Provider credentials (Twitch) are entered in Night Studio and stored encrypted in the database. Each host that reads them holds the master key in its OS keyring, a key file or `CLIPFARM_SECRETS_KEY`; see [stored credentials](service-setup.md#stored-credentials).
 - Operational settings (editorial on/off, default model, moments per recording, concurrent scans, media slots) are saved from the Settings page; `.env` values are only their first-run defaults. See [the schema](schema.md).
 
 ## Open items before production

@@ -13,6 +13,7 @@ from fastapi.encoders import jsonable_encoder
 
 from clip_factory.app.api import create_app
 from clip_factory.app.commands import offline
+from clip_factory.app.commands import secrets as secrets_command
 from clip_factory.app.components import provider_for_runtime, registered_editorial_providers
 from clip_factory.app.local_env import load_local_environment
 from clip_factory.app.operational import effective_settings
@@ -110,6 +111,9 @@ def main() -> None:
     start.add_argument("--workers", type=int, default=1, choices=range(1, 9), metavar="1-8")
     offline_parser = commands.add_parser("offline", help="Process a local file without PostgreSQL")
     offline.configure_parser(offline_parser)
+    secrets_command.configure_parser(
+        commands.add_parser("secrets", help="Manage the key that encrypts stored credentials")
+    )
     for name in ["migrate", "status"]:
         commands.add_parser(name)
     commands.add_parser("resume-account").add_argument("--provider")
@@ -150,6 +154,7 @@ def main() -> None:
             raise SystemExit(exit_code)
         return
     settings = ServiceSettings.from_env()
+    secrets_command.warn_ignored_environment()
     if args.action == "start":
         # One factory per data folder and port: a second start would double scanners and workers on one queue.
         lock = InstanceLock(settings.work_root / "clipfarm-start.lock")
@@ -198,6 +203,8 @@ def main() -> None:
         queue = JobQueue(database, settings.queue_policy(), runtime_provider=provider_for_runtime)
         if args.action == "migrate":
             print("Database migrations applied")
+        elif args.action == "secrets":
+            secrets_command.run(args, database)
         elif args.action == "submit":
             store = FilesystemArtifactStore(settings.artifact_root, settings.storage_limit_bytes)
             result = SourceRegistrar(

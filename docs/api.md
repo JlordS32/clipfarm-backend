@@ -45,6 +45,10 @@ All successful responses are 200 unless specified.
 | GET    | `/v1/processes`                 | Scanner and worker heartbeats and online counts                                      |
 | GET    | `/v1/settings`                  | Effective operational settings, editorial model catalogue additions and a read-only environment summary |
 | POST   | `/v1/settings`                  | Save changed operational settings; returns the same shape as GET                      |
+| GET    | `/v1/secrets`                   | Secrets key state and every credential group's status, never a secret value |
+| PUT    | `/v1/secrets/{group}`           | Check credentials with their provider, then store them encrypted; 409 with a reason when the check fails |
+| POST   | `/v1/secrets/{group}/check`     | Re-run the check against the stored credentials |
+| DELETE | `/v1/secrets/{group}`           | 204; remove a group's stored credentials, including backend-managed tokens |
 | GET    | `/v1/jobs`                      | Run array; optional `profile_id`                                                      |
 | GET    | `/v1/jobs/{run_id}`             | Run with stage jobs and invocation records                                            |
 | POST   | `/v1/jobs/{run_id}/cancel`      | Updated run                                                                           |
@@ -163,13 +167,27 @@ Every clip of a recording shares one webcam box, because a streamer's cam does n
 | `max_running_scans` | Concurrent recording scans | 1-8 |
 | `max_running_prepare`, `max_running_render`, `max_running_media` | Concurrent media stage slots | 1-64 each |
 
-`environment` is read-only: `database` (host, port and name only), `api_token_configured`, `twitch_credentials_configured`, `storage_limit_bytes`, `upload_limit_bytes`, `editorial_runtime`, `detector_id` and `ranker_id`. It never includes secrets or local paths; change those in `.env` and restart.
+`environment` is read-only: `database` (host, port and name only), `api_token_configured`, `twitch_credentials_configured` (saved in the secret store), `secrets_key_state`, `storage_limit_bytes`, `upload_limit_bytes`, `editorial_runtime`, `detector_id` and `ranker_id`. It never includes secrets or local paths; change those in `.env` and restart.
 
 `POST /v1/settings` accepts any subset of the `operational` fields. Unknown fields or out-of-range values return 422. Saved values override `.env` defaults until changed again; the worker and scanner apply them from their next claim and new scans use the current `manual_max_clips`.
 
 Saving `default_model` also saves its editorial runtime. A mismatched explicit runtime or unsupported Claude model returns 409. Each submitted job records the runtime for its own model. Jobs picked later from a recording use the model saved when the scan was created.
 
 `default_clip_layout` accepts `auto` (editor chooses), `blur`, `fill`, `react`, `stack` or `custom:<layout id>` for a saved custom layout (404 when that layout does not exist). A non-null `clip_layout` on a recording overrides it. Read that field in `GET /v1/scans/{scan_id}` and set it with `POST /v1/scans/{scan_id}/layout` and `{"layout": "stack"}`. Sending `{"layout": null}` restores inheritance.
+
+### Credentials
+
+Provider credentials are pasted in Night Studio and stored encrypted; they are never read from `.env`. Each route is behind the owner token. No response carries a secret value.
+
+`GET /v1/secrets` returns `key_state` (`ready`, `uninitialized`, `locked`, `mismatched` or `unavailable`), `key_message`, and `groups`. Each group has `group`, `label`, `configured`, `fields`, `managed`, `checked_at` and `check` (`{"ok", "message"}`). A field has `name`, `label`, `secret`, `configured`, and once saved `last_four` (only for values of 16 characters or more), `fingerprint` and `updated_at`. Non-secret fields such as the Twitch client ID also return `value`. Managed entries are values the backend obtains itself, such as the Twitch app token, and show only `expires_at`.
+
+`PUT /v1/secrets/{group}` takes `{"values": {"field": "value"}}`. Fields left out keep their stored value, so one credential can be replaced on its own; the full set is checked. The check runs before anything is written: a refused check returns 409 with a sentence such as "Twitch refused this client ID and secret." and stores nothing. Unknown groups return 404 and unknown body keys 422. Values must be printable characters without spaces, at most 512 characters.
+
+| Group | Fields | Check | Managed |
+|---|---|---|---|
+| `twitch` | `client_id` (shown), `client_secret` | Obtain an app access token with the pair (client credentials flow), then one Helix read with it | `app_token`, renewed by the backend an hour before expiry or after Helix refuses it |
+
+A 409 with a key message (for example "This machine has no secrets key") means this machine cannot read the store; see [service setup](service-setup.md#stored-credentials).
 
 ### Custom layouts
 

@@ -1,6 +1,6 @@
 # API keys and LLM API editors (proposed)
 
-Status: proposed, 25 November 2026. Nothing here is implemented.
+Status: phase 1 (secret store and Twitch) implemented on 25 November 2026; phases 2-4 proposed.
 
 ## Goal
 
@@ -19,7 +19,7 @@ API editors bill per token. They are an explicit owner choice per model, never a
 
 ## Design
 
-### 1. Secret store (`features/secrets`)
+### 1. Secret store (`features/credentials`)
 
 A small feature with a typed public API: `put(name, value)`, `get(name) -> str | None`, `describe(name) -> SecretSummary`, `delete(name)`. Other features import only that API.
 
@@ -165,7 +165,7 @@ One install serving several people, each with their own keys, is a different mod
 
 ## Phases
 
-1. **Secret store and Twitch.** Migration 027, `features/secrets`, the `keyring`, `file` and `env` master key sources, key check row, `init` / `export-key` / `import-key` / `rotate-key`, routes, Twitch client ID and secret with backend-managed app tokens, the environment variables removed, `clipfarm secrets import-env`, Settings "Keys" with Twitch. Tests: encrypt/decrypt round trip, associated-data mismatch, allow-list refusal, check failure stores nothing, values never appear in responses or logs, token refresh on expiry and on 401, one refresher under the lock.
+1. **Secret store and Twitch.** Migration 027, `features/credentials`, the `keyring`, `file` and `env` master key sources, key check row, `init` / `export-key` / `import-key` / `rotate-key`, routes, Twitch client ID and secret with backend-managed app tokens, the environment variables removed, `clipfarm secrets import-env`, Settings "Keys" with Twitch. Tests: encrypt/decrypt round trip, associated-data mismatch, allow-list refusal, check failure stores nothing, values never appear in responses or logs, token refresh on expiry and on 401, one refresher under the lock.
 2. **Anthropic API editor.** Add the `anthropic` dependency, an adapter, the model allow-list, key check, and runtime and failure mapping. Tests use a stubbed SDK client: schema validation, failure states, budget, image encoding.
 3. **OpenAI, OpenRouter and custom endpoints.** Add the `openai` dependency, one adapter with three configurations, the OpenRouter capability check from its model listing, the required probe for custom endpoints, and namespaced model IDs in the picker.
 4. **Spending guard and live probe.** Cost recording, monthly budget, and the probe button.

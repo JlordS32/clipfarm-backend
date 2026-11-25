@@ -8,9 +8,11 @@ version = "0.1.0"
 description = "Local-first streamer clip pipeline"
 requires-python = ">=3.12"
 dependencies = [
+    "cryptography>=50.0.2",
     "fastapi>=0.165.0",
     "faster-whisper>=1.2.1",
     "filelock>=4.2.12",
+    "keyring>=25.7.0",
     "numpy>=2.5.5",
     "opencv-python-headless>=4.13,<5",
     "psycopg[binary,pool]>=3.3.9",

@@ -36,9 +36,42 @@ Use the actual database credentials in place of the example. The `clipfarm` serv
 | `CLIPFARM_MAX_RUNNING_SCANS` | `1` (1-8); concurrent recording scans across scanner processes |
 | `CLIPFARM_LOG_LEVEL` | `INFO`. `DEBUG`, `INFO`, `WARNING` or `ERROR` for notes in the `clipfarm` terminal |
 
-Editorial on/off, the default model, the default clip layout, the manual clip cap, concurrent scans and the media slots are first-run defaults. Once saved from Night Studio Settings (or `POST /v1/settings`), the database value wins and the worker and scanner apply it from their next claim. `CLIPFARM_DEFAULT_CLIP_LAYOUT` defaults to `auto`. A recording can override it for its upcoming automated renders. Database, token, Twitch credentials, folders and storage limits stay `.env`-only.
+Editorial on/off, the default model, the default clip layout, the manual clip cap, concurrent scans and the media slots are first-run defaults. Once saved from Night Studio Settings (or `POST /v1/settings`), the database value wins and the worker and scanner apply it from their next claim. `CLIPFARM_DEFAULT_CLIP_LAYOUT` defaults to `auto`. A recording can override it for its upcoming automated renders. Database, token, folders and storage limits stay `.env`-only. Twitch credentials are entered in Night Studio Settings; see [stored credentials](#stored-credentials).
 
 The local API binds to `127.0.0.1:8000`. Upload defaults are 128 MiB per file and a 5 GiB artifact-storage budget. Queue policy defaults include 100 pending runs globally, 25 per creator stream, a 24-hour pending age, 120-second leases, three attempts, three editorial invocations per source and one automatic rerender. These are implementation defaults, not measured sustainable production capacity or a guaranteed account allowance.
+
+## Stored credentials
+
+Provider credentials (Twitch now, LLM API keys later) are entered in Night Studio Settings and stored encrypted in PostgreSQL. They are not read from `.env`. The key that encrypts them, the master key, stays on each machine outside the database, so a database backup alone reveals nothing.
+
+The first save creates the master key. Where a machine keeps it is set by `CLIPFARM_SECRETS_KEY_SOURCE`:
+
+| Source | Use it on | Setting |
+|---|---|---|
+| `keyring` (default) | Windows, macOS and Linux desktops: the OS credential store | Nothing to set |
+| `file` | Headless Linux, Docker or Kubernetes secrets, systemd credentials | `CLIPFARM_SECRETS_KEY_FILE`, a file only its owner can read (`chmod 600`). On Windows the file's permissions are not checked, so prefer `keyring` there |
+| `env` | Simple hosts | `CLIPFARM_SECRETS_KEY`, the base64 key. Environments leak more easily than the other two |
+
+When the source is unset, `env` is used if `CLIPFARM_SECRETS_KEY` is set, then `file` if `CLIPFARM_SECRETS_KEY_FILE` is set, else `keyring`.
+
+Every machine that reads credentials needs the same master key: the API host, and for Twitch the live observer and recorder. Workers, scanners and renderers do not. To copy the key to another machine:
+
+```powershell
+clipfarm secrets export-key --yes
+```
+
+On the other machine, run `clipfarm secrets import-key` and paste the key into standard input. It is accepted only if it matches the database.
+
+| Command | Purpose |
+|---|---|
+| `clipfarm secrets status` | `ready`, `uninitialized`, `locked` (no key on this machine), `mismatched` (a different key) or `unavailable` (the source cannot be used) |
+| `clipfarm secrets init` | Create the master key before the first save |
+| `clipfarm secrets export-key --yes` | Print the master key once |
+| `clipfarm secrets import-key` | Save a master key read from standard input |
+| `clipfarm secrets rotate-key` | Re-encrypt every credential under a new key, then retire the old one. Other machines report `locked` until they import the new key. Needs a source that can save (`keyring`, or a `file` that does not exist yet) |
+| `clipfarm secrets import-env` | One time: check and store `CLIPFARM_TWITCH_CLIENT_ID` and `CLIPFARM_TWITCH_CLIENT_SECRET` from `.env`, then remove those lines |
+
+If the master key is lost, stored credentials cannot be recovered; enter them again. Service commands warn when the old Twitch variables are still set, because they are ignored.
 
 ## Editorial accounts
 

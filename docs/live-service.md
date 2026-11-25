@@ -107,7 +107,8 @@ YouTube observation/resolution uses the locked yt-dlp version with bounded subpr
 | `CLIPFARM_ROLLING_SECONDS` | `600` |
 | `CLIPFARM_SEGMENT_SECONDS` | `15` target |
 | `CLIPFARM_LIVE_TICK_SECONDS` | `2` |
-| `CLIPFARM_TWITCH_CLIENT_ID` / `CLIPFARM_TWITCH_APP_TOKEN` | Optional, Twitch observation only |
+
+Twitch observation and recording read the client ID and secret saved in Night Studio Settings, and renew the app token themselves. Their machine needs the secrets master key; see [stored credentials](service-setup.md#stored-credentials).
 
 Keep policy values consistent across processes sharing the same database. Node-local materialization must run with the recorder's node ID and filesystem. This increment preserves future cloud seams but does not implement remote node deployment or shared object storage.
 

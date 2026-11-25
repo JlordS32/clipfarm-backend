@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 from threading import Event
 from typing import Any
 
-from clip_factory.app.live.observer import provider_for
+from clip_factory.app.live.observer import stream_providers
 from clip_factory.app.live.settings import LiveSettings
 from clip_factory.app.worker.process_tree import ProcessTree
 from clip_factory.features.capture import (
@@ -60,13 +60,13 @@ class RecorderRunner:
         capture: CaptureStore,
         signals: LiveSignalRepository,
         settings: LiveSettings,
-        provider_factory: Callable[[str], StreamProvider] = provider_for,
+        provider_factory: Callable[[str], StreamProvider] | None = None,
     ) -> None:
         self.streamers = streamers
         self.capture = capture
         self.signals = signals
         self.settings = settings
-        self.provider_factory = provider_factory
+        self.provider_factory = provider_factory or stream_providers(streamers.db)
 
     def run(self, session: dict[str, Any], stop: Event) -> None:
         run = _RecorderRun(

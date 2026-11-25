@@ -445,7 +445,7 @@ Partial index on `(lower(name), id) WHERE deleted_at IS NULL` for listing.
 ## Operational settings (`settings` feature)
 
 ### `app_settings`
-Singleton row (`id = 1`) holding the owner's saved operational settings as JSON. Secrets, the database URL, storage folders and host/port never live here; they stay in the process environment.
+Singleton row (`id = 1`) holding the owner's saved operational settings as JSON. Credentials live encrypted in `stored_secrets`; the database URL, storage folders and host/port stay in the process environment.
 
 | Column | Type | Notes |
 |---|---|---|
@@ -454,6 +454,37 @@ Singleton row (`id = 1`) holding the owner's saved operational settings as JSON.
 | `updated_at` | timestamptz | |
 
 Effective settings are the `.env` defaults overlaid with saved keys; a key never saved keeps following `.env`. The API reads them per request; the worker and scanner re-read them before each claim, so a change applies to the next job without a restart. Runs keep their own configuration snapshot, so a change never alters work already queued. Each update records a `settings_updated` event listing the changed keys.
+
+## Stored credentials (`credentials` feature)
+
+Migration 027. Provider credentials encrypted with AES-256-GCM under a master key that never enters the database. See [the plan](api-keys-plan.md) for the design.
+
+### `secrets_key_check`
+Singleton row proving which master key sealed the secrets, without storing it.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | smallint PK, check `= 1` | |
+| `key_version` | integer, at least 1 | Raised by each rotation |
+| `fingerprint` | text | HMAC-SHA256 of a fixed label under the master key. A process whose key gives another fingerprint refuses to read or write |
+| `created_at` | timestamptz | |
+| `rotated_at` | timestamptz, nullable | |
+
+### `stored_secrets`
+
+| Column | Type | Notes |
+|---|---|---|
+| `name` | text PK | `group.field`, from the allow-list in code (for example `twitch.client_secret`) |
+| `ciphertext` | bytea | AES-256-GCM, with `name` as associated data, so a row copied under another name does not decrypt |
+| `nonce` | bytea, 12 bytes | Fresh for every write |
+| `key_version` | integer | Master key version that sealed the row |
+| `last_four` | text | Empty for values under 16 characters |
+| `fingerprint` | text | First 8 hex characters of an HMAC of the value under the master key |
+| `expires_at` | timestamptz, nullable | For backend-managed values such as the Twitch app token |
+| `checked_at`, `check_result` | timestamptz, jsonb | Last provider check, `{"ok", "message"}` |
+| `created_at`, `updated_at` | timestamptz | |
+
+Saving a group writes every field and its managed values in one transaction, after the provider check passed. Renewal of a managed value takes a PostgreSQL advisory lock on its name, so one process renews it across machines.
 
 ## Process heartbeats (`processes` feature)
 

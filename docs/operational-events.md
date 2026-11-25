@@ -26,6 +26,13 @@ Night Studio prefixes the same names with `[Night Studio]` in the browser consol
 | `job.stage.crashed` | error | The clip job shows blocked | The stage process exited on its own. `note` is the end of `process.log` |
 | `job.stage.failed` | warning | The clip job shows the failed or blocked state | The stage caught an error. The reason includes the underlying cause when there is one. The stage process also writes this into `process.log`; the worker repeats it in the `clipfarm` terminal |
 | `job.as_picked.unavailable` | warning | The clip waits for the editor | The editor is off, but the picked window had no sampled frames to render from |
+| `secrets.saved` | info | The credentials show as saved | A credential group passed its check and was stored. Field names are logged, never values |
+| `secrets.refused` | warning | The reason, such as "Twitch refused this client ID and secret." | A credential check failed; nothing was stored |
+| `secrets.deleted` | info | The credentials show as not set | A credential group was removed |
+| `secrets.environment_ignored` | warning | Nothing | Old Twitch variables are still set in the environment. Run `clipfarm secrets import-env`, then remove them |
+| `twitch.credentials_unavailable` | warning | Twitch channels show unknown | This machine cannot read the secret store (no or a different master key) |
+| `twitch.token_refreshed` | info | Nothing | The backend obtained a new Twitch app token |
+| `twitch.token_refresh_failed` | warning | Twitch channels show unknown | Twitch refused the stored client ID and secret, or could not be reached |
 | `api.not_found` | info | "Not found." | A command named something that is gone |
 | `api.rejected` | warning | "The backend refused this in its current state." plus the short reason when it is safe to show | A command did not fit the current state |
 | `api.invalid` | warning | "The backend rejected some of the input." | The request body or query failed validation. Field names are logged, not the submitted values |
