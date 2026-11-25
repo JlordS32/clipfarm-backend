@@ -291,7 +291,7 @@ class StageActions:
         try:
             agent = self._agent()
         except InvocationBudgetExhausted:
-            return {
+            exhausted: dict[str, Any] = {
                 "disposition": "needs_review",
                 "assessment": {
                     "packet_id": packet.packet_id,
@@ -299,7 +299,9 @@ class StageActions:
                     "reason": "Invocation budget exhausted; owner review required",
                     "replacement": None,
                 },
-            }, None
+            }
+            exhausted["verdicts"] = verdict_history(self.context, exhausted)
+            return exhausted, None
         assessment = agent.assess(packet, decision, str(self.workspace))
         replacement = validate_assessment(assessment, packet)
         result: dict[str, Any] = {
