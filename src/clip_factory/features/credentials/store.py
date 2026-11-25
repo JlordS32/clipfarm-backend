@@ -253,8 +253,13 @@ class SecretStore:
                 shown["last_four"] = row["last_four"] or None
                 shown["fingerprint"] = row["fingerprint"]
                 shown["updated_at"] = row["updated_at"]
-                if not item.secret and key is not None:
-                    shown["value"] = unseal(key, row["name"], row["nonce"], row["ciphertext"])
+                if key is not None and (not item.secret or item.optional):
+                    value = unseal(key, row["name"], row["nonce"], row["ciphertext"])
+                    if not item.secret:
+                        shown["value"] = value
+                    # An optional secret saved blank says so, rather than looking like a hidden value.
+                    shown["empty"] = value == ""
+
             fields.append(shown)
         managed = []
         for name in group.managed:

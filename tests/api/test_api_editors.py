@@ -86,6 +86,8 @@ class ApiEditorRouteTests(unittest.TestCase):
         )
         self.assertEqual(saved.status_code, 200)
         self.assertEqual(saved.json()["fields"][0]["value"], "http://localhost:11434/v1")
+        self.assertEqual(saved.json()["fields"][1]["configured"], True)
+        self.assertEqual(saved.json()["fields"][1]["empty"], True)
         self.assertIn(OPENAI_MODEL, self.catalogue())
         self.assertNotIn(COMPATIBLE_MODEL, self.catalogue())
         refused = self.client.post(

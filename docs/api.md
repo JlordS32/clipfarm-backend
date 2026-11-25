@@ -196,7 +196,7 @@ Provider credentials are pasted in Night Studio and stored encrypted; they are n
 | `openrouter` | `api_key` | The key endpoint must accept the key; then the public listing is filtered to models with image input and `structured_outputs` or `response_format` | `models` |
 | `compatible` | `base_url` (shown, `http` or `https`), `api_key` (optional) | List the server's models. None is selectable yet: a model joins the catalogue only after it passes `POST /v1/editorial/probe` | `models` (discovered), `probed` (selectable) |
 
-Model lists in `managed` entries return their JSON `value`; they are not secret.
+Model lists in `managed` entries return their JSON `value`; they are not secret. An optional secret field reports `empty: true` when it was saved blank, such as a local server with no key.
 
 ### API editors
 
