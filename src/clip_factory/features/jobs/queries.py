@@ -9,6 +9,9 @@ def editorial_verdict(context: dict[str, Any] | None) -> dict[str, Any] | None:
     """The editor's latest verdict on a run, so the owner can see why a moment was kept, skipped or sent
     to review. The preview assessment supersedes the selection once it has run."""
     context = context or {}
+    history = context.get("verdicts")
+    if isinstance(history, list) and history:
+        return dict(history[-1])
     assessment = context.get("assessment")
     decision = context.get("decision")
     concerns = decision.get("concerns", []) if isinstance(decision, dict) else []
@@ -29,6 +32,23 @@ def editorial_verdict(context: dict[str, Any] | None) -> dict[str, Any] | None:
     return None
 
 
+def verdict_history(context: dict[str, Any] | None, result: dict[str, Any]) -> list[dict[str, Any]]:
+    """The run's verdicts after an editorial stage result: every earlier one plus the one this result records,
+    so a retry or an owner edit does not hide why a moment was first kept or skipped."""
+    context = context or {}
+    earlier = context.get("verdicts")
+    history = list(earlier) if isinstance(earlier, list) else []
+    latest = editorial_verdict(
+        {
+            "assessment": result.get("assessment"),
+            "decision": result.get("decision") or context.get("decision"),
+        }
+        if "assessment" in result
+        else {"decision": result.get("decision")}
+    )
+    return [*history, latest] if latest is not None else history
+
+
 def get_run(db: Database, run_id: str) -> Row | None:
     with db.connection() as connection:
         run = connection.execute(
@@ -36,6 +56,7 @@ def get_run(db: Database, run_id: str) -> Row | None:
         ).fetchone()
         if run:
             run["editorial"] = editorial_verdict(run["context"])
+            run["editorial_history"] = run["context"].get("verdicts", [])
             run["jobs"] = connection.execute(
                 "SELECT id,stage,revision,status,attempts,available_at,lease_until,error,created_at FROM jobs WHERE run_id=%s ORDER BY id",
                 (run_id,),

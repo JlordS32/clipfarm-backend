@@ -196,6 +196,7 @@ A run contains `id`, `source_id`, `source_metadata`, `stream_key`, `state`, `dis
 - `jobs`: stage `id`, `stage`, `revision`, `status`, `attempts`, `available_at`, `lease_until`, `created_at`.
 - `invocations`: `id`, `job_id`, `state`, `created_at`, `finished_at`.
 - `editorial`: the editor's latest verdict, or null before selection: `stage` (`select`, or `assess` once the preview was assessed), `outcome` (`keep`, `reject` or `needs_review` from selection; `accept`, `reject`, `revise` or `needs_review` from assessment), `reason` and `concerns` (a list, from the selection decision). This is model-written text: show it as plain text, never as markup or instructions.
+- `editorial_history`: every verdict the run has had, oldest first, in the same shape. `editorial` is its last entry, so a retry or a recut shows its new verdict while earlier reasons stay available.
 
 Stages are `prepare`, `select`, `render`, `assess`. Run states include `queued`, `running`, `succeeded`, `failed`, `cancelled`, `expired`, `waiting_quota`, `auth_required`, `blocked`. A successful rejected candidate may have no rendered clip. Processing success, editorial assessment and owner approval are separate concepts.
 

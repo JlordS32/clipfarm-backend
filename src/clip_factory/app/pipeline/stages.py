@@ -40,7 +40,7 @@ from clip_factory.features.imports import (
     import_source,
     pipeline_snapshot,
 )
-from clip_factory.features.jobs import InvocationBudgetExhausted, JobQueue
+from clip_factory.features.jobs import InvocationBudgetExhausted, JobQueue, verdict_history
 from clip_factory.features.layouts import custom_layout_spec
 from clip_factory.features.processing import (
     FRAMED_LAYOUTS,
@@ -165,7 +165,9 @@ class StageActions:
                 "editorial_disabled: validate the P0 runtime before enabling unattended calls"
             )
         provider = self.claim.get("editorial_provider")
-        if provider is not None and provider != provider_for_runtime(self.components.editorial_runtime):
+        if provider is not None and provider != provider_for_runtime(
+            self.components.editorial_runtime
+        ):
             raise ValueError("Editorial runtime differs from the run's provider")
         self.queue.reserve_invocation(
             self.claim["id"], self.claim["lease_token"], str(self.workspace)
@@ -186,12 +188,14 @@ class StageActions:
             }, None
         decision = agent.select(packet, str(self.workspace))
         validate_decision(decision, packet)
-        return {
+        result: dict[str, Any] = {
             "decision": decision.model_dump(),
             "decision_artifact_id": self.artifacts.json(decision.model_dump(), "decision.json"),
             "editorial_execution": getattr(agent, "executions", []),
             "disposition": decision.disposition,
-        }, "render" if decision.disposition == "keep" else None
+        }
+        result["verdicts"] = verdict_history(self.context, result)
+        return result, "render" if decision.disposition == "keep" else None
 
     def render(self) -> tuple[dict[str, Any], str | None]:
         if self.claim.get("owner_edit_decision") is not None:
@@ -306,6 +310,8 @@ class StageActions:
         if replacement is not None:
             if self.queue.reserve_rerender(self.claim["id"], self.claim["lease_token"]):
                 result["decision"] = replacement.model_dump()
+                result["verdicts"] = verdict_history(self.context, result)
                 return result, "render"
             result["disposition"] = "needs_review"
+        result["verdicts"] = verdict_history(self.context, result)
         return result, None

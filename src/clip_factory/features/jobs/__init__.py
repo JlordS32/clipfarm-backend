@@ -5,6 +5,7 @@ from .errors import (
     QueueCapacityReached,
 )
 from .policy import QueuePolicy
+from .queries import verdict_history
 from .queue import JobQueue
 from .records import lock_admission, record_event
 from .submission import ensure_submission_capacity
@@ -19,4 +20,5 @@ __all__ = [
     "ensure_submission_capacity",
     "lock_admission",
     "record_event",
+    "verdict_history",
 ]

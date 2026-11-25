@@ -1,4 +1,5 @@
 import logging
+import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -117,9 +118,17 @@ def create_app(settings: ServiceSettings, database: Database | None = None) -> F
     def live() -> dict[str, str]:
         return {"status": "live"}
 
+    # Health checks need no token, so a burst of them reuses one recent database check instead of each opening
+    # a connection.
+    readiness_reuse_seconds = 2.0
+    readiness: dict[str, float | bool] = {"checked_at": float("-inf"), "ready": False}
+
     @app.get("/health/ready")
     def ready() -> JSONResponse:
-        is_ready = db.ready()
+        now = time.monotonic()
+        if now - float(readiness["checked_at"]) >= readiness_reuse_seconds:
+            readiness.update(checked_at=now, ready=db.ready())
+        is_ready = bool(readiness["ready"])
         return JSONResponse(
             {"status": "ready" if is_ready else "unavailable"},
             status_code=200 if is_ready else 503,
