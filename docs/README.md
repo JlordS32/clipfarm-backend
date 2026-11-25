@@ -18,6 +18,7 @@ Active documentation describes the current local backend. The Night Studio front
 | [Evaluation guide](evaluation-guide.md) | Existing-report analysis and explicit bounded evaluations |
 | [Editorial rubric](evaluation/editorial-rubric.md) | Independent labels and quality-review requirements |
 | [Edge case audit](edge-case-audit.md) | Potential bugs and edge cases found on 25 November 2026, not yet fixed |
+| [Test gaps](test-gaps.md) | Core logic without unit tests, measured on 25 November 2026 at 87% line coverage |
 | [Follow-up](todo.md) | Outstanding decisions and deferred work |
 | [Attribution](references/upstream.md) | Upstream source and required license notice |
 
