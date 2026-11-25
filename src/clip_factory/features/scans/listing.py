@@ -77,12 +77,14 @@ FILTERS = {
 
 
 def scan_list_query(
-    limit: int, before: str | None, profile_id: str | None
+    limit: int, before: str | None, profile_id: str | None, before_id: str | None = None
 ) -> tuple[sql.Composed, dict[str, object]]:
     return (
         SCAN_SUMMARIES.format(
             filters=sql.SQL("""
-                AND (%(before)s::timestamptz IS NULL OR s.created_at < %(before)s::timestamptz)
+                AND (%(before)s::timestamptz IS NULL
+                     OR (%(before_id)s::text IS NULL AND s.created_at < %(before)s::timestamptz)
+                     OR (s.created_at, s.id) < (%(before)s::timestamptz, %(before_id)s::text))
                 AND (%(profile_id)s::text IS NULL OR s.profile_id = %(profile_id)s)
             """),
             ordering=NEWEST_FIRST,
@@ -90,6 +92,7 @@ def scan_list_query(
         {
             "limit": max(1, min(limit, MAXIMUM_PAGE_SIZE)),
             "before": before,
+            "before_id": before_id,
             "profile_id": profile_id,
         },
     )

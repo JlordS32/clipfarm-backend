@@ -13,6 +13,8 @@ WITH recordings AS (
     SELECT candidate.id, candidate.picked_at, candidate.run_id
     FROM scan_candidates candidate
     JOIN recordings ON recordings.id = candidate.scan_id
+    -- A rescan retires picks that made nothing and offers their window again, so they no longer count.
+    WHERE candidate.state <> 'retired'
 ), linked_runs AS (
     SELECT DISTINCT run_id FROM candidates WHERE run_id IS NOT NULL
 ), clips AS (

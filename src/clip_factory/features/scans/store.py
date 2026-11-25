@@ -356,7 +356,13 @@ class ScanStore:
             return True
 
     def rescan(
-        self, scan_id: str, mode: str, max_candidates: int, detector: Row, *, model: str | None = None,
+        self,
+        scan_id: str,
+        mode: str,
+        max_candidates: int,
+        detector: Row,
+        *,
+        model: str | None = None,
     ) -> Row:
         """Queues a finished, partial, failed or cancelled scan again. Resuming keeps the scanned audio and its
         per-second levels, so the scanner finishes any unscanned part and ranks again; starting over clears them.
@@ -498,8 +504,9 @@ class ScanStore:
         limit: int = DEFAULT_PAGE_SIZE,
         before: str | None = None,
         profile_id: str | None = None,
+        before_id: str | None = None,
     ) -> list[Row]:
-        query, params = scan_list_query(limit, before, profile_id)
+        query, params = scan_list_query(limit, before, profile_id, before_id)
         with self.db.connection() as connection:
             return connection.execute(query, params).fetchall()
 

@@ -39,12 +39,15 @@ def register_scan_routes(app: FastAPI, scans: ScanService, sanitize: Callable[[A
         limit: Annotated[int, Query(ge=1, le=MAXIMUM_PAGE_SIZE)] = DEFAULT_PAGE_SIZE,
         before: datetime | None = None,
         profile_id: Annotated[str | None, Query(min_length=1, max_length=200)] = None,
+        # With `before`, the last row's id makes the cursor exact when recordings share a timestamp.
+        before_id: Annotated[str | None, Query(min_length=1, max_length=200)] = None,
     ) -> Any:
         return sanitize(
             scans.list_scans(
                 limit=limit,
                 before=before.isoformat() if before else None,
                 profile_id=profile_id,
+                before_id=before_id,
             )
         )
 

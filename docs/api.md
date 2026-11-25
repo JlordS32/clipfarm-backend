@@ -273,7 +273,7 @@ Stage counts report currently failed job slots and slots with more than one coun
 | `approval_rate` | Approved clips divided by reviewed clips. Uses the latest owner review of each clip's latest rendered revision |
 | `clips_per_recording` | Distinct runs with a rendered clip divided by scans with results, including scans with zero candidates |
 
-Rates are fractions. Each division returns `null` when its denominator is zero. The cohort includes ready and no-candidate scans and partial scans with recorded coverage. A pick awaiting capacity counts as a pick. Revisions and shared runs do not multiply the clip count. Historical records remain in figures after file deletion. Standalone imports and live capture are outside this cohort.
+Rates are fractions. Each division returns `null` when its denominator is zero. The cohort includes ready and no-candidate scans and partial scans with recorded coverage. Retired candidates (picks a rescan or a deleted job released) are left out of both figures and the analytics overview. A pick awaiting capacity counts as a pick. Revisions and shared runs do not multiply the clip count. Historical records remain in figures after file deletion. Standalone imports and live capture are outside this cohort.
 
 ## Pagination and events
 
@@ -281,7 +281,7 @@ Rates are fractions. Each division returns `null` when its denominator is zero. 
 | -------------- | ------------------------------------------------------ | --------------------------------------------------------------------- |
 | `/v1/jobs`   | `limit`: 1-100, default 50; `before`: ISO datetime | Newest `created_at`, then ID; pass the last timestamp as `before` |
 | `/v1/clips`  | Same limit; `before`: positive integer               | Current revision ID descending; pass the last `current_revision_id` |
-| `/v1/scans`  | Same limit; `before`: ISO datetime                   | Newest `created_at`; pass the last timestamp as `before` |
+| `/v1/scans`  | Same limit; `before`: ISO datetime, `before_id`: scan ID | Newest `created_at`, then ID; pass the last row's `created_at` and `id` together. `before` alone still works but can skip recordings that share a timestamp |
 | `/v1/scans/library` | Same limit; `cursor_at`: timestamp, `cursor_id`: scan ID | Pass the last `created_at` and `id` together, with the same filters and sort |
 | `/v1/clips/gallery` | Same limit; `cursor_at`: timestamp, `cursor_id`: positive integer | Pass the last `created_at` and `current_revision_id` together, with the same filters and sort |
 | `/v1/events` | Same limit; `before`: positive integer               | Event ID descending; pass the last `id`                             |
@@ -307,7 +307,7 @@ The SSE cursor is separate from the activity event ID. Committed job, review, se
 `GET /v1/storage/clips/clear` accepts an optional timezone-aware `rendered_from` bound. It returns `clips`, `skipped_clips` for work in progress, a snapshot cutoff `rendered_before` and a revision-based `selection`. The bounds use each clip's current render date, with an inclusive start and exclusive cutoff. `POST` takes the same `rendered_from` (or null), `rendered_before` and `selection` after confirmation. A changed selection returns 409 and requires a fresh preview. The result includes `deleted_clips`, `skipped_clips` and the same reclamation counts as an individual deletion.
 
 - Delete a clip to remove its rendered versions from the library while keeping the input and run history.
-- Delete a standalone run to remove the run and release all its artifact references. Delete a recording scan to remove it and its exclusively linked runs. A shared run owned by another recording or a standalone import remains available when its recording is deleted.
+- Delete a standalone run to remove the run and release all its artifact references. When the run came from a recording scan pick, its moment is retired and the same window is offered again as a new candidate, since the old one's pick key still names the deleted run. Delete a recording scan to remove it and its exclusively linked runs. A shared run owned by another recording or a standalone import remains available when its recording is deleted.
 - Deletion requires terminal work with no reserved or ambiguous invocation. Cancel active work or reconcile outstanding invocations before retrying a 409. Repeating a successful deletion is safe.
 
 Deletion returns `deleted`, the relevant ID, and `reclaimed_bytes`, `reclaimed_artifacts` and `deferred_artifacts`. Recording deletion also returns `run_ids`. Shared artifacts are preserved. If reclaiming bytes must wait for a publisher or an open file handle, the item is hidden immediately and its unreferenced files can be reclaimed by running `clipfarm cleanup --apply`. A run retained after clip deletion exposes `clip_deleted_at`. Picking a recording candidate that points to a deleted run returns `status: "deleted"` for that candidate. Review and scan history stay available for aggregate figures.

@@ -45,8 +45,11 @@ class ScanService:
         limit: int = DEFAULT_PAGE_SIZE,
         before: str | None = None,
         profile_id: str | None = None,
+        before_id: str | None = None,
     ) -> list[Row]:
-        return self.store.list_scans(limit=limit, before=before, profile_id=profile_id)
+        return self.store.list_scans(
+            limit=limit, before=before, profile_id=profile_id, before_id=before_id
+        )
 
     def list_recording_library(self, filters: RecordingLibraryFilters) -> list[Row]:
         return self.store.list_recording_library(filters)
@@ -58,7 +61,11 @@ class ScanService:
         if model is not None:
             editorial_runtime_for_model(model, self.editorial_runtime())
         return self.store.rescan(
-            scan_id, mode, self.max_candidates(), self.policy.descriptor(), model=model,
+            scan_id,
+            mode,
+            self.max_candidates(),
+            self.policy.descriptor(),
+            model=model,
         )
 
     def rename(self, scan_id: str, name: str | None) -> Row:

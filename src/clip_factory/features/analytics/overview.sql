@@ -34,7 +34,8 @@ WITH scans AS (
     SELECT m.kind, m.key, c.*
     FROM membership m JOIN scans s ON s.id = m.id
     JOIN scan_candidates c ON c.scan_id = s.id
-    WHERE s.has_results
+    -- A rescan retires picks that made nothing and offers their window again, so they no longer count.
+    WHERE s.has_results AND c.state <> 'retired'
 ), candidate_counts AS (
     SELECT kind, key, count(*) AS candidates, count(picked_at) AS picked,
            count(*) FILTER (WHERE run_id IS NOT NULL) AS queued,

@@ -406,7 +406,7 @@ Distinct moments proposed by a scan, and the owner's pick of each.
 | `score` | double precision, null | Fused score: reciprocal rank agreement across the recording's signals; relative within the scan, not a probability. Null until the scan is fused |
 | `signals` | jsonb array, null | Per-signal breakdown: `name`, `family`, `producer`, `percentile`, `rank`, `contribution`, `nominated`, `peak_ms` |
 | `preview_url` | text | Recording link opening at `start_ms` |
-| `state` | text, check `available`/`requested`/`queued`/`retired` | `requested` = picked but waiting for queue capacity; `retired` = a pick a rescan released because it produced nothing usable. Retired rows are not listed or counted but keep `run_id`, so recording deletion still finds their runs |
+| `state` | text, check `available`/`requested`/`queued`/`retired` | `requested` = picked but waiting for queue capacity; `retired` = a pick a rescan released because it produced nothing usable, or whose job was deleted (the same window is then inserted again as a new `available` candidate). Retired rows are not listed or counted but keep `run_id`, so recording deletion still finds their runs |
 | `reason` | text, null | Why a pick is waiting or was returned, e.g. `queue_capacity`, `submission_rejected` |
 | `run_id` | text, null | Production run; stays set even if that run fails, is cancelled or needs review |
 | `picked_model` | text, null | Editorial model captured when a moment is picked; backfilled for picks awaiting admission |

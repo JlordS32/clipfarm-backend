@@ -20,7 +20,7 @@ from clip_factory.app.settings import ServiceSettings
 from clip_factory.app.worker.process_tree import ProcessTree
 from clip_factory.app.worker.supervisor import stage_python, worker_once
 from clip_factory.features.editorial import EDITORIAL_ACCOUNTS
-from clip_factory.features.events import stop_event_streams
+from clip_factory.features.events import ChangeFeed, stop_event_streams
 from clip_factory.features.imports import SourceCredit, SourceRegistrar
 from clip_factory.features.jobs import JobQueue
 from clip_factory.features.processes import (
@@ -202,6 +202,7 @@ def main() -> None:
                 apply=args.apply,
                 policy=RetentionPolicy(include_orphans=args.include_orphans),
             )
+            result["pruned_changes"] = ChangeFeed(database).prune(apply=args.apply)
             print(json.dumps(result))
         elif args.action in {"worker", "scanner"}:
             worker_id = str(uuid4())

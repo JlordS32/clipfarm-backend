@@ -30,6 +30,19 @@ SCAN_RUN_LINKS = """
 """
 
 
+def _offer_picked_window_again(connection: Connection[Row], run_id: str) -> None:
+    """A pick's idempotency key names its candidate, so the same row can never be picked again once its run is
+    deleted. Retire it and offer the identical window as a fresh candidate instead."""
+    connection.execute(
+        "WITH retired AS (UPDATE scan_candidates SET state='retired',updated_at=now() "
+        "WHERE run_id=%s AND state='queued' RETURNING *) "
+        "INSERT INTO scan_candidates(scan_id,start_ms,end_ms,anchor_ms,strength,evidence,preview_url,"
+        "score,signals) SELECT scan_id,start_ms,end_ms,anchor_ms,strength,evidence,preview_url,score,"
+        "signals FROM retired",
+        (run_id,),
+    )
+
+
 @dataclass(frozen=True)
 class Reclamation:
     reclaimed_bytes: int = 0
@@ -57,11 +70,16 @@ def _selection(clips: list[Row]) -> str:
 
 
 def _clips_in_range(
-    connection: Connection[Row], rendered_from: datetime | None, rendered_before: datetime,
-    *, lock: bool = False,
+    connection: Connection[Row],
+    rendered_from: datetime | None,
+    rendered_before: datetime,
+    *,
+    lock: bool = False,
 ) -> tuple[list[Row], int]:
     rows = connection.execute(
-        "SELECT r.id,r.current_revision_id,r.state=ANY(%s) AND NOT EXISTS (" + BLOCKING_WORK + ") AS removable "
+        "SELECT r.id,r.current_revision_id,r.state=ANY(%s) AND NOT EXISTS ("
+        + BLOCKING_WORK
+        + ") AS removable "
         "FROM runs r JOIN clip_revisions c ON c.id=r.current_revision_id "
         "WHERE r.deleted_at IS NULL AND r.clip_deleted_at IS NULL "
         "AND (%s::timestamptz IS NULL OR c.created_at>=%s) AND c.created_at<%s "
@@ -103,7 +121,8 @@ def _check_terminal(connection: Connection[Row], run: Row) -> None:
     if (
         run["state"] not in TERMINAL_RUN_STATES
         or connection.execute(
-            "SELECT 1 FROM runs r WHERE r.id=%s AND EXISTS (" + BLOCKING_WORK + ")", (run["id"],),
+            "SELECT 1 FROM runs r WHERE r.id=%s AND EXISTS (" + BLOCKING_WORK + ")",
+            (run["id"],),
         ).fetchone()
     ):
         raise ValueError("Cancel active work and resolve pending invocations before removal")
@@ -162,23 +181,38 @@ class OwnerDeletion:
         return ClipClearPreview(rendered_before, _selection(clips), len(clips), skipped)
 
     def clear_clips(
-        self, rendered_from: datetime | None, rendered_before: datetime, selection: str,
+        self,
+        rendered_from: datetime | None,
+        rendered_before: datetime,
+        selection: str,
     ) -> Row:
         with self._deleting() as (connection, deletion):
             lock_profiles(connection)
             clips, skipped = _clips_in_range(connection, rendered_from, rendered_before, lock=True)
             if selection != _selection(clips):
-                raise ValueError("Matching clips changed. Review the updated selection before clearing")
+                raise ValueError(
+                    "Matching clips changed. Review the updated selection before clearing"
+                )
             run_ids = [clip["id"] for clip in clips]
             if run_ids:
                 self._mark_clips_removed(connection, run_ids)
                 deletion.artifact_ids = _detach_artifacts(connection, run_ids, clip_only=True)
-                record_event(connection, None, "clips_cleared", {
-                    "clips": len(run_ids), "run_ids": run_ids,
-                    "rendered_from": rendered_from.isoformat() if rendered_from else None,
-                    "rendered_before": rendered_before.isoformat(),
-                })
-        return {"deleted_clips": len(run_ids), "skipped_clips": skipped, **asdict(deletion.reclamation)}
+                record_event(
+                    connection,
+                    None,
+                    "clips_cleared",
+                    {
+                        "clips": len(run_ids),
+                        "run_ids": run_ids,
+                        "rendered_from": rendered_from.isoformat() if rendered_from else None,
+                        "rendered_before": rendered_before.isoformat(),
+                    },
+                )
+        return {
+            "deleted_clips": len(run_ids),
+            "skipped_clips": skipped,
+            **asdict(deletion.reclamation),
+        }
 
     def delete_run(self, run_id: str) -> Row:
         return self._delete_run(run_id, clip_only=False)
@@ -197,6 +231,7 @@ class OwnerDeletion:
                     self._mark_clips_removed(connection, [run_id])
                 else:
                     self._mark_runs_removed(connection, [run_id])
+                    _offer_picked_window_again(connection, run_id)
                 deletion.artifact_ids = _detach_artifacts(connection, [run_id], clip_only=clip_only)
                 record_event(connection, run_id, "clip_deleted" if clip_only else "run_deleted")
         return {"run_id": run_id, "deleted": True, **asdict(deletion.reclamation)}
