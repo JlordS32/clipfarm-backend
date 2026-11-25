@@ -119,7 +119,7 @@ Per-provider monthly budget in Settings (optional, in the provider's currency). 
 All routes sit behind the existing owner bearer token and its rate limit.
 
 - `GET /v1/secrets`: every allowed secret with `configured`, `source`, `last_four`, `fingerprint`, `checked_at` and a check summary. Never the value.
-- `PUT /v1/secrets/{name}`: body `{ "value": "..." }` (Twitch takes both fields together). Runs the check, then stores the key. Returns 422 with a reason on a failed check and stores nothing.
+- `POST /v1/secrets/{name}`: body `{ "value": "..." }` (Twitch takes both fields together). Runs the check, then stores the key. Returns 422 with a reason on a failed check and stores nothing.
 - `POST /v1/secrets/{name}/check`: re-runs the check against the stored value.
 - `DELETE /v1/secrets/{name}`.
 - `POST /v1/editorial/api-models/{provider}/probe`: the optional paid live probe.

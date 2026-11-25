@@ -46,9 +46,9 @@ All successful responses are 200 unless specified.
 | GET    | `/v1/settings`                  | Effective operational settings, editorial model catalogue additions and a read-only environment summary |
 | POST   | `/v1/settings`                  | Save changed operational settings; returns the same shape as GET                      |
 | GET    | `/v1/secrets`                   | Secrets key state and every credential group's status, never a secret value |
-| PUT    | `/v1/secrets/{group}`           | Check credentials with their provider, then store them encrypted; 409 with a reason when the check fails |
+| POST   | `/v1/secrets/{group}`           | Check credentials with their provider, then store them encrypted; 409 with a reason when the check fails |
 | POST   | `/v1/secrets/{group}/check`     | Re-run the check against the stored credentials |
-| DELETE | `/v1/secrets/{group}`           | 204; remove a group's stored credentials, including backend-managed tokens |
+| DELETE | `/v1/secrets/{group}`           | Remove a group's stored credentials, including backend-managed tokens; returns the group's now-empty status |
 | GET    | `/v1/jobs`                      | Run array; optional `profile_id`                                                      |
 | GET    | `/v1/jobs/{run_id}`             | Run with stage jobs and invocation records                                            |
 | POST   | `/v1/jobs/{run_id}/cancel`      | Updated run                                                                           |
@@ -181,7 +181,7 @@ Provider credentials are pasted in Night Studio and stored encrypted; they are n
 
 `GET /v1/secrets` returns `key_state` (`ready`, `uninitialized`, `locked`, `mismatched` or `unavailable`), `key_message`, and `groups`. Each group has `group`, `label`, `configured`, `fields`, `managed`, `checked_at` and `check` (`{"ok", "message"}`). A field has `name`, `label`, `secret`, `configured`, and once saved `last_four` (only for values of 16 characters or more), `fingerprint` and `updated_at`. Non-secret fields such as the Twitch client ID also return `value`. Managed entries are values the backend obtains itself, such as the Twitch app token, and show only `expires_at`.
 
-`PUT /v1/secrets/{group}` takes `{"values": {"field": "value"}}`. Fields left out keep their stored value, so one credential can be replaced on its own; the full set is checked. The check runs before anything is written: a refused check returns 409 with a sentence such as "Twitch refused this client ID and secret." and stores nothing. Unknown groups return 404 and unknown body keys 422. Values must be printable characters without spaces, at most 512 characters.
+`POST /v1/secrets/{group}` takes `{"values": {"field": "value"}}`. Fields left out keep their stored value, so one credential can be replaced on its own; the full set is checked. The check runs before anything is written: a refused check returns 409 with a sentence such as "Twitch refused this client ID and secret." and stores nothing. Unknown groups return 404 and unknown body keys 422. Values must be printable characters without spaces, at most 512 characters.
 
 | Group | Fields | Check | Managed |
 |---|---|---|---|

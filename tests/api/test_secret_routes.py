@@ -55,8 +55,8 @@ class SecretRouteTests(unittest.TestCase):
 
     def test_secrets_are_write_only_and_need_the_owner_token(self) -> None:
         body = {"values": {"client_id": CLIENT_ID, "client_secret": CLIENT_SECRET}}
-        self.assertEqual(self.client.put("/v1/secrets/twitch", json=body).status_code, 401)
-        saved = self.client.put("/v1/secrets/twitch", json=body, headers=self.headers)
+        self.assertEqual(self.client.post("/v1/secrets/twitch", json=body).status_code, 401)
+        saved = self.client.post("/v1/secrets/twitch", json=body, headers=self.headers)
         self.assertEqual(saved.status_code, 200)
         listed = self.client.get("/v1/secrets", headers=self.headers)
         for response in (saved, listed, self.client.get("/v1/settings", headers=self.headers)):
@@ -70,7 +70,7 @@ class SecretRouteTests(unittest.TestCase):
         self.assertTrue(settings["environment"]["twitch_credentials_configured"])
 
     def test_a_refused_check_is_a_conflict_with_a_reason_and_stores_nothing(self) -> None:
-        response = self.client.put(
+        response = self.client.post(
             "/v1/secrets/twitch",
             json={"values": {"client_id": CLIENT_ID, "client_secret": "wrong-secret-value"}},
             headers=self.headers,
@@ -83,13 +83,13 @@ class SecretRouteTests(unittest.TestCase):
 
     def test_unknown_groups_and_fields_are_refused(self) -> None:
         self.assertEqual(
-            self.client.put(
+            self.client.post(
                 "/v1/secrets/aws", json={"values": {"key": "x"}}, headers=self.headers
             ).status_code,
             404,
         )
         self.assertEqual(
-            self.client.put(
+            self.client.post(
                 "/v1/secrets/twitch", json={"values": {}, "extra": 1}, headers=self.headers
             ).status_code,
             422,
@@ -97,6 +97,15 @@ class SecretRouteTests(unittest.TestCase):
         self.assertEqual(
             self.client.delete("/v1/secrets/twitch", headers=self.headers).status_code, 404
         )
+
+
+    def test_deleting_returns_the_empty_group(self) -> None:
+        body = {"values": {"client_id": CLIENT_ID, "client_secret": CLIENT_SECRET}}
+        self.client.post("/v1/secrets/twitch", json=body, headers=self.headers)
+        removed = self.client.delete("/v1/secrets/twitch", headers=self.headers)
+        self.assertEqual(removed.status_code, 200)
+        self.assertFalse(removed.json()["configured"])
+        self.assertEqual(removed.json()["managed"], [])
 
 
 if __name__ == "__main__":

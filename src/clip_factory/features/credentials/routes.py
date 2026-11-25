@@ -40,7 +40,7 @@ def register_secret_routes(
             {"key_state": state, "key_message": message, "groups": service.store.summaries()}
         )
 
-    @app.put("/v1/secrets/{group}")
+    @app.post("/v1/secrets/{group}")
     def save_secrets(group: str, body: SecretValues) -> Any:
         return guarded(lambda: service.save(group, body.plain()))
 
@@ -48,6 +48,10 @@ def register_secret_routes(
     def check_secrets(group: str) -> Any:
         return guarded(lambda: service.recheck(group))
 
-    @app.delete("/v1/secrets/{group}", status_code=204)
-    def delete_secrets(group: str) -> None:
-        guarded(lambda: service.delete(group))
+    @app.delete("/v1/secrets/{group}")
+    def delete_secrets(group: str) -> Any:
+        def remove() -> Any:
+            service.delete(group)
+            return service.summary(group)
+
+        return guarded(remove)
