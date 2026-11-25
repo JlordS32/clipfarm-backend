@@ -4,7 +4,7 @@ Status: proposed, 25 November 2026. Nothing here is implemented.
 
 ## Goal
 
-1. Let the owner paste every API key into Night Studio instead of editing `.env`: the Twitch client ID and app token first, then LLM provider keys.
+1. Let the owner paste every API key into Night Studio. No API key or provider credential lives in `.env` any more: the Twitch client ID and client secret first, then LLM provider keys.
 2. Add LLM API editors beside the subscription CLIs (Codex, Claude Code): Anthropic, OpenAI and OpenRouter, each through its own official SDK.
 3. Check a pasted key before it is accepted: it authenticates, and the chosen model can do what the editor needs.
 
@@ -53,18 +53,23 @@ Without a configured source, the store refuses writes with a setup message. It n
 
 **Who can read.** Only backend processes running as the owner: API, worker, scanner and live observer. They decrypt on use and keep plaintext only for the length of a call. The worker supervisor already strips `CLIPFARM_API_TOKEN` from child environments. API keys follow the same rule: no child process (yt-dlp, ffmpeg, the CLIs) receives them.
 
-**Precedence.** A stored value wins. An environment variable is the fallback during migration, so existing `.env` setups keep working. Health reports where each value came from (`stored`, `environment`, `missing`), never the value.
+**No `.env` for keys.** The store is the only source of API keys and provider credentials. `CLIPFARM_TWITCH_CLIENT_ID` and `CLIPFARM_TWITCH_APP_TOKEN` are removed from the code and `.env.example`, and no environment fallback exists. To move an existing install, run `clipfarm secrets import-env` once. It reads the old variables, runs the same checks as Settings, and stores the values that pass. It then tells the owner to delete those lines from `.env`. If the variables are still set afterwards, startup warns that they are ignored. Health reports `configured` or `missing` per secret, never the value.
+
+**What stays outside the GUI.** A few bootstrap values cannot come from the GUI, because they are needed before the store or the GUI can work: the database URL, the master key source (and `CLIPFARM_SECRETS_KEY` / `CLIPFARM_SECRETS_KEY_FILE` where that source is used), and the API bearer token that Night Studio's gateway uses. These are deployment configuration, not API keys.
 
 ### 2. Allowed secrets
 
 | Name | Used by | Check before accepting |
 |---|---|---|
-| `twitch.client_id` + `twitch.app_token` | Twitch metadata, thumbnails | Saved as a pair. One Helix call (`GET /helix/users?login=twitch`) with both must return 200 |
+| `twitch.client_id` + `twitch.client_secret` | Twitch metadata, thumbnails | Saved as a pair. The backend requests an app access token with them (client credentials flow), then one Helix call (`GET /helix/users?login=twitch`) with that token must return 200 |
+| `twitch.app_token` | Helix calls | Not entered by anyone. Obtained and stored by the backend from the pair above |
 | `anthropic.api_key` | Anthropic editor | List models through the Anthropic SDK, then confirm the chosen model |
 | `openai.api_key` | OpenAI editor | Retrieve the chosen model through the OpenAI SDK |
 | `openrouter.api_key` | OpenRouter editor | OpenRouter key endpoint, then the model's listing |
 
 The allow-list is code, not data. Arbitrary names are refused, so the store cannot become a general key-value dump.
+
+**Twitch app token lifecycle.** The backend owns the app token. It stores the token encrypted, with its expiry, and requests a new one from the client ID and secret when the expiry is near or Helix returns 401. One process refreshes at a time, under a database advisory lock, so several nodes do not fight over it. If the secret itself is refused, Twitch features report `auth_required` and Settings shows "Twitch credentials were refused". Replacing the client secret discards the stored token.
 
 ### 3. Compatibility checks
 
@@ -120,8 +125,8 @@ All routes sit behind the existing owner bearer token and its rate limit.
 
 The Settings page gets a "Keys" section:
 
-- One row per secret: name, status (Not set / Set from .env / Saved), `•••• last4`, checked time, and buttons Replace, Check and Remove. A value is entered in a password field, sent once, and the field is cleared. It is never shown again.
-- Twitch shows its two fields as one form.
+- One row per secret: name, status (Not set / Saved / Refused), `•••• last4`, checked time, and buttons Replace, Check and Remove. A value is entered in a password field, sent once, and the field is cleared. It is never shown again.
+- Twitch shows client ID and client secret as one form. The client ID is not secret, so it is shown in full after saving; the client secret is not. The managed app token shows only its expiry.
 - Editor model picker: API models appear under their provider, only when that provider's key is saved and checked. Each entry is labelled "API, billed per token", with the budget beside it.
 - The gateway's allow-list adds the new routes. Its own logging never records request bodies.
 
@@ -145,7 +150,7 @@ The Settings page gets a "Keys" section:
 
 Each install is its own owner: its own database, master key and API keys. Nothing about keys is shared between installs or shipped in the repository.
 
-- **Nothing built in.** The code has no default, demo or fallback keys. The repository holds only `.env.example` with empty values, and tests use stubbed SDK clients with no real keys.
+- **Nothing built in.** The code has no default, demo or fallback keys. `.env.example` holds only bootstrap configuration, with no key entries, and tests use stubbed SDK clients with no real keys.
 - **First run.** A new install has no keys. Settings shows "Keys" with each one Not set, and features that need a missing key say which key to add instead of failing. The master key is created on the first save, with a source picked automatically: `keyring` where the OS has a credential store, otherwise a setup message naming `file` or `env`.
 - **Any OS.** `keyring` covers Windows, macOS and Linux desktops. `file` covers headless Linux and containers. None of this is Windows-only.
 - **Providers optional.** Every provider can be absent. YouTube development needs no keys, as today. Twitch needs its keys. An install with no API keys can still use the CLI editors or the editor-free mode.
@@ -156,7 +161,7 @@ One install serving several people, each with their own keys, is a different mod
 
 ## Phases
 
-1. **Secret store and Twitch.** Migration 027, `features/secrets`, the `keyring`, `file` and `env` master key sources, key check row, `init` / `export-key` / `import-key` / `rotate-key`, routes, Twitch reading the store first and `.env` second, Settings "Keys" with Twitch. Tests: encrypt/decrypt round trip, associated-data mismatch, allow-list refusal, check failure stores nothing, values never appear in responses or logs.
+1. **Secret store and Twitch.** Migration 027, `features/secrets`, the `keyring`, `file` and `env` master key sources, key check row, `init` / `export-key` / `import-key` / `rotate-key`, routes, Twitch client ID and secret with backend-managed app tokens, the environment variables removed, `clipfarm secrets import-env`, Settings "Keys" with Twitch. Tests: encrypt/decrypt round trip, associated-data mismatch, allow-list refusal, check failure stores nothing, values never appear in responses or logs, token refresh on expiry and on 401, one refresher under the lock.
 2. **Anthropic API editor.** Add the `anthropic` dependency, an adapter, the model allow-list, key check, and runtime and failure mapping. Tests use a stubbed SDK client: schema validation, failure states, budget, image encoding.
 3. **OpenAI and OpenRouter.** Add the `openai` dependency, one adapter with two configurations, the OpenRouter capability check from its model listing, and namespaced model IDs in the picker.
 4. **Spending guard and live probe.** Cost recording, monthly budget, and the probe button.
@@ -166,6 +171,4 @@ Each phase updates `docs/api.md`, `docs/schema.md`, `docs/setup.md` and the oper
 ## Open questions
 
 - Will people share one install (one server, several users, each with their own keys), or will each person run their own install? Separate installs need nothing beyond this plan. A shared install needs user accounts first.
-- Should Twitch tokens be refreshed by the backend from a client secret (client credentials flow) instead of pasting an app token that expires? It needs one more stored secret, but it removes a manual renewal.
-- Should `.env` values be imported into the store once, then ignored? This plan keeps them as a read-only fallback.
 - Budget currency: OpenRouter reports credits in USD, while Anthropic and OpenAI usage is computed from token prices the backend would need to maintain.
