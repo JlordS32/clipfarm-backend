@@ -5,7 +5,11 @@ from typing import Any, Self
 from psycopg import Connection
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from clip_factory.features.editorial import RUNTIME_POLICY_VERSION, editorial_runtime_for_model
+from clip_factory.features.editorial import (
+    MODEL_PATTERN,
+    RUNTIME_POLICY_VERSION,
+    editorial_runtime_for_model,
+)
 from clip_factory.features.jobs import JobQueue
 from clip_factory.features.providers import canonical_recording_url
 from clip_factory.limits import SOURCE_WINDOW_MAX_MS
@@ -19,7 +23,7 @@ class VideoLinkImport(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
 
     url: str = Field(min_length=1, max_length=2000)
-    model: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$")
+    model: str = Field(pattern=MODEL_PATTERN)
     start_ms: int = Field(default=0, ge=0, le=MAXIMUM_OFFSET_MS)
     end_ms: int | None = Field(default=None, gt=0, le=MAXIMUM_OFFSET_MS)
 

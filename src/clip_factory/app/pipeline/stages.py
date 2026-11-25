@@ -26,6 +26,7 @@ from clip_factory.app.pipeline.webcam_memory import (
     remembered_webcam_boxes,
 )
 from clip_factory.app.settings import ServiceSettings
+from clip_factory.features.credentials import SecretStore
 from clip_factory.features.editorial import (
     Decision,
     EditorialAgent,
@@ -228,7 +229,11 @@ class StageActions:
         )
         mode = self.queue.account_status(provider).get("credential_mode") if provider else None
         return create_agent(
-            self.components, self.claim["snapshot"]["model"], max_calls=1, credential_mode=mode
+            self.components,
+            self.claim["snapshot"]["model"],
+            max_calls=1,
+            credential_mode=mode,
+            secrets=SecretStore(self.queue.db),
         )
 
     def select(self) -> tuple[dict[str, Any], str | None]:

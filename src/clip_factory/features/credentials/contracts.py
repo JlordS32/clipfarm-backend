@@ -51,6 +51,12 @@ SECRET_GROUPS: dict[str, SecretGroup] = {
             ),
             managed=("app_token",),
         ),
+        SecretGroup(
+            "anthropic",
+            "Anthropic API",
+            (SecretField("api_key", "API key"),),
+            managed=("models",),
+        ),
     )
 }
 

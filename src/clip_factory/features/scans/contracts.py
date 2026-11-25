@@ -10,6 +10,7 @@ from clip_factory.features.detection import (
     FusionPolicy,
     LiveSignalPolicy,
 )
+from clip_factory.features.editorial import MODEL_PATTERN
 from clip_factory.features.processing import ClipLayoutPreference, NormalizedRectangle
 from clip_factory.features.providers import canonical_recording_url
 
@@ -22,7 +23,6 @@ DEFAULT_PAGE_SIZE = 50
 MAXIMUM_PAGE_SIZE = 100
 MILLISECONDS_PER_SECOND = 1000
 MAXIMUM_NAME_LENGTH = 120
-MODEL_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$"
 
 
 def _scan_detector_policy() -> LiveSignalPolicy:

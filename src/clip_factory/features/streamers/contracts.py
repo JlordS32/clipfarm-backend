@@ -6,6 +6,8 @@ from urllib.parse import parse_qs, urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from clip_factory.features.editorial import MODEL_PATTERN
+
 
 class WatchConfig(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -13,7 +15,7 @@ class WatchConfig(BaseModel):
     provider: Literal["youtube", "twitch"]
     channel_id: str = Field(min_length=1, max_length=200)
     creator: str = Field(min_length=1, max_length=200)
-    model: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$")
+    model: str = Field(pattern=MODEL_PATTERN)
     enabled: bool = Field(default=True, strict=True)
     candidate_enabled: bool = Field(default=True, strict=True)
     allowed_categories: tuple[str, ...] = ()

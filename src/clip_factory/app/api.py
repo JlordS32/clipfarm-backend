@@ -27,7 +27,11 @@ from clip_factory.features.api import (
 )
 from clip_factory.features.clips import ClipReviews, register_edit_routes
 from clip_factory.features.credentials import SecretService, SecretStore, register_secret_routes
-from clip_factory.features.editorial import register_editorial_provider_routes
+from clip_factory.features.editorial import (
+    anthropic_checker,
+    register_editorial_provider_routes,
+    stored_api_models,
+)
 from clip_factory.features.events import record_event, register_event_stream_routes
 from clip_factory.features.jobs import JobQueue
 from clip_factory.features.layouts import LayoutStore, PreviewSource, register_layout_routes
@@ -224,7 +228,11 @@ def create_app(settings: ServiceSettings, database: Database | None = None) -> F
     register_analytics_routes(app, db)
     register_layout_routes(app, LayoutStore(db), public_data, layout_preview_source(db, store))
     secrets = SecretStore(db)
-    register_secret_routes(app, SecretService(secrets, {"twitch": twitch_checker()}), public_data)
+    register_secret_routes(
+        app,
+        SecretService(secrets, {"twitch": twitch_checker(), "anthropic": anthropic_checker()}),
+        public_data,
+    )
     register_settings_routes(
         app,
         SettingsStore(db),
@@ -232,5 +240,6 @@ def create_app(settings: ServiceSettings, database: Database | None = None) -> F
         provider_for_runtime,
         lambda: environment_summary(settings, secrets),
         public_data,
+        lambda: stored_api_models(secrets),
     )
     return app

@@ -40,7 +40,8 @@ ASSISTANT_FAILURE_STATES: dict[str, FailureState] = {
 MESSAGE_CONTENT_TYPES = {"text", "thinking", "redacted_thinking", "image"}
 
 
-def _message(packet: EvidencePacket, task: str) -> str:
+def packet_content(packet: EvidencePacket, task: str) -> list[dict[str, Any]]:
+    """The packet as Messages API content: the task and packet JSON, then each sampled frame as an image."""
     payload = packet.model_dump(mode="json")
     frames = payload["frames"]
     images = []
@@ -64,7 +65,11 @@ def _message(packet: EvidencePacket, task: str) -> str:
             }
         )
     text = {"type": "text", "text": task + "\nPACKET:\n" + json.dumps(payload)}
-    return user_message([text, *images])
+    return [text, *images]
+
+
+def _message(packet: EvidencePacket, task: str) -> str:
+    return user_message(packet_content(packet, task))
 
 
 def _failure_state(event: dict[str, Any]) -> FailureState | None:

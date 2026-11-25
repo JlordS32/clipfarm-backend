@@ -1,7 +1,9 @@
 from collections.abc import Callable, Mapping
 from dataclasses import asdict, dataclass, field, fields
 from types import MappingProxyType
+from typing import Protocol
 
+from clip_factory.features.credentials import SecretStore
 from clip_factory.features.detection import (
     DEFAULT_DETECTOR_ID,
     DEFAULT_RANKER_ID,
@@ -11,14 +13,18 @@ from clip_factory.features.detection import (
     ScoreRanker,
 )
 from clip_factory.features.editorial import (
+    ANTHROPIC_API_PROVIDER,
+    ANTHROPIC_API_RUNTIME,
     CLAUDE_PROVIDER,
     CLAUDE_RUNTIME,
     CODEX_PROVIDER,
     RUNTIME_POLICY_VERSION,
+    AnthropicApiAgent,
     ClaudeAgent,
     CodexAgent,
     CredentialMode,
     EditorialAgent,
+    anthropic_api_key,
 )
 from clip_factory.features.processing import (
     FFMPEG_RENDERER_ID,
@@ -36,7 +42,17 @@ from clip_factory.features.processing import (
     WhisperTranscriber,
 )
 
-AgentFactory = Callable[[str, int, CredentialMode | None], EditorialAgent]
+
+class AgentFactory(Protocol):
+    def __call__(
+        self,
+        model: str,
+        max_calls: int,
+        credential_mode: CredentialMode | None,
+        /,
+        *,
+        secrets: SecretStore | None = None,
+    ) -> EditorialAgent: ...
 
 
 @dataclass(frozen=True)
@@ -67,12 +83,39 @@ class ComponentConfig:
         return cls(**{name: str(value) for name, value in identifiers.items()})
 
 
-def _codex_agent(model: str, max_calls: int, credential_mode: CredentialMode | None) -> EditorialAgent:
+def _codex_agent(
+    model: str,
+    max_calls: int,
+    credential_mode: CredentialMode | None,
+    /,
+    *,
+    secrets: SecretStore | None = None,
+) -> EditorialAgent:
     return CodexAgent(model, max_calls=max_calls, credential_mode=credential_mode)
 
 
-def _claude_agent(model: str, max_calls: int, credential_mode: CredentialMode | None) -> EditorialAgent:
+def _claude_agent(
+    model: str,
+    max_calls: int,
+    credential_mode: CredentialMode | None,
+    /,
+    *,
+    secrets: SecretStore | None = None,
+) -> EditorialAgent:
     return ClaudeAgent(model, max_calls=max_calls, credential_mode=credential_mode)
+
+
+def _anthropic_api_agent(
+    model: str,
+    max_calls: int,
+    credential_mode: CredentialMode | None,
+    /,
+    *,
+    secrets: SecretStore | None = None,
+) -> EditorialAgent:
+    # Without a store (offline tools) the agent reports a missing key instead of calling the API.
+    key = anthropic_api_key(secrets) if secrets is not None else lambda: None
+    return AnthropicApiAgent(model, key, max_calls=max_calls)
 
 
 @dataclass(frozen=True)
@@ -100,6 +143,7 @@ class ComponentRegistry:
             {
                 RUNTIME_POLICY_VERSION: RuntimeEntry(CODEX_PROVIDER, _codex_agent),
                 CLAUDE_RUNTIME: RuntimeEntry(CLAUDE_PROVIDER, _claude_agent),
+                ANTHROPIC_API_RUNTIME: RuntimeEntry(ANTHROPIC_API_PROVIDER, _anthropic_api_agent),
             }
         )
     )
@@ -170,16 +214,15 @@ def create_agent(
     *,
     max_calls: int,
     credential_mode: CredentialMode | None = None,
+    secrets: SecretStore | None = None,
     registry: ComponentRegistry | None = None,
 ) -> EditorialAgent:
     return _factory(_registry(registry).agents, config.editorial_runtime).factory(
-        model, max_calls, credential_mode
+        model, max_calls, credential_mode, secrets=secrets
     )
 
 
-def provider_for_runtime(
-    editorial_runtime: str, registry: ComponentRegistry | None = None
-) -> str:
+def provider_for_runtime(editorial_runtime: str, registry: ComponentRegistry | None = None) -> str:
     return _factory(_registry(registry).agents, editorial_runtime).provider
 
 
@@ -187,7 +230,9 @@ def registered_editorial_providers(registry: ComponentRegistry | None = None) ->
     return sorted(editorial_runtimes_by_provider(registry))
 
 
-def editorial_runtimes_by_provider(registry: ComponentRegistry | None = None) -> dict[str, list[str]]:
+def editorial_runtimes_by_provider(
+    registry: ComponentRegistry | None = None,
+) -> dict[str, list[str]]:
     runtimes: dict[str, list[str]] = {}
     for runtime, entry in _registry(registry).agents.items():
         runtimes.setdefault(entry.provider, []).append(runtime)

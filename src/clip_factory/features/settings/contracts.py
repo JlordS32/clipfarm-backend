@@ -1,10 +1,9 @@
 from pydantic import BaseModel, ConfigDict, Field
 
-from clip_factory.features.editorial import RUNTIME_POLICY_VERSION
+from clip_factory.features.editorial import MODEL_PATTERN, RUNTIME_POLICY_VERSION
 from clip_factory.features.processing import DEFAULT_CLIP_LAYOUT, ClipLayoutPreference
 
-MODEL_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$"
-RUNTIME_PATTERN = MODEL_PATTERN
+RUNTIME_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$"
 MAXIMUM_MANUAL_CLIPS = 200
 MAXIMUM_RUNNING_SCANS = 8
 MAXIMUM_MEDIA_SLOTS = 64
