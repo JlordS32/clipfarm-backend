@@ -9,7 +9,9 @@ secrets/
 *.key
 auth.json
 .codex/
-.claude/
+# Local Claude Code state stays private; the shared project skills are committed.
+.claude/*
+!.claude/skills/
 
 # Python environments, caches and build output
 .venv/
