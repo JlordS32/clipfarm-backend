@@ -60,6 +60,7 @@ When implementation is requested:
 - Before a change is complete, check Git status, intended diffs and documentation links. Confirm sensitive and generated paths are ignored.
 - Commit each coherent, verified unit of work before starting the next unit. Commit the reviewed planning baseline before implementation; do not mix unrelated changes or manufacture empty commits. Include validation and any open gates in the unit documentation.
 - Do not change Git identity, remote URLs or branch history without task authorization. Push only when requested.
+- After a worktree branch is merged, delete that worktree and its branch. The worktree directory is a second copy of the project, including any installed dependencies.
 
 ## Credentials and generated files
 
