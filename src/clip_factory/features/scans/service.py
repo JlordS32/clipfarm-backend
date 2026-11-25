@@ -1,10 +1,13 @@
+import logging
 from collections.abc import Callable
 from typing import Any
 
 from clip_factory.features.editorial import editorial_runtime_for_model
+from clip_factory.features.providers.page_image import page_image
 from clip_factory.features.imports import VideoLinkImport, submit_video_link
 from clip_factory.features.jobs import JobQueue, QueueCapacityReached
 from clip_factory.features.processing import ClipLayoutPreference, NormalizedRectangle
+from clip_factory.infrastructure.logging import log_event
 
 from .contracts import DEFAULT_PAGE_SIZE, ScanPolicy, ScanRequest
 from .listing import RecordingLibraryFilters
@@ -12,6 +15,7 @@ from .store import ScanStore
 
 Row = dict[str, Any]
 DEFAULT_ADMISSION_BATCH = 20
+logger = logging.getLogger(__name__)
 
 
 class ScanService:
@@ -39,6 +43,18 @@ class ScanService:
             raise ValueError("An idempotency key is required")
         editorial_runtime_for_model(request.model, self.editorial_runtime())
         return self.store.create(request, key, self.max_candidates(), self.policy.descriptor())
+
+    def poster(self, scan_id: str) -> str:
+        found = self.store.poster(scan_id)
+        if found is None:
+            raise LookupError("Scan not found")
+        page, thumbnail = found
+        if thumbnail is None:
+            thumbnail = page_image(page) or ""
+            self.store.remember_thumbnail(scan_id, thumbnail)
+        if not thumbnail:
+            raise LookupError("Thumbnail not available")
+        return thumbnail
 
     def list_scans(
         self,
@@ -138,10 +154,26 @@ class ScanService:
         except LookupError:
             return {"candidate_id": candidate_id, "status": "deleted"}
         except QueueCapacityReached:
+            log_event(
+                logger,
+                logging.INFO,
+                "scan.pick.waiting",
+                scan=candidate["scan_id"],
+                candidate=candidate_id,
+                reason="queue_capacity",
+            )
             self.store.mark_waiting(candidate_id, candidate["picked_at"], "queue_capacity")
             return {"candidate_id": candidate_id, "status": "waiting", "reason": "queue_capacity"}
-        except ValueError:
+        except ValueError as error:
             # A rejected submission will not succeed unattended; the owner can pick it again.
+            log_event(
+                logger,
+                logging.WARNING,
+                "scan.pick.rejected",
+                scan=candidate["scan_id"],
+                candidate=candidate_id,
+                reason=error,
+            )
             self.store.release_pick(candidate_id, candidate["picked_at"], "submission_rejected")
             return {
                 "candidate_id": candidate_id,

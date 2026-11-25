@@ -1,3 +1,4 @@
+import logging
 import subprocess
 import tempfile
 from collections.abc import Callable
@@ -12,6 +13,7 @@ from clip_factory.features.processing import (
     render_layout_still,
 )
 from clip_factory.infrastructure.concurrency import ConcurrencyLimit, ConcurrencyLimitReached
+from clip_factory.infrastructure.logging import log_event
 
 from .contracts import MAXIMUM_PREVIEW_OFFSET_MS, LayoutCreate, LayoutPreviewRequest, LayoutUpdate
 from .store import LayoutStore
@@ -19,6 +21,7 @@ from .store import LayoutStore
 # The footage and webcam box of a recording to preview a layout on: the source video of its newest clip, or
 # None when it has none yet. The app supplies this so layouts need not depend on the scans feature.
 PreviewSource = Callable[[str], tuple[Path | None, NormalizedRectangle | None]]
+logger = logging.getLogger(__name__)
 
 
 def register_layout_routes(
@@ -54,7 +57,8 @@ def register_layout_routes(
                     )
             except ConcurrencyLimitReached:
                 raise busy from None
-            except (subprocess.SubprocessError, OSError):
+            except (subprocess.SubprocessError, OSError) as error:
+                log_event(logger, logging.WARNING, "layout.preview.failed", reason=error)
                 raise ValueError("The preview could not be rendered") from None
             return Response(content=still.read_bytes(), media_type="image/png")
 
@@ -72,7 +76,8 @@ def register_layout_routes(
                     )
             except ConcurrencyLimitReached:
                 raise busy from None
-            except (subprocess.SubprocessError, OSError):
+            except (subprocess.SubprocessError, OSError) as error:
+                log_event(logger, logging.WARNING, "layout.frame.failed", reason=error)
                 raise ValueError("The frame could not be read") from None
             return Response(content=frame.read_bytes(), media_type="image/png")
 

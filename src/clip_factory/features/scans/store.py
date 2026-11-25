@@ -128,6 +128,7 @@ class ScanStore:
         duration_ms: int,
         scan_end_ms: int,
         identity: ChannelIdentity | None = None,
+        thumbnail: str | None = None,
     ) -> None:
         with self.db.connection() as connection:
             lock_profiles(connection)
@@ -145,8 +146,8 @@ class ScanStore:
             )
             connection.execute(
                 "UPDATE recording_scans SET creator=%s,duration_ms=%s,scan_end_ms=%s,"
-                "profile_id=%s,updated_at=now() WHERE id=%s",
-                (creator, duration_ms, scan_end_ms, profile_id, scan_id),
+                "profile_id=%s,thumbnail_url=COALESCE(thumbnail_url,%s),updated_at=now() WHERE id=%s",
+                (creator, duration_ms, scan_end_ms, profile_id, thumbnail, scan_id),
             )
 
     def renew(self, scan_id: str, token: str, lease_seconds: int) -> None:
@@ -477,6 +478,24 @@ class ScanStore:
         if scan is None:
             raise LookupError("Scan not found")
         return scan
+
+    def poster(self, scan_id: str) -> tuple[str, str | None] | None:
+        with self.db.connection() as connection:
+            row = connection.execute(
+                "SELECT url, thumbnail_url FROM recording_scans WHERE id=%s AND deleted_at IS NULL",
+                (scan_id,),
+            ).fetchone()
+        if row is None:
+            return None
+        return row["url"], row["thumbnail_url"]
+
+    def remember_thumbnail(self, scan_id: str, thumbnail: str) -> None:
+        with self.db.connection() as connection:
+            connection.execute(
+                "UPDATE recording_scans SET thumbnail_url=%s WHERE id=%s AND deleted_at IS NULL "
+                "AND thumbnail_url IS NULL",
+                (thumbnail, scan_id),
+            )
 
     def get(self, scan_id: str) -> Row | None:
         with self.db.connection() as connection:

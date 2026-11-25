@@ -1,3 +1,4 @@
+import logging
 import re
 import subprocess
 import sys
@@ -7,8 +8,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
+from clip_factory.infrastructure.logging import log_event
+
 from .contracts import ProviderError
 
+logger = logging.getLogger(__name__)
 REPLAY_SOCKET_TIMEOUT_SECONDS = 15
 REPLAY_POLL_SECONDS = 1.0
 REPLAY_TERMINATION_SECONDS = 5
@@ -97,7 +101,8 @@ def fetch_chat_replay(
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         )
-    except OSError:
+    except OSError as error:
+        log_event(logger, logging.WARNING, "provider.replay.failed", reason=error)
         raise ProviderError("resolver_unavailable") from None
 
     # Poll instead of waiting so an oversized or slow replay is cut off at its limit.

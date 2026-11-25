@@ -38,8 +38,24 @@ from clip_factory.features.settings import SettingsStore, register_settings_rout
 from clip_factory.features.storage import FilesystemArtifactStore, register_storage_routes
 from clip_factory.features.streamers import Streamers, register_stream_routes
 from clip_factory.infrastructure.database import Database
+from clip_factory.infrastructure.logging import log_event, owner_reason
 
 logger = logging.getLogger(__name__)
+_MISSING = "Resource not found"
+_CONFLICT = "Command conflicts with current state"
+_INVALID = "Invalid request"
+
+
+def _validation_summary(error: RequestValidationError) -> str:
+    parts: list[str] = []
+    for item in error.errors():
+        location = ".".join(str(part) for part in item.get("loc", ()) if part != "body")
+        parts.append(f"{location or 'request'}: {item.get('msg', 'invalid')}")
+    shown = "; ".join(parts[:5])
+    extra = len(parts) - 5
+    if extra > 0:
+        shown = f"{shown}; {extra} more"
+    return shown or _INVALID
 
 
 def layout_preview_source(db: Database, store: FilesystemArtifactStore) -> PreviewSource:
@@ -97,20 +113,49 @@ def create_app(settings: ServiceSettings, database: Database | None = None) -> F
 
     @app.exception_handler(LookupError)
     async def missing(request: Request, error: LookupError) -> JSONResponse:
-        return JSONResponse({"detail": "Resource not found"}, status_code=404)
+        log_event(
+            logger,
+            logging.INFO,
+            "api.not_found",
+            method=request.method,
+            path=request.url.path,
+            reason=error,
+        )
+        return JSONResponse({"detail": owner_reason(error, _MISSING)}, status_code=404)
 
     @app.exception_handler(ValueError)
     async def conflict(request: Request, error: ValueError) -> JSONResponse:
-        return JSONResponse({"detail": "Command conflicts with current state"}, status_code=409)
+        log_event(
+            logger,
+            logging.WARNING,
+            "api.rejected",
+            method=request.method,
+            path=request.url.path,
+            reason=error,
+        )
+        return JSONResponse({"detail": owner_reason(error, _CONFLICT)}, status_code=409)
 
     @app.exception_handler(RequestValidationError)
     async def invalid(request: Request, error: RequestValidationError) -> JSONResponse:
-        return JSONResponse({"detail": "Invalid request"}, status_code=422)
+        log_event(
+            logger,
+            logging.WARNING,
+            "api.invalid",
+            method=request.method,
+            path=request.url.path,
+            reason=_validation_summary(error),
+        )
+        return JSONResponse({"detail": _INVALID}, status_code=422)
 
     @app.exception_handler(Exception)
     async def failure(request: Request, error: Exception) -> JSONResponse:
-        logger.error(
-            "Unhandled API error for %s %s", request.method, request.url.path, exc_info=error
+        log_event(
+            logger,
+            logging.ERROR,
+            "api.failed",
+            method=request.method,
+            path=request.url.path,
+            reason=error,
         )
         return JSONResponse({"detail": "Service unavailable"}, status_code=503)
 

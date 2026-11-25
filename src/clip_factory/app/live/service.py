@@ -1,3 +1,4 @@
+import logging
 import time
 from concurrent.futures import Future, ThreadPoolExecutor
 from threading import Event
@@ -21,7 +22,9 @@ from clip_factory.features.streamers import (
     validate_capture_lease,
 )
 from clip_factory.infrastructure.database import Database
+from clip_factory.infrastructure.logging import log_event
 
+logger = logging.getLogger(__name__)
 MAXIMUM_RETIREMENTS_PER_TICK = 100
 
 
@@ -70,7 +73,14 @@ def process_live_once(
                         session["id"],
                         {row["candidate_key"] for row in capture.windows.pending(session["id"])},
                     )
-        except CaptureError:
+        except CaptureError as error:
+            log_event(
+                logger,
+                logging.WARNING,
+                "live.candidates.blocked",
+                session=session["id"],
+                reason=error,
+            )
             streamers.record_session_status(
                 session["id"], session["lease_token"], "candidate_processing_blocked"
             )

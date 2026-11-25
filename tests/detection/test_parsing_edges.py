@@ -76,7 +76,9 @@ class ChannelIdentityTests(unittest.TestCase):
             CHANNEL,
         )
         self.assertEqual(
-            resolve_channel_link("https://www.twitch.tv/Streamer/", youtube),
+            resolve_channel_link(
+                "https://www.twitch.tv/Streamer/", youtube, image=lambda _url: None
+            ),
             ChannelIdentity("twitch", "streamer"),
         )
 

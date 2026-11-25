@@ -19,9 +19,11 @@ from clip_factory.features.providers import (
     RecordedMedia,
     fetch_chat_replay,
     resolve_recording,
+    resolve_twitch_channel,
     resolve_youtube_channel,
 )
 from clip_factory.features.streamers import channel_needs_avatar
+from clip_factory.infrastructure.logging import log_event
 
 from .contracts import MILLISECONDS_PER_SECOND, CandidateWindow, ScanLeaseLost, ScanPolicy
 from .fusion import fuse_scan, gather_audience
@@ -72,7 +74,13 @@ class RecordingScanner:
                 recording = self.resolver(scan["url"])
             except FETCH_ERRORS as error:
                 reason = error.reason if isinstance(error, ProviderError) else type(error).__name__
-                logger.warning("Recording resolution failed for scan %s (%s)", scan_id, reason)
+                log_event(
+                    logger,
+                    logging.WARNING,
+                    "scan.recording.unavailable",
+                    scan=scan_id,
+                    reason=reason,
+                )
                 # A resumed scan keeps what it already covered.
                 state = "partial" if scan["coverage"] else "failed"
                 self.store.finish(scan_id, token, state, "recording_unavailable")
@@ -82,14 +90,20 @@ class RecordingScanner:
                 if (
                     not scan["profile_assigned"]
                     and identity is not None
-                    and identity.provider == "youtube"
+                    and identity.provider in {"youtube", "twitch"}
                     and channel_needs_avatar(self.store.db, identity)
                 ):
                     self.store.renew(scan_id, token, self.policy.lease_seconds)
                     try:
-                        identity = resolve_youtube_channel(identity)
-                    except ProviderError:
-                        pass
+                        identity = (
+                            resolve_youtube_channel(identity)
+                            if identity.provider == "youtube"
+                            else resolve_twitch_channel(identity)
+                        )
+                    except ProviderError as error:
+                        log_event(
+                            logger, logging.INFO, "scan.avatar.skipped", scan=scan_id, reason=error
+                        )
                 scan_end_ms = min(recording.duration_ms, self.policy.max_recording_ms)
                 self.store.describe(
                     scan_id,
@@ -98,10 +112,12 @@ class RecordingScanner:
                     duration_ms=recording.duration_ms,
                     scan_end_ms=scan_end_ms,
                     identity=identity,
+                    thumbnail=recording.thumbnail,
                 )
                 scan = {**scan, "duration_ms": recording.duration_ms, "scan_end_ms": scan_end_ms}
             return self._scan_chunks(scan, recording, max_chunks)
         except ScanLeaseLost:
+            log_event(logger, logging.WARNING, "scan.lease.lost", scan=scan_id)
             return "lease_lost"
 
     def _scan_chunks(self, scan: Row, recording: RecordedMedia, max_chunks: int | None) -> str:
@@ -175,13 +191,22 @@ class RecordingScanner:
         self, scan: Row, recording: RecordedMedia, start_ms: int, end_ms: int
     ) -> tuple[list[float] | None, RecordedMedia]:
         # Media URLs expire during long scans, so one failure re-resolves before retrying.
+        last_error: Exception | None = None
         for attempt in range(2):
             # Each attempt can take minutes, so the lease is renewed before it starts.
             self.store.renew(scan["id"], scan["lease_token"], self.policy.lease_seconds)
             if attempt:
                 try:
                     recording = self.resolver(scan["url"])
-                except FETCH_ERRORS:
+                except FETCH_ERRORS as error:
+                    log_event(
+                        logger,
+                        logging.WARNING,
+                        "scan.recording.refresh_failed",
+                        scan=scan["id"],
+                        start_ms=start_ms,
+                        reason=error,
+                    )
                     return None, recording
             self.scratch_root.mkdir(parents=True, exist_ok=True)
             with tempfile.TemporaryDirectory(dir=self.scratch_root, prefix="scan-") as scratch:
@@ -195,8 +220,18 @@ class RecordingScanner:
                         self.policy.chunk_byte_limit,
                     )
                     return pcm_energy(excerpt), recording
-                except FETCH_ERRORS:
+                except FETCH_ERRORS as error:
+                    last_error = error
                     continue
+        log_event(
+            logger,
+            logging.WARNING,
+            "scan.chunk.unavailable",
+            scan=scan["id"],
+            start_ms=start_ms,
+            end_ms=end_ms,
+            reason=last_error or "unknown",
+        )
         return None, recording
 
     def _detect(
@@ -258,10 +293,12 @@ class RecordingScanner:
         has_coverage = bool(current["coverage"])
         if has_coverage:
             self._fuse(scan, recording)
-        self.store.finish(
-            scan["id"], scan["lease_token"], "partial" if has_coverage else "failed", reason
+        state = "partial" if has_coverage else "failed"
+        log_event(
+            logger, logging.WARNING, "scan.stopped", scan=scan["id"], state=state, reason=reason
         )
-        return "partial" if has_coverage else "failed"
+        self.store.finish(scan["id"], scan["lease_token"], state, reason)
+        return state
 
     def _complete(self, scan: Row, recording: RecordedMedia) -> str:
         current = self.store.get(scan["id"])
@@ -278,5 +315,7 @@ class RecordingScanner:
         else:
             reason = None
             state = "ready" if current["candidates"] else "no_candidates"
+        level = logging.INFO if state in {"ready", "no_candidates"} else logging.WARNING
+        log_event(logger, level, "scan.finished", scan=scan["id"], state=state, reason=reason)
         self.store.finish(scan["id"], scan["lease_token"], state, reason)
         return state

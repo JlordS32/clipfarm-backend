@@ -1,5 +1,6 @@
 import argparse
 import json
+import logging
 import os
 import time
 from collections.abc import Callable
@@ -38,9 +39,23 @@ from clip_factory.features.storage import (
     cleanup_artifacts,
 )
 from clip_factory.infrastructure.database import Database
+from clip_factory.infrastructure.logging import configure_logging, log_event
 
 # The dashboard keeps an event stream open, so shutdown would otherwise wait for the browser to disconnect.
 GRACEFUL_SHUTDOWN_SECONDS = 5
+logger = logging.getLogger(__name__)
+
+
+def report_background(message: str) -> None:
+    if "exited with code" in message:
+        event, level = "process.child.exited", logging.WARNING
+    elif "could not be tied" in message:
+        event, level = "process.contain.failed", logging.WARNING
+    elif "stopped by Ctrl+C" in message:
+        event, level = "process.child.stopped", logging.INFO
+    else:
+        event, level = "process.child.started", logging.INFO
+    log_event(logger, level, event, detail=message)
 
 
 class StreamClosingServer(uvicorn.Server):
@@ -118,6 +133,7 @@ def main() -> None:
     cleanup.add_argument("--include-orphans", action="store_true")
     args = parser.parse_args()
     load_local_environment(Path.cwd())
+    configure_logging()
     if args.action == "offline":
         offline.run(args, offline_parser)
         return
@@ -155,7 +171,9 @@ def main() -> None:
         supervisor = (
             None
             if args.api_only
-            else Supervisor(background_processes(args.workers), contain=contain)
+            else Supervisor(
+                background_processes(args.workers), contain=contain, report=report_background
+            )
         )
         if supervisor:
             supervisor.start()

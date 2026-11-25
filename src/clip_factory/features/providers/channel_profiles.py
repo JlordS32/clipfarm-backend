@@ -1,8 +1,10 @@
 import re
+from collections.abc import Callable
 from dataclasses import replace
 from urllib.parse import quote, unquote, urlsplit
 
 from .contracts import ChannelIdentity, ProviderError
+from .page_image import page_image
 from .probe import MetadataProbe, probe_channel_metadata
 from .recorded import (
     TWITCH_HOSTS,
@@ -14,7 +16,7 @@ from .recorded import (
 from .twitch import TWITCH_LOGIN
 from .youtube import CHANNEL_ID, HANDLE
 
-AVATAR_HOSTS = frozenset({"yt3.ggpht.com", "yt3.googleusercontent.com"})
+AVATAR_HOSTS = frozenset({"yt3.ggpht.com", "yt3.googleusercontent.com", "static-cdn.jtvnw.net"})
 MAXIMUM_CHANNEL_URL_LENGTH = 2000
 YOUTUBE_CHANNEL_PATH = re.compile(
     r"(?:/channel/(UC[A-Za-z0-9_-]{22})|/(@[\w.-]{3,30}))"
@@ -77,8 +79,17 @@ def resolve_youtube_channel(
     )
 
 
+def resolve_twitch_channel(
+    identity: ChannelIdentity, image: Callable[[str], str | None] = page_image
+) -> ChannelIdentity:
+    return replace(identity, avatar_url=image(channel_page_url(identity)))
+
+
 def resolve_channel_link(
-    value: str, probe: MetadataProbe = probe_channel_metadata
+    value: str,
+    probe: MetadataProbe = probe_channel_metadata,
+    *,
+    image: Callable[[str], str | None] = page_image,
 ) -> ChannelIdentity:
     clean = value.strip()
     uri = urlsplit(clean)
@@ -89,22 +100,23 @@ def resolve_channel_link(
         identifier = match[1] or match[2].casefold()
         return resolve_youtube_channel(ChannelIdentity("youtube", identifier), probe)
     if uri.hostname in TWITCH_HOSTS and TWITCH_LOGIN.fullmatch(login := path.strip("/").casefold()):
-        return ChannelIdentity("twitch", login)
+        identity = ChannelIdentity("twitch", login)
+        return replace(identity, avatar_url=image(channel_page_url(identity)))
     canonical = canonical_recording_url(clean)
     data = probe(canonical).metadata
     video_id = canonical.rsplit("=" if "youtube.com" in canonical else "/", 1)[-1]
     if str(data.get("id")) not in {video_id, f"v{video_id}"}:
         raise ProviderError("recording_identity_mismatch")
-    identity = recording_identity(canonical, data)
-    if identity is None:
+    found = recording_identity(canonical, data)
+    if found is None:
         raise ProviderError("channel_identity_missing")
-    if identity.provider == "youtube":
+    if found.provider == "youtube":
         try:
-            return resolve_youtube_channel(identity, probe)
+            return resolve_youtube_channel(found, probe)
         except ProviderError:
             pass
     name = data.get("channel") or data.get("uploader")
-    return replace(identity, name=name.strip()[:200] if isinstance(name, str) else None)
+    return replace(found, name=name.strip()[:200] if isinstance(name, str) else None)
 
 
 def normalized_channel(

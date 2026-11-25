@@ -1,4 +1,5 @@
 import json
+import logging
 import re
 import shutil
 import subprocess
@@ -8,11 +9,14 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
 
+from clip_factory.infrastructure.logging import log_event
+
 from .credentials import CLAUDE_CREDENTIALS, CODEX_CREDENTIALS, CredentialMode, CredentialProfile
 from .providers.codex.policy import CLI_VERSION as CODEX_CLI_VERSION
 from .providers.codex.policy import CODEX_PROVIDER
 from .runtime import codex_command, codex_subscription_active
 
+logger = logging.getLogger(__name__)
 CLAUDE_PROVIDER = "claude"
 CLAUDE_CLI_VERSION = "2.1.331"
 CLI_PROBE_TIMEOUT_SECONDS = 8
@@ -101,12 +105,36 @@ class ProviderAccount:
                     error = "status_unavailable"
         except FileNotFoundError:
             error = "cli_unavailable"
-        except (RuntimeError, ValueError):
+        except (RuntimeError, ValueError) as caught:
             error = "invalid_credential_config"
-        except subprocess.TimeoutExpired:
+            log_event(
+                logger,
+                logging.WARNING,
+                "editorial.account.unavailable",
+                provider=self.provider,
+                reason=error,
+                detail=caught,
+            )
+        except subprocess.TimeoutExpired as caught:
             error = "probe_timeout"
-        except (OSError, subprocess.SubprocessError):
+            log_event(
+                logger,
+                logging.WARNING,
+                "editorial.account.unavailable",
+                provider=self.provider,
+                reason=error,
+                detail=caught,
+            )
+        except (OSError, subprocess.SubprocessError) as caught:
             error = "status_unavailable"
+            log_event(
+                logger,
+                logging.WARNING,
+                "editorial.account.unavailable",
+                provider=self.provider,
+                reason=error,
+                detail=caught,
+            )
         return ProviderStatus(
             self.provider,
             mode or self.credentials.mode,

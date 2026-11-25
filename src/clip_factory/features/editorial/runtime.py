@@ -1,4 +1,5 @@
 import json
+import logging
 import os
 import shutil
 import signal
@@ -9,8 +10,11 @@ from contextlib import suppress
 from pathlib import Path
 from typing import Literal
 
+from clip_factory.infrastructure.logging import log_event
+
 from .credentials import CODEX_CREDENTIALS, CredentialMode
 
+logger = logging.getLogger(__name__)
 FailureState = Literal["blocked", "waiting_quota", "auth_required"]
 KNOWN_FAILURE_CODES: dict[str, FailureState] = {
     "usage_limit_reached": "waiting_quota",
@@ -49,7 +53,8 @@ def reported_failure(events_path: Path) -> FailureState | None:
         return None
     try:
         lines = events_path.read_text(encoding="utf-8").splitlines()
-    except (OSError, UnicodeError):
+    except (OSError, UnicodeError) as error:
+        log_event(logger, logging.WARNING, "editorial.events.unreadable", reason=error)
         return None
     for line in lines:
         try:

@@ -34,6 +34,7 @@ Use the actual database credentials in place of the example. The `clipfarm` serv
 | `CLIPFARM_CLAUDE_CONFIG_DIR` | Optional dedicated Claude Code profile directory. Use an absolute path or a path starting with `~/` |
 | `CLIPFARM_MANUAL_MAX_CLIPS` | `20` (1-200); most candidates a manual recording scan keeps, and so the most clips produced from one scan |
 | `CLIPFARM_MAX_RUNNING_SCANS` | `1` (1-8); concurrent recording scans across scanner processes |
+| `CLIPFARM_LOG_LEVEL` | `INFO`. `DEBUG`, `INFO`, `WARNING` or `ERROR` for notes in the `clipfarm` terminal |
 
 Editorial on/off, the default model, the default clip layout, the manual clip cap, concurrent scans and the media slots are first-run defaults. Once saved from Night Studio Settings (or `POST /v1/settings`), the database value wins and the worker and scanner apply it from their next claim. `CLIPFARM_DEFAULT_CLIP_LAYOUT` defaults to `auto`. A recording can override it for its upcoming automated renders. Database, token, Twitch credentials, folders and storage limits stay `.env`-only.
 
@@ -134,7 +135,7 @@ From the repo root, in an activated terminal:
 clipfarm start
 ```
 
-This starts the whole factory: the API plus a supervised scanner and worker as child processes. A child that exits is restarted automatically after a short delay (2 seconds, doubling to at most 60 while it keeps failing), and Ctrl+C stops all of them; open dashboard connections such as the event stream are closed after 5 seconds. Use `clipfarm start --workers 2` for more workers (up to 8), or `clipfarm start --api-only` to start only the API and run `clipfarm scanner` / `clipfarm worker` yourself, for example on another machine. Scanners and workers report a heartbeat every 10 seconds; `GET /v1/processes` and Night Studio show which are online, so a missing scanner or worker is visible instead of work silently waiting.
+This starts the whole factory: the API plus a supervised scanner and worker as child processes. Rejected commands, scan gaps, job failures and live reconnects are written to this terminal as named events. The [operational event catalogue](operational-events.md) lists each name, its severity, and whether Night Studio shows a toast. A stage that exits also keeps the end of its output in that attempt's `process.log` under the work root. A child that exits is restarted automatically after a short delay (2 seconds, doubling to at most 60 while it keeps failing), and Ctrl+C stops all of them; open dashboard connections such as the event stream are closed after 5 seconds. Use `clipfarm start --workers 2` for more workers (up to 8), or `clipfarm start --api-only` to start only the API and run `clipfarm scanner` / `clipfarm worker` yourself, for example on another machine. Scanners and workers report a heartbeat every 10 seconds; `GET /v1/processes` and Night Studio show which are online, so a missing scanner or worker is visible instead of work silently waiting.
 
 From another terminal, check readiness. For authenticated requests, set `CLIPFARM_API_TOKEN` in the client terminal to the same token saved in `.env`.
 

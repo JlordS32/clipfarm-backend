@@ -1,3 +1,4 @@
+import logging
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
@@ -55,6 +56,9 @@ from clip_factory.features.processing import (
 )
 from clip_factory.features.scans import recording_clip_layout, recording_display_name
 from clip_factory.features.storage import FilesystemArtifactStore
+from clip_factory.infrastructure.logging import log_event
+
+logger = logging.getLogger(__name__)
 
 
 class StageActions:
@@ -188,8 +192,15 @@ class StageActions:
                 title or str(credit.get("creator") or ""),
                 anchor - int(window.get("start_ms") or 0) if isinstance(anchor, int) else None,
             )
-        except ValueError:
+        except ValueError as error:
             # Nothing sampled to anchor the edit on; the run waits for the editor as it did before.
+            log_event(
+                logger,
+                logging.WARNING,
+                "job.as_picked.unavailable",
+                job=self.claim.get("id"),
+                reason=error,
+            )
             return None
         result: dict[str, Any] = {
             "decision": decision.model_dump(),

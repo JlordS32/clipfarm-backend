@@ -1,5 +1,6 @@
 import hashlib
 import json
+import logging
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field
@@ -11,10 +12,12 @@ from psycopg import Connection
 from clip_factory.features.jobs import lock_admission, record_event
 from clip_factory.features.streamers import lock_profiles
 from clip_factory.infrastructure.database import Database
+from clip_factory.infrastructure.logging import log_event
 
 from .artifacts import FilesystemArtifactStore
 
 Row = dict[str, Any]
+logger = logging.getLogger(__name__)
 TERMINAL_RUN_STATES = frozenset({"succeeded", "failed", "cancelled", "expired"})
 ACTIVE_SCAN_STATES = frozenset({"queued", "scanning"})
 BLOCKING_WORK = (
@@ -107,7 +110,14 @@ def reclaim_artifacts(store: FilesystemArtifactStore, artifact_ids: list[str]) -
                 path.unlink()
             except FileNotFoundError:
                 continue
-            except (OSError, ValueError):
+            except (OSError, ValueError) as error:
+                log_event(
+                    logger,
+                    logging.WARNING,
+                    "storage.reclaim.deferred",
+                    artifact=artifact_id,
+                    reason=error,
+                )
                 deferred += 1
                 continue
             reclaimed_bytes += size

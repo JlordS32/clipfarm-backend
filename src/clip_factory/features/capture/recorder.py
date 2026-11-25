@@ -1,9 +1,12 @@
 import csv
+import logging
 import math
 import subprocess
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+
+from clip_factory.infrastructure.logging import log_event
 
 from .contracts import (
     CaptureError,
@@ -15,6 +18,7 @@ from .contracts import (
     session_key,
 )
 
+logger = logging.getLogger(__name__)
 SEGMENT_LIST_SIZE = 100
 MAXIMUM_LIST_BYTES = 128 * 1024
 INPUT_TIMEOUT_MICROSECONDS = 10_000_000
@@ -121,7 +125,8 @@ class FFmpegRecorder:
             )
             if self.contain is not None:
                 self._handle = self.contain(self._process.pid)
-        except (OSError, ValueError):
+        except (OSError, ValueError) as error:
+            log_event(logger, logging.WARNING, "capture.recorder.failed", reason=error)
             self.stop()
             raise CaptureError("Native recorder could not start") from None
 

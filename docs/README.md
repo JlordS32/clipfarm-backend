@@ -21,5 +21,6 @@ Active documentation describes the current local backend. The Night Studio front
 | [Test gaps](test-gaps.md) | Core logic without unit tests, measured on 25 November 2026 at 87% line coverage |
 | [Follow-up](todo.md) | Outstanding decisions and deferred work |
 | [Attribution](references/upstream.md) | Upstream source and required license notice |
+| [Operational events](operational-events.md) | Named log events, severity, and whether Night Studio shows a toast |
 
 Onboarding and daily development are in [the root README](../README.md). Agent coding rules are in [AGENTS.md](../AGENTS.md). P6 Discord and P7 operational pilots are deferred.

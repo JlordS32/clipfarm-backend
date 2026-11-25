@@ -1,3 +1,4 @@
+import logging
 import os
 import socket
 import threading
@@ -7,6 +8,7 @@ from psycopg import Error as DatabaseError
 from psycopg_pool import PoolTimeout
 
 from clip_factory.infrastructure.database import Database
+from clip_factory.infrastructure.logging import log_event
 
 Role = Literal["scanner", "worker"]
 ROLES: tuple[Role, ...] = ("scanner", "worker")
@@ -17,6 +19,7 @@ ONLINE_SECONDS = 3 * HEARTBEAT_SECONDS
 RETENTION_SECONDS = 24 * 60 * 60
 
 Row = dict[str, Any]
+logger = logging.getLogger(__name__)
 
 
 class HeartbeatStore:
@@ -83,5 +86,11 @@ class Heartbeat:
             try:
                 self.store.beat(self.instance_id, self.role)
             # A database hiccup skips one beat; the next one marks the process online again.
-            except (DatabaseError, PoolTimeout):
-                continue
+            except (DatabaseError, PoolTimeout) as error:
+                log_event(
+                    logger,
+                    logging.WARNING,
+                    "process.heartbeat.failed",
+                    role=self.role,
+                    reason=error,
+                )

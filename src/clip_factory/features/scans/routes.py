@@ -3,6 +3,7 @@ from datetime import datetime
 from typing import Annotated, Any
 
 from fastapi import FastAPI, Header, HTTPException, Query
+from starlette.responses import RedirectResponse
 
 from clip_factory.features.streamers import StreamerProfiles
 
@@ -33,6 +34,10 @@ def register_scan_routes(app: FastAPI, scans: ScanService, sanitize: Callable[[A
         ],
     ) -> Any:
         return sanitize(scans.create(request, idempotency_key))
+
+    @app.get("/v1/scans/{scan_id}/poster")
+    def scan_poster(scan_id: str) -> RedirectResponse:
+        return RedirectResponse(scans.poster(scan_id), status_code=302)
 
     @app.get("/v1/scans")
     def list_scans(

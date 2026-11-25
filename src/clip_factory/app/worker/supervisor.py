@@ -1,4 +1,5 @@
 import json
+import logging
 import os
 import signal
 import subprocess
@@ -16,6 +17,11 @@ from clip_factory.app.worker.bootstrap import (
 )
 from clip_factory.app.worker.process_tree import ProcessTree, ensure_worker_containment
 from clip_factory.features.jobs import JobQueue
+from clip_factory.infrastructure.logging import log_event, scrub_text
+
+
+logger = logging.getLogger(__name__)
+_LOG_TAIL = 600
 
 
 def stage_python(environment: dict[str, str]) -> str:
@@ -107,6 +113,16 @@ class StageProcess:
         self.log.close()
 
 
+def _recent_log(process: StageProcess) -> str:
+    path = process.workspace / "process.log"
+    try:
+        process.log.flush()
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
+    return scrub_text(text, _LOG_TAIL)
+
+
 def worker_once(
     queue: JobQueue,
     settings: ServiceSettings,
@@ -118,6 +134,7 @@ def worker_once(
         return False
     job_id, token = claim["id"], claim["lease_token"]
     if claim["stage"] in {"select", "assess"} and not settings.editorial_enabled:
+        log_event(logger, logging.INFO, "job.editorial_disabled", job=job_id, stage=claim["stage"])
         queue.fail(job_id, token, "blocked", {"reason": "editorial_disabled"})
         return True
     process = factory(claim, settings)
@@ -127,9 +144,15 @@ def worker_once(
         while process.poll() is None:
             if time.monotonic() >= next_heartbeat:
                 if not queue.heartbeat(job_id, token):
+                    log_event(
+                        logger, logging.WARNING, "job.lease.lost", job=job_id, stage=claim["stage"]
+                    )
                     return True
                 next_heartbeat = time.monotonic() + settings.heartbeat_seconds
             if time.monotonic() - started > settings.stage_timeout_seconds:
+                log_event(
+                    logger, logging.WARNING, "job.stage.timeout", job=job_id, stage=claim["stage"]
+                )
                 process.stop()
                 queue.fail(
                     job_id,
@@ -143,6 +166,16 @@ def worker_once(
                 return True
             time.sleep(min(settings.heartbeat_seconds, 0.25))
         if process.poll() != 0:
+            note = _recent_log(process)
+            log_event(
+                logger,
+                logging.ERROR,
+                "job.stage.crashed",
+                job=job_id,
+                stage=claim["stage"],
+                exit=process.poll(),
+                note=note or None,
+            )
             queue.fail(
                 job_id,
                 token,
@@ -156,6 +189,16 @@ def worker_once(
             outcome = process.outcome()
             if "failure" in outcome:
                 failure = outcome["failure"]
+                detail = failure["error"]
+                log_event(
+                    logger,
+                    logging.WARNING,
+                    "job.stage.failed",
+                    job=job_id,
+                    stage=claim["stage"],
+                    state=failure["state"],
+                    reason=detail.get("message") or detail.get("reason"),
+                )
                 queue.fail(job_id, token, failure["state"], failure["error"])
             else:
                 queue.complete(

@@ -4,6 +4,7 @@ from dataclasses import dataclass, field
 from urllib.parse import parse_qs, urlsplit
 
 from .contracts import ChannelIdentity, ResolvedMedia
+from .page_image import metadata_image
 from .probe import MetadataProbe, probe_metadata
 from .twitch import TWITCH_LOGIN, TWITCH_MEDIA_DOMAINS, TWITCH_VOD_CDN_HOSTS
 from .youtube import CHANNEL_ID, HANDLE, VIDEO_ID, YOUTUBE_MEDIA_DOMAINS, select_media
@@ -48,6 +49,8 @@ class RecordedMedia:
     heatmap: object = field(default=None, repr=False, compare=False)
     # The recording was a live broadcast, so a chat replay may exist.
     was_live: bool = False
+    # Provider still, when it is on an allowed public CDN.
+    thumbnail: str | None = None
 
     @property
     def channel_identity(self) -> ChannelIdentity | None:
@@ -122,4 +125,5 @@ def resolve_recording(url: str, probe: MetadataProbe = probe_metadata) -> Record
         identity.handle if identity else None,
         heatmap=data.get("heatmap"),
         was_live=bool(data.get("was_live")) or data.get("live_status") == "was_live",
+        thumbnail=metadata_image(data),
     )

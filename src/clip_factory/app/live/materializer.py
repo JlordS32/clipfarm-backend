@@ -1,3 +1,4 @@
+import logging
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -16,7 +17,9 @@ from clip_factory.features.capture import (
 from clip_factory.features.imports import CaptureSourceContext, SourceCredit, SourceRegistrar
 from clip_factory.features.processing import inspect_media
 from clip_factory.features.streamers import validate_capture_lease
+from clip_factory.infrastructure.logging import log_event
 
+logger = logging.getLogger(__name__)
 SOURCE_DURATION_TOLERANCE_MS = 250
 
 
@@ -72,7 +75,15 @@ def materialize_session(
         try:
             capture.windows.renew(session_id, key, token)
             segments = capture.windows.segments_for(session_id, key)
-        except WindowUnavailable:
+        except WindowUnavailable as error:
+            log_event(
+                logger,
+                logging.INFO,
+                "live.candidate.missed",
+                session=session_id,
+                candidate=key,
+                reason=error,
+            )
             capture.windows.release(
                 session_id, key, token, state="missed", reason="source_gap_or_expired"
             )
@@ -119,7 +130,15 @@ def materialize_session(
             submitted += 1
         except CaptureLeaseLost:
             raise
-        except ValueError:
+        except ValueError as error:
+            log_event(
+                logger,
+                logging.INFO,
+                "live.candidate.waiting",
+                session=session_id,
+                candidate=key,
+                reason=error,
+            )
             # Queue/storage pressure retains the pinned source for a bounded retry.
             evidence = {**candidate["evidence"], "admission_state": "waiting_capacity"}
             capture.windows.extend(session_id, key, candidate["end_ms"], token, evidence)
@@ -130,7 +149,15 @@ def materialize_session(
                     session_id, key, token, state="expired", reason="admission_timeout"
                 )
                 destination.unlink(missing_ok=True)
-        except (OSError, CaptureError):
+        except (OSError, CaptureError) as error:
+            log_event(
+                logger,
+                logging.WARNING,
+                "live.candidate.unprepared",
+                session=session_id,
+                candidate=key,
+                reason=error,
+            )
             capture.windows.release(
                 session_id, key, token, state="missed", reason="source_materialization_failed"
             )

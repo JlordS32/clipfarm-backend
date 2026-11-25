@@ -1,9 +1,12 @@
+import logging
 from collections.abc import Callable
 from dataclasses import asdict
 from typing import Any
 
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, ConfigDict
+
+from clip_factory.infrastructure.logging import log_event
 
 from .accounts import CLAUDE_PROVIDER, EDITORIAL_ACCOUNTS
 from .credentials import CredentialMode
@@ -12,6 +15,7 @@ from .providers.codex.policy import CODEX_PROVIDER
 from .providers.codex.usage import read_usage as read_codex_usage
 
 USAGE_READERS = {CODEX_PROVIDER: read_codex_usage, CLAUDE_PROVIDER: read_claude_usage}
+logger = logging.getLogger(__name__)
 
 
 class SwitchProfile(BaseModel):
@@ -56,7 +60,14 @@ def register_editorial_provider_routes(
             raise LookupError("Editorial provider not found")
         try:
             account.credentials.dedicated_directory(command.credential_mode)
-        except (OSError, RuntimeError, ValueError):
+        except (OSError, RuntimeError, ValueError) as error:
+            log_event(
+                logger,
+                logging.WARNING,
+                "editorial.profile.rejected",
+                provider=provider,
+                reason=error,
+            )
             raise HTTPException(409, "ClipFarm's dedicated credential folder is invalid") from None
         try:
             switch_profile(provider, command.credential_mode)

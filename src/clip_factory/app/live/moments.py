@@ -1,3 +1,4 @@
+import logging
 import subprocess
 import tempfile
 from dataclasses import asdict
@@ -14,7 +15,9 @@ from clip_factory.features.detection import (
     SignalProposal,
 )
 from clip_factory.features.processing import audio_energy
+from clip_factory.infrastructure.logging import log_event
 
+logger = logging.getLogger(__name__)
 SEGMENTS_PER_TICK = 4
 
 
@@ -104,7 +107,15 @@ def detect_session(
                     _admit_proposal(capture, session, state, proposal, policy)
                 state.processed_end_ms = segment.end_ms
                 processed += 1
-            except (OSError, subprocess.SubprocessError, WindowUnavailable, ValueError):
+            except (OSError, subprocess.SubprocessError, WindowUnavailable, ValueError) as error:
+                log_event(
+                    logger,
+                    logging.WARNING,
+                    "live.audio.unavailable",
+                    session=session_id,
+                    start_ms=segment.start_ms,
+                    reason=error,
+                )
                 state.last_issue = "audio_evidence_unavailable"
                 state.processed_end_ms = segment.end_ms
                 state.audio_baseline = []

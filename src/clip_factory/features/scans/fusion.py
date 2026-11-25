@@ -1,3 +1,4 @@
+import logging
 import math
 import tempfile
 from collections.abc import Sequence
@@ -26,8 +27,10 @@ from clip_factory.features.providers import (
     RecordedMedia,
     ReplayProgress,
 )
+from clip_factory.infrastructure.logging import log_event
 
 Row = dict[str, Any]
+logger = logging.getLogger(__name__)
 YOUTUBE_PREFIX = "https://www.youtube.com/"
 CHAT_WORDS_SHOWN = 3
 # The recording page draws each signal as one lane across the whole recording; this many points is enough for a
@@ -138,7 +141,8 @@ def gather_audience(
             replay = fetch_chat(url, Path(scratch), byte_limit, timeout_seconds, progress)
             with replay.path.open(encoding="utf-8", errors="replace") as lines:
                 messages = parse_youtube_chat_replay(lines)
-        except (ProviderError, OSError):
+        except (ProviderError, OSError) as error:
+            log_event(logger, logging.WARNING, "scan.chat.unavailable", reason=error)
             unavailable["chat"] = "fetch_failed"
             return AudienceSignals(recording.heatmap, unavailable=unavailable)
     if not messages:

@@ -36,6 +36,7 @@ Current PostgreSQL schema after migrations 001-025. This document is a source of
 | 23 | `023_account_state_per_provider.sql` | Editorial provider on runs and invocations, with independent account admission |
 | 24 | `024_editorial_credential_mode.sql` | Persist the owner's chosen credential mode per provider |
 | 25 | `025_scan_editorial_models.sql` | Preserve scan creation identity and the model of a pick awaiting admission |
+| 26 | `026_scan_thumbnail.sql` | Provider still for a recording |
 
 ## Ownership
 
@@ -370,6 +371,7 @@ One owner-requested scan of a public YouTube recording or Twitch VOD. The scanne
 | `state` | text, check | `queued`, `scanning`, `ready` (full coverage, candidates found), `no_candidates` (full coverage, none found), `partial` (some coverage missing), `failed` (no usable coverage), `cancelled` |
 | `reason` | text, null | `recording_unavailable`, `media_unavailable`, `scan_time_limit`, `recording_length_limit`, `coverage_gaps`, `owner_cancelled` |
 | `creator`, `duration_ms` | text, bigint; null | From the provider when the scan starts |
+| `thumbnail_url` | text, null | Public still from the provider. Empty means a lookup found none. YouTube cards can still be built from the video id |
 | `profile_id` | text FK `streamer_profiles`, null | Auto-attached from the recording's creator and channel when the scan starts; the owner can reassign it |
 | `profile_assigned` | boolean, default false | Preserves an explicit owner assignment or detachment during scan initialization |
 | `scan_end_ms` | bigint, null | End of the planned range: the recording duration capped by `ScanPolicy.max_recording_ms` (12 hours) |

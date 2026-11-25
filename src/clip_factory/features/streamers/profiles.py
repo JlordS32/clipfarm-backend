@@ -9,7 +9,8 @@ from psycopg import Connection
 from psycopg.types.json import Jsonb
 
 from clip_factory.features.events import record_event
-from clip_factory.features.providers import ChannelIdentity, normalized_channel
+from clip_factory.features.providers import ChannelIdentity, channel_page_url, normalized_channel
+from clip_factory.features.providers.page_image import page_image
 from clip_factory.infrastructure.database import Database
 
 from .channels import (
@@ -188,6 +189,22 @@ class StreamerProfiles:
                 "LIMIT %s",
                 (profile_id, DEFAULT_PAGE_SIZE),
             ).fetchall()
+            for channel in profile["channels"]:
+                if channel["provider"] != "twitch" or channel["avatar_url"]:
+                    continue
+                image = page_image(
+                    channel_page_url(ChannelIdentity("twitch", channel["channel_id"]))
+                )
+                if not image:
+                    continue
+                connection.execute(
+                    "UPDATE streamer_channels SET avatar_url=%s WHERE id=%s AND avatar_url IS NULL",
+                    (image, channel["id"]),
+                )
+                channel["avatar_url"] = image
+                if not profile["avatar_url"]:
+                    profile["avatar_url"] = image
+                break
         return profile
 
     def update(self, profile_id: str, *, name: str | None, notes: str | None) -> Row:

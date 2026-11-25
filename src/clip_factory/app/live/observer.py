@@ -1,3 +1,4 @@
+import logging
 from collections.abc import Callable
 
 from clip_factory.features.providers import (
@@ -7,6 +8,9 @@ from clip_factory.features.providers import (
     YouTubeProvider,
 )
 from clip_factory.features.streamers import Observation, OwnershipLost, Streamers
+from clip_factory.infrastructure.logging import log_event
+
+logger = logging.getLogger(__name__)
 
 
 def provider_for(name: str) -> StreamProvider:
@@ -41,7 +45,10 @@ def observe_once(
                     chat_state=fact.chat_state,
                     reason=fact.reason,
                 )
-            except (OSError, ValueError, RuntimeError):
+            except (OSError, ValueError, RuntimeError) as error:
+                log_event(
+                    logger, logging.WARNING, "live.watch.unavailable", watch=watch_id, reason=error
+                )
                 observation = Observation(state="unknown", reason="provider_check_failed")
             if not streamers.record_observation(watch_id, observation, owner, token):
                 raise OwnershipLost("Observer leadership expired during provider check")

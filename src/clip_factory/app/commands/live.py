@@ -7,11 +7,13 @@ from uuid import uuid4
 from clip_factory.app.live.observer import observe_once
 from clip_factory.app.live.service import live_status, process_live_once, run_recorders
 from clip_factory.app.live.settings import LiveSettings
+from clip_factory.app.local_env import load_local_environment
 from clip_factory.app.settings import ServiceSettings
 from clip_factory.app.worker.process_tree import ensure_worker_containment
 from clip_factory.features.api import public_data
 from clip_factory.features.streamers import Streamers, WatchConfig
 from clip_factory.infrastructure.database import Database
+from clip_factory.infrastructure.logging import configure_logging
 
 MAXIMUM_WATCH_CONFIG_BYTES = 32768
 
@@ -36,6 +38,8 @@ def main() -> None:
     args = parser.parse_args()
     if args.action == "recorder" and args.duration is not None and not 0 < args.duration <= 3600:
         parser.error("--duration must be greater than zero and at most 3600 seconds")
+    load_local_environment(Path.cwd())
+    configure_logging()
     service = ServiceSettings.from_env()
     settings = LiveSettings.from_env(service)
     database = Database(service.database_url)

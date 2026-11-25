@@ -1,3 +1,4 @@
+import logging
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -20,7 +21,9 @@ from clip_factory.features.capture import (
 from clip_factory.features.detection import LiveSignalRepository
 from clip_factory.features.providers import StreamProvider
 from clip_factory.features.streamers import Streamers, WatchConfig
+from clip_factory.infrastructure.logging import log_event
 
+logger = logging.getLogger(__name__)
 RECONNECT_INITIAL_SECONDS = 5
 RECONNECT_MAXIMUM_SECONDS = 60
 
@@ -140,7 +143,14 @@ class RecorderRunner:
             )
         except CaptureLeaseLost:
             raise
-        except (OSError, ValueError, RuntimeError):
+        except (OSError, ValueError, RuntimeError) as error:
+            log_event(
+                logger,
+                logging.WARNING,
+                "live.media.unresolved",
+                session=run.session_id,
+                reason=error,
+            )
             self._schedule_retry(run)
             self._restart_epoch(run)
             self.streamers.record_session_status(
@@ -159,6 +169,13 @@ class RecorderRunner:
         except CaptureLeaseLost:
             raise
         except (CaptureError, OSError, ValueError) as error:
+            log_event(
+                logger,
+                logging.WARNING,
+                "live.transport.failed",
+                session=run.session_id,
+                reason=error,
+            )
             self._restart_epoch(run)
             self._schedule_retry(run)
             reason = (
@@ -227,8 +244,8 @@ class RecorderRunner:
             segments = recorder.stop()
             for segment in segments:
                 self.capture.segments.append(segment, token)
-        except (CaptureError, OSError, ValueError):
-            pass
+        except (CaptureError, OSError, ValueError) as error:
+            log_event(logger, logging.WARNING, "live.recorder.stop_dropped", reason=error)
 
     def _drain_complete(
         self, session_id: str, latest: int, pending: list[dict[str, Any]], elapsed: float

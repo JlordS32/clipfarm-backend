@@ -2,6 +2,7 @@ from .channel_profiles import (
     channel_page_url,
     normalized_channel,
     resolve_channel_link,
+    resolve_twitch_channel,
     resolve_youtube_channel,
 )
 from .chat_replay import ChatReplay, ChatReplayFetcher, ReplayProgress, fetch_chat_replay
@@ -48,6 +49,7 @@ __all__ = [
     "probe_metadata",
     "resolve_channel_link",
     "resolve_recording",
+    "resolve_twitch_channel",
     "resolve_youtube_channel",
     "twitch_channel_url",
     "youtube_channel_url",

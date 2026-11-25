@@ -1,13 +1,16 @@
+import logging
 import subprocess
 import tempfile
 from pathlib import Path
 
 from clip_factory.features.processing import inspect_media
+from clip_factory.infrastructure.logging import log_event
 from clip_factory.limits import SOURCE_WINDOW_MAX_MS
 
 from .contracts import MEDIA_TIMEOUT_SECONDS, CaptureError, ClosedSegment
 from .segments import contiguous_window
 
+logger = logging.getLogger(__name__)
 OUTPUT_DURATION_TOLERANCE_MS = 250
 
 
@@ -73,5 +76,6 @@ def materialize_window(
                 raise CaptureError("Materialized source duration does not match its window")
             temporary.replace(destination)
             return destination
-        except (OSError, subprocess.SubprocessError, ValueError):
+        except (OSError, subprocess.SubprocessError, ValueError) as error:
+            log_event(logger, logging.WARNING, "capture.materialize.failed", reason=error)
             raise CaptureError("Native source materialization failed") from None
