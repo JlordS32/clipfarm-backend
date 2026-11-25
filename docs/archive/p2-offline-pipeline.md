@@ -41,7 +41,7 @@ The prototype accepts recordings of at most 120 seconds. Longer recordings need 
 
 Concrete dependencies are wired in `app/cli.py`; feature consumers use public package APIs. Preparation, editing, model transport and media rendering are separate modules. A replacement detector/ranker must preserve the data contract; the baseline ranker refuses incompatible producers or mixed-source relative scores.
 
-The detector adapts the upstream transcript/loudness heuristic, with short-source smoothing guards and explicit source identity. Chat and replay heatmaps are not supplied by this local-file CLI. Required upstream attribution is retained in [the MIT notice](../../LICENSE.md). The original Windows checkout is not a runtime dependency.
+The detector adapts the upstream transcript/loudness heuristic, with short-source smoothing guards and explicit source identity. Chat and replay heatmaps are not supplied by this local-file CLI. Required upstream attribution is retained in [the third-party notices](../../THIRD_PARTY_NOTICES.md). The original Windows checkout is not a runtime dependency.
 
 ## Execution and review rules
 
