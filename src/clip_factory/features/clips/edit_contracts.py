@@ -10,6 +10,8 @@ MAX_CAPTION_CUES = 500
 MAX_CUE_CHARACTERS = 200
 MAX_POST_CAPTION_CHARACTERS = 1000
 MAX_NOTES_CHARACTERS = 2000
+# The editor's own title limit, so an owner title fits the same title band.
+MAX_TITLE_CHARACTERS = 100
 MAX_EDIT_KEY_CHARACTERS = 200
 MINIMUM_CUE_MS = 10
 
@@ -35,6 +37,7 @@ class ClipEditCommand(BaseModel):
     start_ms: int | None = Field(default=None, ge=0, lt=SOURCE_WINDOW_MAX_MS)
     end_ms: int | None = Field(default=None, gt=0, le=SOURCE_WINDOW_MAX_MS)
     layout: ClipLayout | None = None
+    title: str | None = Field(default=None, min_length=1, max_length=MAX_TITLE_CHARACTERS)
     caption: str | None = Field(default=None, max_length=MAX_POST_CAPTION_CHARACTERS)
     captions: list[CaptionCue] | None = Field(default=None, max_length=MAX_CAPTION_CUES)
     notes: str | None = Field(default=None, min_length=1, max_length=MAX_NOTES_CHARACTERS)
@@ -47,6 +50,10 @@ class ClipEditCommand(BaseModel):
             raise ValueError("Notes must contain readable text")
         if self.caption is not None and "\x00" in self.caption:
             raise ValueError("Post caption contains an invalid character")
+        if self.title is not None and (
+            not self.title.strip() or any(character < " " for character in self.title)
+        ):
+            raise ValueError("Title must be one line of readable text")
         previous_end = 0
         for cue in self.captions or []:
             if cue.start_ms < previous_end:
@@ -80,7 +87,7 @@ def owner_edit_decision(
         {
             **base.model_dump(),
             **command.model_dump(
-                include={"start_ms", "end_ms", "layout", "caption"}, exclude_none=True
+                include={"start_ms", "end_ms", "layout", "title", "caption"}, exclude_none=True
             ),
             "reason": "Owner requested a revision",
             "evidence_ids": retained_ids,
