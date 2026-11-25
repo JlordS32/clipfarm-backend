@@ -1,6 +1,6 @@
 # Backend edge cases and potential bugs
 
-Audit of 25 November 2026, from reading the code and from behaviour seen during development. Nothing here has been fixed yet. Severity is the expected effect on the owner: **high** loses or corrupts work, **medium** gives wrong figures or wastes resources, **low** is confusing or cosmetic. The frontend has its own report at `docs/edge-case-audit.md` in the clipfarm-frontend repository.
+Audit of 25 November 2026, from reading the code and from behaviour seen during development. All ten findings were fixed the same day; see [Resolution](#resolution). Severity is the expected effect on the owner: **high** loses or corrupts work, **medium** gives wrong figures or wastes resources, **low** is confusing or cosmetic. The frontend has its own report at `docs/edge-case-audit.md` in the clipfarm-frontend repository.
 
 | # | Severity | Finding | Where | Suggested fix |
 |---|---|---|---|---|
@@ -20,3 +20,20 @@ Audit of 25 November 2026, from reading the code and from behaviour seen during 
 - Authentication, URL allow-lists, artifact paths, caption escaping and subprocess arguments, from the [security audit](setup.md#hosting-behind-cloudflare-proposed) of the same day.
 - Endpoint speed: every list and detail route answers in about 2 ms in-process with indexed queries. Over HTTP on Windows loopback some routes show a steady 15 ms, which is socket timing on Windows rather than ClipFarm.
 - Fusion keeps picked windows, and new candidates stay 30 seconds clear of them; retired picks keep their `run_id`, so recording deletion still finds their runs.
+
+## Resolution
+
+Fixed 25 November 2026. Each finding has a test.
+
+| # | Fix | Test |
+|---|---|---|
+| 1 | `clipfarm start` takes an exclusive lock under the work folder and binds the port exclusively before starting children (`1a57c7f`) | `tests/processes/test_instance_guard.py` |
+| 2 | Children join a Windows Job Object owned by `start`; Linux has no equivalent yet (`1a57c7f`) | `tests/processes/test_instance_guard.py` (Windows only) |
+| 3 | Retired picks are left out of the quality figures and the analytics overview (`3b75dd0`) | `tests/scans/test_edge_case_fixes.py` |
+| 4 | `clipfarm cleanup` prunes the change feed to its newest 50,000 changes (`3b75dd0`) | `tests/scans/test_edge_case_fixes.py` |
+| 5 | Deleting a job retires its moment and offers the same window as a new candidate (`3b75dd0`) | `tests/scans/test_edge_case_fixes.py` |
+| 6 | `GET /v1/scans` pages by `(created_at, id)` with `before_id` (`3b75dd0`; Night Studio sends it) | `tests/scans/test_edge_case_fixes.py` |
+| 7 | One API process per data folder (item 1) makes the per-process caps the service's caps (`61facb2`) | `tests/layouts/test_preview_busy.py`, `tests/api/test_event_stream.py` |
+| 8 | Open event streams end as soon as shutdown begins (`1a57c7f`) | `tests/api/test_event_stream.py` |
+| 9 | Runs keep `editorial_history`; the verdict is its latest entry, which also stops a stale assessment hiding a retry (`61facb2`) | `tests/jobs/test_verdicts.py` |
+| 10 | `/health/ready` reuses a database check for 2 seconds (`61facb2`) | `tests/api/test_health_cache.py` |
