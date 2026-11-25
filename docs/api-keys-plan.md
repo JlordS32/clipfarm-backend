@@ -141,6 +141,19 @@ The Settings page gets a "Keys" section:
 | Silent paid usage | API editors only when chosen per model. No fallback from subscriptions. Optional monthly budget. Paid probe only on request |
 | Lost master key | Settings shows "Key store locked". The owner re-enters keys; the plan never tries to recover them |
 
+### 9. Other people's installs and open source
+
+Each install is its own owner: its own database, master key and API keys. Nothing about keys is shared between installs or shipped in the repository.
+
+- **Nothing built in.** The code has no default, demo or fallback keys. The repository holds only `.env.example` with empty values, and tests use stubbed SDK clients with no real keys.
+- **First run.** A new install has no keys. Settings shows "Keys" with each one Not set, and features that need a missing key say which key to add instead of failing. The master key is created on the first save, with a source picked automatically: `keyring` where the OS has a credential store, otherwise a setup message naming `file` or `env`.
+- **Any OS.** `keyring` covers Windows, macOS and Linux desktops. `file` covers headless Linux and containers. None of this is Windows-only.
+- **Providers optional.** Every provider can be absent. YouTube development needs no keys, as today. Twitch needs its keys. An install with no API keys can still use the CLI editors or the editor-free mode.
+- **Contributors.** Docs explain how to add keys in Settings and how to run tests without real keys. A contributor's keys stay in their own install's database and key source, both ignored by Git.
+- **Leak checks.** Repository hygiene keeps `.env`, runtime databases and key files ignored. A pre-commit or CI secret scan (for example gitleaks) is worth adding before the repository goes public.
+
+One install serving several people, each with their own keys, is a different model: it needs user accounts, per-user key rows and per-user budgets. The app currently has one owner token. That model is not in this plan; see Open questions.
+
 ## Phases
 
 1. **Secret store and Twitch.** Migration 027, `features/secrets`, the `keyring`, `file` and `env` master key sources, key check row, `init` / `export-key` / `import-key` / `rotate-key`, routes, Twitch reading the store first and `.env` second, Settings "Keys" with Twitch. Tests: encrypt/decrypt round trip, associated-data mismatch, allow-list refusal, check failure stores nothing, values never appear in responses or logs.
@@ -152,6 +165,7 @@ Each phase updates `docs/api.md`, `docs/schema.md`, `docs/setup.md` and the oper
 
 ## Open questions
 
+- Will people share one install (one server, several users, each with their own keys), or will each person run their own install? Separate installs need nothing beyond this plan. A shared install needs user accounts first.
 - Should Twitch tokens be refreshed by the backend from a client secret (client credentials flow) instead of pasting an app token that expires? It needs one more stored secret, but it removes a manual renewal.
 - Should `.env` values be imported into the store once, then ignored? This plan keeps them as a read-only fallback.
 - Budget currency: OpenRouter reports credits in USD, while Anthropic and OpenAI usage is computed from token prices the backend would need to maintain.
