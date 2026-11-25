@@ -17,6 +17,7 @@ Active documentation describes the current local backend. The Night Studio front
 | [Framing](framing.md) | Conservative webcam-region estimation and supported layouts |
 | [Evaluation guide](evaluation-guide.md) | Existing-report analysis and explicit bounded evaluations |
 | [Editorial rubric](evaluation/editorial-rubric.md) | Independent labels and quality-review requirements |
+| [Edge case audit](edge-case-audit.md) | Potential bugs and edge cases found on 25 November 2026, not yet fixed |
 | [Follow-up](todo.md) | Outstanding decisions and deferred work |
 | [Attribution](references/upstream.md) | Upstream source and required license notice |
 
