@@ -8,6 +8,8 @@ from typing import Annotated, Any
 from fastapi import FastAPI, HTTPException, Query, Response
 
 from clip_factory.features.processing import (
+    CLIP_FONTS,
+    DEFAULT_FONT,
     NormalizedRectangle,
     extract_source_frame,
     render_layout_still,
@@ -80,6 +82,25 @@ def register_layout_routes(
                 log_event(logger, logging.WARNING, "layout.frame.failed", reason=error)
                 raise ValueError("The frame could not be read") from None
             return Response(content=frame.read_bytes(), media_type="image/png")
+
+    @app.get("/v1/layouts/fonts")
+    def list_fonts() -> Any:
+        return {
+            "default": DEFAULT_FONT,
+            "fonts": [{"id": font.id, "name": font.family} for font in CLIP_FONTS.values()],
+        }
+
+    @app.get("/v1/layouts/fonts/{font_id}")
+    def font_file(font_id: str) -> Response:
+        # Night Studio shows each choice in its own face; only bundled files are served, looked up by ID.
+        font = CLIP_FONTS.get(font_id)
+        if font is None:
+            raise LookupError("Font not found")
+        return Response(
+            content=font.path.read_bytes(),
+            media_type="font/ttf",
+            headers={"Cache-Control": "private, max-age=86400"},
+        )
 
     @app.get("/v1/layouts/{layout_id}")
     def get_layout(layout_id: str) -> Any:

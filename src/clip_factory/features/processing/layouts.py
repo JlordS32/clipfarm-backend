@@ -8,6 +8,8 @@ from pydantic import StringConstraints
 from .framing import FramingPlan
 from .inspection import inspect_media
 
+# Captions are drawn by libass from the fonts installed beside them, never from system fonts.
+CAPTIONS_FILTER = "ass=captions.ass:fontsdir=fonts"
 TARGET_WIDTH = 1080
 TARGET_HEIGHT = 1920
 WEBCAM_PANEL_HEIGHT = 640
@@ -70,14 +72,14 @@ def _webcam_crop(source: Path, framing: FramingPlan | None) -> str:
 
 def render_filter(layout: str, source: Path, framing: FramingPlan | None) -> str:
     if layout == "fill":
-        return "[0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,ass=captions.ass[v]"
+        return f"[0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,{CAPTIONS_FILTER}[v]"
     if layout == "blur":
         # A darkened backdrop, with the gameplay raised so the captions below it sit on the backdrop.
         return (
             "[0:v]split=2[bg][fg];[bg]scale=1080:1920:force_original_aspect_ratio=increase,"
             "crop=1080:1920,boxblur=24:2,eq=brightness=-0.08[b];"
             "[fg]scale=1080:1920:force_original_aspect_ratio=decrease[f];"
-            "[b][f]overlay=(W-w)/2:(H-h)/2-80,ass=captions.ass[v]"
+            f"[b][f]overlay=(W-w)/2:(H-h)/2-80,{CAPTIONS_FILTER}[v]"
         )
     if layout not in FRAMED_LAYOUTS:
         raise ValueError("Unsupported render layout")
@@ -91,7 +93,7 @@ def render_filter(layout: str, source: Path, framing: FramingPlan | None) -> str
             f"pad={TARGET_WIDTH}:{top_height}:0:0:color=white[top];"
             f"[game]scale={TARGET_WIDTH}:{STACK_GAMEPLAY_HEIGHT}:force_original_aspect_ratio=increase,"
             f"crop={TARGET_WIDTH}:{STACK_GAMEPLAY_HEIGHT},setsar=1[gameplay];"
-            "[top][gameplay]vstack=inputs=2,ass=captions.ass[v]"
+            f"[top][gameplay]vstack=inputs=2,{CAPTIONS_FILTER}[v]"
         )
     gameplay_height = TARGET_HEIGHT - WEBCAM_PANEL_HEIGHT
     return (
@@ -102,5 +104,5 @@ def render_filter(layout: str, source: Path, framing: FramingPlan | None) -> str
         f"crop={TARGET_WIDTH}:{gameplay_height},boxblur=30:1[b];"
         f"[game]scale={TARGET_WIDTH}:{gameplay_height}:force_original_aspect_ratio=decrease[g];"
         "[b][g]overlay=(W-w)/2:(H-h)/2[gameplay];"
-        "[camera][gameplay]vstack=inputs=2,ass=captions.ass[v]"
+        f"[camera][gameplay]vstack=inputs=2,{CAPTIONS_FILTER}[v]"
     )

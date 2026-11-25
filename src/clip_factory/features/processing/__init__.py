@@ -22,6 +22,7 @@ from .evidence import (
     Word,
     sample_frames,
 )
+from .fonts import CLIP_FONTS, DEFAULT_FONT
 from .framing import (
     DEFAULT_FRAMING_POLICY,
     FRAMING_ESTIMATOR_ID,
@@ -51,9 +52,11 @@ from .layouts import (
 from .rendering import FFMPEG_RENDERER_ID, ClipRenderer, FFmpegRenderer, validate_render
 
 __all__ = [
+    "CLIP_FONTS",
     "CUSTOM_LAYOUT",
     "CUSTOM_LAYOUT_PREFIX",
     "DEFAULT_CLIP_LAYOUT",
+    "DEFAULT_FONT",
     "DEFAULT_FRAMING_POLICY",
     "FFMPEG_RENDERER_ID",
     "FRAMED_LAYOUTS",

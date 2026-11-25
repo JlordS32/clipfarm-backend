@@ -3,8 +3,9 @@ from pathlib import Path
 from typing import Protocol
 
 from .captions import build_captions
-from .custom_layouts import CUSTOM_LAYOUT, CustomLayoutSpec, custom_render_filter
+from .custom_layouts import CUSTOM_LAYOUT, CustomLayoutSpec, Typography, custom_render_filter
 from .evidence import Transcript
+from .fonts import install_fonts
 from .framing import FramingPlan
 from .inspection import MediaInfo, inspect_media
 from .layouts import LAYOUTS, TARGET_HEIGHT, TARGET_WIDTH, render_filter
@@ -53,6 +54,8 @@ class FFmpegRenderer:
             build_captions(transcript.words, start_ms, end_ms, title, layout, layout_spec),
             encoding="utf-8",
         )
+        typography = layout_spec.typography if layout_spec is not None else Typography()
+        install_fonts(directory, typography.font_ids)
         output = directory / "clip.mp4"
         filters = (
             custom_render_filter(layout_spec, source, framing)

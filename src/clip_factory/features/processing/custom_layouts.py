@@ -4,9 +4,10 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from .fonts import DEFAULT_FONT, FontId
 from .framing import FramingPlan, NormalizedRectangle
 from .inspection import inspect_media
-from .layouts import PIXEL_ALIGNMENT, TARGET_HEIGHT, TARGET_WIDTH, _webcam_crop
+from .layouts import CAPTIONS_FILTER, PIXEL_ALIGNMENT, TARGET_HEIGHT, TARGET_WIDTH, _webcam_crop
 
 CUSTOM_LAYOUT: Literal["custom"] = "custom"
 CUSTOM_LAYOUT_PREFIX = "custom:"
@@ -28,6 +29,13 @@ HEX_COLOUR = r"^#[0-9a-fA-F]{6}$"
 WEBCAM_PLACEHOLDER = "#3a3a40"
 # Below this relative luminance a band is dark, so its title is set in white.
 DARK_BAND_LUMINANCE = 0.5
+# Text sizes in canvas pixels. Titles that do not fit their band shrink below the chosen size on their own.
+MINIMUM_TITLE_SIZE = 28
+MAXIMUM_TITLE_SIZE = 120
+DEFAULT_TITLE_SIZE = 58
+MINIMUM_CAPTION_SIZE = 40
+MAXIMUM_CAPTION_SIZE = 140
+DEFAULT_CAPTION_SIZE = 84
 
 Colour = str
 
@@ -123,6 +131,33 @@ class CaptionPlacement(BaseModel):
     centre_x: int = Field(default=TARGET_WIDTH // 2, ge=MINIMUM_CAPTION_X, le=MAXIMUM_CAPTION_X)
 
 
+class TitleText(BaseModel):
+    model_config = _strict()
+    font: FontId = DEFAULT_FONT
+    size: int = Field(default=DEFAULT_TITLE_SIZE, ge=MINIMUM_TITLE_SIZE, le=MAXIMUM_TITLE_SIZE)
+
+
+class CaptionText(BaseModel):
+    model_config = _strict()
+    font: FontId = DEFAULT_FONT
+    size: int = Field(
+        default=DEFAULT_CAPTION_SIZE, ge=MINIMUM_CAPTION_SIZE, le=MAXIMUM_CAPTION_SIZE
+    )
+
+
+class Typography(BaseModel):
+    """The fonts and sizes of a layout's title and spoken captions. Layouts saved before fonts existed get
+    these defaults, which match the built-in layouts."""
+
+    model_config = _strict()
+    title: TitleText = TitleText()
+    captions: CaptionText = CaptionText()
+
+    @property
+    def font_ids(self) -> set[str]:
+        return {self.title.font, self.captions.font}
+
+
 class CustomLayoutSpec(BaseModel):
     """An owner-designed vertical layout: a background, up to four panels drawn in order (later on top), an
     optional title band and where spoken captions sit."""
@@ -133,6 +168,7 @@ class CustomLayoutSpec(BaseModel):
     panels: list[LayoutPanel] = Field(min_length=1, max_length=MAXIMUM_PANELS)
     band: TitleBand | None = None
     captions: CaptionPlacement
+    typography: Typography = Typography()
 
     @property
     def uses_webcam(self) -> bool:
@@ -175,12 +211,12 @@ def custom_render_filter(spec: CustomLayoutSpec, source: Path, framing: FramingP
 def custom_preview_filter(
     spec: CustomLayoutSpec, width: int, height: int, webcam: NormalizedRectangle | None
 ) -> str:
-    """The same graph for a still preview of a `width` x `height` source, without captions. Webcam panels use
-    the given box; without one they show a neutral placeholder, since the preview may come from a recording
-    whose webcam has not been found."""
+    """The same graph for a still preview of a `width` x `height` source, drawing the sample title and
+    captions written beside it. Webcam panels use the given box; without one they show a neutral placeholder,
+    since the preview may come from a recording whose webcam has not been found."""
     spec = CustomLayoutSpec.model_validate(spec.model_dump())
     crop = _region_crop(webcam, width, height) if webcam is not None else None
-    return _compile(spec, (width, height), crop, captions=False)
+    return _compile(spec, (width, height), crop, captions=True)
 
 
 def _compile(
@@ -237,6 +273,6 @@ def _compile(
             f"drawbox=x=0:y={band.y}:w={TARGET_WIDTH}:h={band.height}:color={_colour(band.color)}:t=fill"
         )
     if captions:
-        finish.append("ass=captions.ass")
+        finish.append(CAPTIONS_FILTER)
     parts.append(f"[c{count}]{','.join(finish) or 'null'}[v]")
     return ";".join(parts)
