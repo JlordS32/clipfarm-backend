@@ -98,7 +98,6 @@ class SecretRouteTests(unittest.TestCase):
             self.client.delete("/v1/secrets/twitch", headers=self.headers).status_code, 404
         )
 
-
     def test_deleting_returns_the_empty_group(self) -> None:
         body = {"values": {"client_id": CLIENT_ID, "client_secret": CLIENT_SECRET}}
         self.client.post("/v1/secrets/twitch", json=body, headers=self.headers)
