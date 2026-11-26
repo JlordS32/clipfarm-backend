@@ -26,6 +26,19 @@ PRIVATE_DIRECTORY_MODE = 0o700
 AuthAction = Literal["login", "logout"]
 
 
+def compatible_version(installed: str | None, pinned: str) -> bool:
+    """The pinned release or a later patch of the same minor version. CLIs update themselves often, and a
+    patch keeps the output format the adapter reads; a new minor or major version waits for a review."""
+    if installed is None:
+        return False
+    try:
+        have = tuple(int(part) for part in installed.split("."))
+        want = tuple(int(part) for part in pinned.split("."))
+    except ValueError:
+        return False
+    return len(have) == len(want) == 3 and have[:2] == want[:2] and have[2] >= want[2]
+
+
 def _claude_command(_mode: CredentialMode | None) -> list[str]:
     executable = shutil.which(CLAUDE_PROVIDER)
     if executable is None or Path(executable).suffix.lower() in {".cmd", ".bat", ".ps1"}:
@@ -140,7 +153,7 @@ class ProviderAccount:
             mode or self.credentials.mode,
             version,
             self.pinned_version,
-            version == self.pinned_version,
+            compatible_version(version, self.pinned_version),
             signed_in,
             plan,
             checked_at,

@@ -154,3 +154,21 @@ for method, line in zip(expected, sys.stdin, strict=False):
             status = EDITORIAL_ACCOUNTS["codex"].status()
             self.assertFalse(status.signed_in)
             self.assertEqual(status.credential_mode, "shared")
+
+
+class CompatibleVersionTests(unittest.TestCase):
+    def test_later_patches_of_the_pinned_minor_are_accepted(self) -> None:
+        from clip_factory.features.editorial.accounts import compatible_version
+
+        for installed, expected in (
+            ("2.1.331", True),
+            ("2.1.332", True),
+            ("2.1.400", True),
+            ("2.1.330", False),
+            ("2.2.0", False),
+            ("3.1.331", False),
+            ("2.1", False),
+            ("2.1.x", False),
+            (None, False),
+        ):
+            self.assertEqual(compatible_version(installed, "2.1.331"), expected, installed)
