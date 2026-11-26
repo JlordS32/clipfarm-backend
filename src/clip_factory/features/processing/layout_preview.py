@@ -1,3 +1,4 @@
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -9,9 +10,11 @@ from .framing import NormalizedRectangle
 from .inspection import inspect_media
 
 PREVIEW_TIMEOUT_SECONDS = 30
-# Without a recording, the preview draws on a generated 16:9 test card so every panel still shows something.
-TEST_PATTERN_WIDTH, TEST_PATTERN_HEIGHT = 1920, 1080
-TEST_PATTERN = f"testsrc2=s={TEST_PATTERN_WIDTH}x{TEST_PATTERN_HEIGHT}:r=1:d=1"
+# Without recording footage, previews draw on a bundled sample stream frame (rendered from sample_frame.svg)
+# whose camera box is known, so gameplay, webcam and region panels all show something recognisable.
+SAMPLE_FRAME = Path(__file__).parent / "sample_frame.png"
+SAMPLE_FRAME_WIDTH, SAMPLE_FRAME_HEIGHT = 1920, 1080
+SAMPLE_FRAME_WEBCAM = NormalizedRectangle(x=0.75, y=0.05, width=0.225, height=0.3)
 # Sample text so the owner sees the chosen fonts, sizes and positions before any clip is rendered.
 SAMPLE_TITLE = "Your clip title appears here"
 SAMPLE_WORDS = (
@@ -31,11 +34,12 @@ def render_layout_still(
     at_ms: int = 0,
 ) -> Path:
     """One PNG frame of a layout with a sample title and caption in its fonts: from `source` at `at_ms`
-    (clamped into the video), or from a test card when there is no source. The captions and fonts are written
-    next to `destination`, which must be in a scratch folder of its own."""
+    (clamped into the video), or from the sample frame and its camera box when there is no source. The captions
+    and fonts are written next to `destination`, which must be in a scratch folder of its own."""
     if source is None:
-        inputs = ["-f", "lavfi", "-i", TEST_PATTERN]
-        width, height = TEST_PATTERN_WIDTH, TEST_PATTERN_HEIGHT
+        inputs = ["-i", str(SAMPLE_FRAME)]
+        width, height = SAMPLE_FRAME_WIDTH, SAMPLE_FRAME_HEIGHT
+        webcam = SAMPLE_FRAME_WEBCAM
     else:
         media = inspect_media(source)
         seconds = max(0, min(at_ms, media.duration_ms - 1)) / 1000
@@ -76,15 +80,25 @@ def render_layout_still(
 
 def extract_source_frame(destination: Path, *, source: Path | None = None, at_ms: int = 0) -> Path:
     """The untouched source frame a layout editor draws its panels over: `source` at `at_ms` (clamped into the
-    video), or the test card when there is no source."""
+    video), or the sample frame when there is no source."""
     if source is None:
-        inputs = ["-f", "lavfi", "-i", TEST_PATTERN]
-    else:
-        media = inspect_media(source)
-        seconds = max(0, min(at_ms, media.duration_ms - 1)) / 1000
-        inputs = ["-ss", f"{seconds:.3f}", "-i", str(source.resolve())]
+        return Path(shutil.copyfile(SAMPLE_FRAME, destination))
+    media = inspect_media(source)
+    seconds = max(0, min(at_ms, media.duration_ms - 1)) / 1000
     subprocess.run(
-        ["ffmpeg", "-v", "error", "-y", *inputs, "-frames:v", "1", str(destination.resolve())],
+        [
+            "ffmpeg",
+            "-v",
+            "error",
+            "-y",
+            "-ss",
+            f"{seconds:.3f}",
+            "-i",
+            str(source.resolve()),
+            "-frames:v",
+            "1",
+            str(destination.resolve()),
+        ],
         check=True,
         capture_output=True,
         timeout=PREVIEW_TIMEOUT_SECONDS,

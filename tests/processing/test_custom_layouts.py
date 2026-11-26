@@ -22,6 +22,7 @@ from clip_factory.features.processing import (
     validate_render,
 )
 from clip_factory.features.processing.captions import build_captions
+from clip_factory.features.processing.layout_preview import SAMPLE_FRAME, SAMPLE_FRAME_WEBCAM
 
 SOURCE_WIDTH, SOURCE_HEIGHT = 320, 180
 CLIP_MS = 2000
@@ -269,14 +270,32 @@ class CustomLayoutRenderTests(unittest.TestCase):
             red > HIGH and green < LOW and blue < LOW, "webcam panel shows the given box"
         )
 
-        card = cv2.imread(str(render_layout_still(spec(), self.root / "card.png")))
-        self.assertEqual(card.shape[:2], (1920, 1080))
+        no_box = cv2.imread(
+            str(render_layout_still(spec(), self.root / "no-box.png", source=self.source))
+        )
         self.assertTrue(
             all(
                 abs(int(channel) - 0x3A) < 12 or abs(int(channel) - 0x40) < 12
-                for channel in card[300, 540]
+                for channel in no_box[300, 540]
             ),
             "webcam panel is a neutral placeholder without a box",
+        )
+
+        # Without footage the sample frame stands in, and its camera fills the webcam panel.
+        sample = render_layout_still(spec(), self.root / "sample.png")
+        card = cv2.imread(str(sample))
+        self.assertEqual(card.shape[:2], (1920, 1080))
+        frame = cv2.imread(str(SAMPLE_FRAME))
+        camera_centre = frame[
+            round((SAMPLE_FRAME_WEBCAM.y + SAMPLE_FRAME_WEBCAM.height / 2) * frame.shape[0]),
+            round((SAMPLE_FRAME_WEBCAM.x + SAMPLE_FRAME_WEBCAM.width / 2) * frame.shape[1]),
+        ]
+        self.assertTrue(
+            all(
+                abs(int(shown) - int(expected)) < 24
+                for shown, expected in zip(card[300, 540], camera_centre, strict=True)
+            ),
+            "webcam panel shows the sample frame's camera",
         )
 
 
