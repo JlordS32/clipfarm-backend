@@ -334,6 +334,9 @@ class PublishingTests(unittest.TestCase):
         self.runner().run_once("w")
         self.assertEqual(self.state(publication["id"])["state"], "unconfirmed")
         self.assertEqual(len(self.youtube.started), 1)
+        self.assertEqual(
+            [row["id"] for row in self.service.overview()["unconfirmed"]], [publication["id"]]
+        )
         confirmed = self.service.confirm(publication["id"], True, "abcdefghijk")
         self.assertEqual((confirmed["state"], confirmed["video_id"]), ("published", "abcdefghijk"))
 

@@ -97,7 +97,7 @@ All successful responses are 200 unless specified.
 | GET    | `/v1/publishing/channels`       | Connected YouTube channels, which Google projects are set up, uploads today and the quota reset |
 | POST   | `/v1/publishing/youtube/connect` | Start a YouTube sign-in; returns Google's `url` |
 | POST   | `/v1/publishing/youtube/callback` | Finish it with `code` and `state`; returns the channel |
-| PATCH  | `/v1/publishing/channels/{channel_id}` | Change a channel's defaults or streamer routing |
+| POST   | `/v1/publishing/channels/{channel_id}` | Change a channel's defaults or streamer routing |
 | DELETE | `/v1/publishing/channels/{channel_id}` | Revoke and disconnect a channel |
 | GET    | `/v1/clips/{run_id}/publish-draft` | Approved revision, proposed channel, metadata per channel and the credit line |
 | GET    | `/v1/clips/{run_id}/publications` | A clip's publications with progress |
@@ -475,12 +475,13 @@ Approved clips are uploaded to connected YouTube channels by a separate `publish
 - `daily_cap`: uploads allowed per Google project per quota day (`CLIPFARM_PUBLISHING_DAILY_CAP`, default 100).
 - `resets_at`: the next midnight Pacific time, when YouTube's daily quota resets.
 - `channels`: each with `id`, `provider` (`youtube`), `channel_id`, `title`, `avatar_url`, `client_mode` (`clipfarm` or `own`), `client_key`, `state` (`connected`, `reconnect_required` or `disconnected`), `paused_until` and `pause_reason` (set after YouTube reports its daily limit), `defaults`, `profile_ids` (streamers routed to it), `uploads_today`, `project_uploads_today`, `connected_at` and `checked_at`.
+- `unconfirmed`: up to 20 uploads waiting for the owner to confirm, each with `id`, `run_id`, `title` and `channel_title`.
 
 `POST /v1/publishing/youtube/connect` takes `{"client_mode": "clipfarm" | "own", "redirect_uri": "http://127.0.0.1:<port>/oauth/youtube/callback"}`. The redirect must be plain `http` on a loopback host with exactly that path; anything else is 409. It returns `{"url"}`, Google's sign-in page with PKCE (S256) and a single-use `state`, both expiring after 10 minutes. A mode that is not set up returns 409 with what to do.
 
 `POST /v1/publishing/youtube/callback` takes `{"code", "state"}` from Google's redirect. An unknown, used or expired state returns 409. The backend exchanges the code, requires the `youtube.upload` scope and a refresh token, reads the channel with `channels.list?mine=true`, and stores the refresh token encrypted. Connecting a channel again updates the same record.
 
-`PATCH /v1/publishing/channels/{id}` takes any of `defaults` (`{"visibility": "private" | "unlisted" | "public", "description_template", "tags"}`) and `profile_ids`. A streamer routes to one channel: listing it here moves it from any other. `{title}`, `{creator}` and `{source_url}` in the template are filled in.
+`POST /v1/publishing/channels/{id}` takes any of `defaults` (`{"visibility": "private" | "unlisted" | "public", "description_template", "tags"}`) and `profile_ids`. A streamer routes to one channel: listing it here moves it from any other. `{title}`, `{creator}` and `{source_url}` in the template are filled in.
 
 `DELETE /v1/publishing/channels/{id}` asks Google to revoke the token, deletes the stored copy whatever Google answers, cancels uploads that had not started and removes its routing. The channel stays listed as `disconnected`, because its publications refer to it.
 

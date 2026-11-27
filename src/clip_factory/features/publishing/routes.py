@@ -68,7 +68,7 @@ def register_publishing_routes(
     def callback(request: CallbackRequest) -> Any:
         return sanitize(service.complete(request.code, request.state))
 
-    @app.patch("/v1/publishing/channels/{channel_id}")
+    @app.post("/v1/publishing/channels/{channel_id}")
     def update_channel(channel_id: int, request: ChannelUpdate) -> Any:
         return sanitize(service.update_channel(channel_id, request.defaults, request.profile_ids))
 

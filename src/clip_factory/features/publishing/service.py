@@ -28,6 +28,7 @@ from .store import PublishingStore, Row
 # YouTube's daily quota resets at midnight Pacific time.
 QUOTA_ZONE = ZoneInfo("America/Los_Angeles")
 ATTEMPT_LIFETIME = timedelta(minutes=10)
+UNCONFIRMED_SHOWN = 20
 CALLBACK_PATH = "/oauth/youtube/callback"
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 ClientResolver = Callable[[ClientMode], OAuthClient | None]
@@ -112,6 +113,7 @@ class PublishingService:
             "daily_cap": self.daily_cap(),
             "resets_at": resets_at,
             "channels": self.store.channels(start),
+            "unconfirmed": self.store.unconfirmed(UNCONFIRMED_SHOWN),
         }
 
     def connect(self, client_mode: ClientMode, redirect_uri: str) -> dict[str, str]:

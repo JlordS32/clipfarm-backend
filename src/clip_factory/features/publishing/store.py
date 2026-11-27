@@ -257,6 +257,16 @@ class PublishingStore:
                 (run_id,),
             ).fetchall()
 
+    def unconfirmed(self, limit: int) -> list[Row]:
+        """Uploads waiting for the owner to say whether a video was made, newest first."""
+        with self.db.connection() as connection:
+            return connection.execute(
+                "SELECT p.id,p.run_id,p.metadata->>'title' AS title,c.title AS channel_title "
+                "FROM publications p JOIN publishing_channels c ON c.id=p.channel_id "
+                "WHERE p.state='unconfirmed' ORDER BY p.updated_at DESC LIMIT %s",
+                (limit,),
+            ).fetchall()
+
     def publication(self, publication_id: int) -> Row | None:
         with self.db.connection() as connection:
             return connection.execute(
