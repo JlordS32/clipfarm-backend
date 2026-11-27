@@ -37,6 +37,9 @@ Current PostgreSQL schema after migrations 001-025. This document is a source of
 | 24 | `024_editorial_credential_mode.sql` | Persist the owner's chosen credential mode per provider |
 | 25 | `025_scan_editorial_models.sql` | Preserve scan creation identity and the model of a pick awaiting admission |
 | 26 | `026_scan_thumbnail.sql` | Provider still for a recording |
+| 27 | `027_stored_secrets.sql` | Encrypted owner credentials and the master key check |
+| 28 | `028_api_usage.sql` | Tokens and calls per API editor provider per month, and monthly limits |
+| 29 | `029_clip_webcam_box.sql` | A webcam box set for one clip, kept with the edit that rendered it |
 
 ## Ownership
 
@@ -524,7 +527,7 @@ A clean stop deletes the row; rows silent for 24 hours are pruned when status is
 
 ## Owner edits and deletion
 
-`clip_edit_requests` stores an identity ID, `run_id`, `base_revision_id`, unique `job_id`, `idempotency_key`, requested `changes` JSON, the validated `edit_decision` JSON, optional replacement `captions` JSON and `created_at`. The idempotency key is unique per run. The render output becomes a normal row in `clip_revisions`. The base revision and review records remain intact.
+`clip_edit_requests` stores an identity ID, `run_id`, `base_revision_id`, unique `job_id`, `idempotency_key`, requested `changes` JSON, the validated `edit_decision` JSON, optional replacement `captions` JSON, the optional clip `webcam_box` JSON (normalized `x`, `y`, `width`, `height`) and `created_at`. A clip's `webcam_box` is the box its revision rendered with when the owner set one for that clip; later edits keep it unless they replace it, and it wins over the recording's box. The idempotency key is unique per run. The render output becomes a normal row in `clip_revisions`. The base revision and review records remain intact.
 
 `recording_scans.deleted_at` and `runs.deleted_at` hide removed entities from active reads. `runs.clip_deleted_at` hides rendered versions while keeping the run and input. Deletion detaches artifact references and tombstones files with no remaining references. Files may be removed later when writes are no longer in flight. `scan_candidates_run_idx` supports linked-run lookup.
 

@@ -10,7 +10,7 @@ from clip_factory.features.jobs import (
     lock_admission,
     record_event,
 )
-from clip_factory.features.processing import Transcript
+from clip_factory.features.processing import NormalizedRectangle, Transcript
 from clip_factory.features.scans import recording_webcam_box
 from clip_factory.features.storage import ArtifactStore
 from clip_factory.infrastructure.database import Database
@@ -41,8 +41,9 @@ class ClipEdits:
                 EDIT_SELECT + "WHERE e.run_id=%s ORDER BY e.id DESC LIMIT %s",
                 (run_id, EDIT_HISTORY_LIMIT),
             ).fetchall()
+            clip_box = _revision_webcam_box(connection, run)
             try:
-                packet, transcript = self._inputs(connection, run)
+                packet, transcript = self._inputs(connection, run, clip_box)
             except ValueError:
                 return {
                     "current_revision_id": run["current_revision_id"],
@@ -51,12 +52,18 @@ class ClipEdits:
                     "requests": requests,
                 }
             captions = _revision_captions(connection, run)
+            recording = recording_webcam_box(connection, run["id"])
             return {
                 "current_revision_id": run["current_revision_id"],
                 "can_edit": run["state"] in EDITABLE_STATES,
                 "source_duration_ms": packet.duration_ms,
                 "allowed_layouts": allowed_layouts(packet),
                 "current_decision": run["decision"],
+                # This clip's own box wins over its recording's, since a streamer can move the cam mid-stream.
+                "webcam_box": shown.model_dump()
+                if (shown := clip_box or (recording[0] if recording else None))
+                else None,
+                "webcam_box_scope": "clip" if clip_box else "recording" if recording else None,
                 "captions": captions
                 if captions is not None
                 else [word.model_dump() for word in transcript.words],
@@ -85,7 +92,9 @@ class ClipEdits:
             if run["state"] not in EDITABLE_STATES:
                 raise ValueError("Clip already has pending work")
             ensure_submission_capacity(connection, self.policy, run["stream_key"])
-            packet, _ = self._inputs(connection, run)
+            # A new box replaces this clip's box; otherwise the clip keeps the one its current revision used.
+            clip_box = command.webcam_box or _revision_webcam_box(connection, run)
+            packet, _ = self._inputs(connection, run, clip_box)
             decision = owner_edit_decision(
                 Decision.model_validate(run["decision"]), command, packet
             )
@@ -103,7 +112,7 @@ class ClipEdits:
             assert job is not None
             request = connection.execute(
                 "INSERT INTO clip_edit_requests(run_id,base_revision_id,job_id,idempotency_key,"
-                "changes,edit_decision,captions) VALUES(%s,%s,%s,%s,%s,%s,%s) RETURNING id",
+                "changes,edit_decision,captions,webcam_box) VALUES(%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id",
                 (
                     run_id,
                     command.expected_revision_id,
@@ -112,6 +121,7 @@ class ClipEdits:
                     Jsonb(changes),
                     Jsonb(decision.model_dump()),
                     Jsonb(captions) if captions is not None else None,
+                    Jsonb(clip_box.model_dump()) if clip_box is not None else None,
                 ),
             ).fetchone()
             assert request is not None
@@ -140,7 +150,9 @@ class ClipEdits:
             raise LookupError("Clip not found")
         return run
 
-    def _inputs(self, connection: Connection[Row], run: Row) -> tuple[EvidencePacket, Transcript]:
+    def _inputs(
+        self, connection: Connection[Row], run: Row, clip_box: NormalizedRectangle | None = None
+    ) -> tuple[EvidencePacket, Transcript]:
         context = run["context"]
         media_id = run["source_metadata"].get("media_artifact_id")
         packet_id = context.get("packet_artifact_id")
@@ -170,7 +182,22 @@ class ClipEdits:
             raise ValueError("Clip source or prepared evidence is unavailable")
         # Clips prepared before their recording's webcam box was found or drawn still get the facecam layouts.
         box = recording_webcam_box(connection, run["id"])
-        return with_recording_box(packet, *(box or (None, None))), transcript
+        packet = with_recording_box(packet, *(box or (None, None)))
+        if clip_box is not None:
+            packet = with_recording_box(packet, clip_box, "owner")
+        return packet, transcript
+
+
+def _revision_webcam_box(connection: Connection[Row], run: Row) -> NormalizedRectangle | None:
+    """The webcam box the owner set for this clip, as its current revision rendered with it."""
+    row = connection.execute(
+        "SELECT e.webcam_box FROM clip_edit_requests e JOIN jobs j ON j.id=e.job_id "
+        "WHERE e.run_id=%s AND j.revision=%s",
+        (run["id"], run["current_revision_number"]),
+    ).fetchone()
+    return (
+        NormalizedRectangle.model_validate(row["webcam_box"]) if row and row["webcam_box"] else None
+    )
 
 
 def _revision_captions(connection: Connection[Row], run: Row) -> list[dict[str, Any]] | None:

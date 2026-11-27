@@ -11,7 +11,11 @@ from clip_factory.features.detection import (
     LiveSignalPolicy,
 )
 from clip_factory.features.editorial import MODEL_PATTERN
-from clip_factory.features.processing import ClipLayoutPreference, NormalizedRectangle
+from clip_factory.features.processing import (
+    SMALLEST_WEBCAM_SIDE,
+    ClipLayoutPreference,
+    NormalizedRectangle,
+)
 from clip_factory.features.providers import canonical_recording_url
 
 ScanState = Literal[
@@ -123,8 +127,9 @@ class WebcamBoxCommand(BaseModel):
     @field_validator("box")
     @classmethod
     def visible_box(cls, value: NormalizedRectangle | None) -> NormalizedRectangle | None:
-        smallest_side = 0.03
-        if value is not None and (value.width < smallest_side or value.height < smallest_side):
+        if value is not None and (
+            value.width < SMALLEST_WEBCAM_SIDE or value.height < SMALLEST_WEBCAM_SIDE
+        ):
             raise ValueError("Webcam box is too small")
         return value
 

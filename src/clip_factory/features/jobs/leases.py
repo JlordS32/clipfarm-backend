@@ -70,7 +70,8 @@ def claim(db: Database, policy: QueuePolicy, worker_id: str) -> Row | None:
 
         job = connection.execute(
             "SELECT j.*,r.source_id,r.source_metadata,r.snapshot,r.context,r.stream_key,r.editorial_provider,"
-            "e.edit_decision AS owner_edit_decision,e.captions AS owner_edit_captions "
+            "e.edit_decision AS owner_edit_decision,e.captions AS owner_edit_captions,"
+            "e.webcam_box AS owner_edit_webcam_box "
             "FROM jobs j JOIN runs r ON r.id=j.run_id "
             "JOIN streams s ON s.stream_key=r.stream_key "
             "LEFT JOIN clip_edit_requests e ON e.job_id=j.id "

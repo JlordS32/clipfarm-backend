@@ -38,6 +38,10 @@ class PixelRectangle(BaseModel):
     height: int = Field(gt=0)
 
 
+# The smallest side, as a share of the frame, of a webcam box the owner draws for a recording or one clip.
+SMALLEST_WEBCAM_SIDE = 0.03
+
+
 class NormalizedRectangle(BaseModel):
     model_config = ConfigDict(
         extra="forbid", strict=True, frozen=True, allow_inf_nan=False, revalidate_instances="always"

@@ -114,6 +114,45 @@ class OwnerEditRefusalTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "pending work"):
             self.edits.submit(self.run_id, "second", self.command())
 
+    def test_a_clip_webcam_box_renders_and_carries_into_later_edits(self) -> None:
+        box = {"x": 0.7, "y": 0.05, "width": 0.25, "height": 0.3}
+        self.assertEqual(self.edits.inspect(self.run_id)["webcam_box_scope"], None)
+        with self.assertRaisesRegex(ValueError, "too small"):
+            ClipEditCommand(
+                expected_revision_id=self.revision,
+                webcam_box={"x": 0.1, "y": 0.1, "width": 0.01, "height": 0.3},  # type: ignore[arg-type]
+            )
+        self.edits.submit(
+            self.run_id,
+            "box",
+            ClipEditCommand.model_validate(
+                {"expected_revision_id": self.revision, "webcam_box": box}
+            ),
+        )
+        render = self.queue.claim("render-edit")
+        assert render is not None
+        self.assertEqual(render["owner_edit_webcam_box"], box)
+        rendered = self.artifact("edited.mp4", b"edited", "video")
+        self.queue.complete(
+            render["id"],
+            render["lease_token"],
+            {
+                "clip_artifact_id": rendered["id"],
+                "technical": {},
+                "decision": render["owner_edit_decision"],
+            },
+            [rendered],
+            None,
+        )
+        details = self.edits.inspect(self.run_id)
+        self.assertEqual((details["webcam_box"], details["webcam_box_scope"]), (box, "clip"))
+
+        # A later edit that does not touch the box keeps this clip's box.
+        self.edits.submit(self.run_id, "notes", self.command(details["current_revision_id"]))
+        again = self.queue.claim("render-again")
+        assert again is not None
+        self.assertEqual(again["owner_edit_webcam_box"], box)
+
     def test_missing_clips_and_missing_evidence_are_reported(self) -> None:
         with self.assertRaises(LookupError):
             self.edits.inspect("missing-run")

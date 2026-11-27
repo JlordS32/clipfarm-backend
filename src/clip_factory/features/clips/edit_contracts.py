@@ -3,7 +3,7 @@ from typing import Self
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from clip_factory.features.editorial import Decision, EvidencePacket, validate_decision
-from clip_factory.features.processing import ClipLayout
+from clip_factory.features.processing import SMALLEST_WEBCAM_SIDE, ClipLayout, NormalizedRectangle
 from clip_factory.limits import SOURCE_WINDOW_MAX_MS
 
 MAX_CAPTION_CUES = 500
@@ -41,11 +41,18 @@ class ClipEditCommand(BaseModel):
     caption: str | None = Field(default=None, max_length=MAX_POST_CAPTION_CHARACTERS)
     captions: list[CaptionCue] | None = Field(default=None, max_length=MAX_CAPTION_CUES)
     notes: str | None = Field(default=None, min_length=1, max_length=MAX_NOTES_CHARACTERS)
+    # Where the streamer's camera is in this clip, when it differs from the recording's box.
+    webcam_box: NormalizedRectangle | None = None
 
     @model_validator(mode="after")
     def validate_changes(self) -> Self:
         if not self.changes():
             raise ValueError("Supply at least one edit or note")
+        box = self.webcam_box
+        if box is not None and (
+            box.width < SMALLEST_WEBCAM_SIDE or box.height < SMALLEST_WEBCAM_SIDE
+        ):
+            raise ValueError("Webcam box is too small")
         if self.notes is not None and (not self.notes.strip() or "\x00" in self.notes):
             raise ValueError("Notes must contain readable text")
         if self.caption is not None and "\x00" in self.caption:

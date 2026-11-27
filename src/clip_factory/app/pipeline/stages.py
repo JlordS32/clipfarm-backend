@@ -50,6 +50,7 @@ from clip_factory.features.processing import (
     FRAMED_LAYOUTS,
     FRAMING_ESTIMATOR_ID,
     CustomLayoutSpec,
+    NormalizedRectangle,
     Transcript,
     WebcamBoxFramingEstimator,
     Word,
@@ -319,6 +320,11 @@ class StageActions:
             self.artifacts.packet(self.context["packet_artifact_id"]),
             *(recording_box(self.queue.db, self.claim["run_id"]) or (None, None)),
         )
+        # A box the owner set for this clip wins over its recording's.
+        if (clip_box := self.claim.get("owner_edit_webcam_box")) is not None:
+            packet = with_recording_box(
+                packet, NormalizedRectangle.model_validate(clip_box), "owner"
+            )
         decision = Decision.model_validate(self.claim["owner_edit_decision"])
         validate_decision(decision, packet)
         # An edit keeps the run's custom layout unless it chooses another layout.
