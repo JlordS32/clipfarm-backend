@@ -46,7 +46,9 @@ class ClipGalleryFilters(BaseModel):
 CLIP_LIST = sql.SQL("""
     SELECT r.id AS run_id, r.state, r.disposition, r.current_revision_id,
            r.approved_revision_id, r.profile_id, c.artifact_id, c.decision, c.technical,
-           c.assessment, c.created_at
+           c.assessment, c.created_at,
+           EXISTS (SELECT 1 FROM publications p WHERE p.run_id = r.id AND p.state = 'published')
+               AS published
     FROM runs r
     JOIN clip_revisions c ON c.id = r.current_revision_id
     WHERE r.deleted_at IS NULL AND r.clip_deleted_at IS NULL

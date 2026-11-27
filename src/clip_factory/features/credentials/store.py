@@ -210,6 +210,37 @@ class SecretStore:
             ).rowcount
         return deleted > 0
 
+    # Single values owned by another feature, such as one refresh token per connected channel. Their prefix is
+    # never a credential group, so they stay out of the owner's credential summaries.
+
+    def put_value(self, name: str, value: str, expires_at: datetime | None = None) -> None:
+        self._owned_name(name)
+        with self.db.connection() as connection:
+            version, key = self._key(connection, create=True)
+            self._put(connection, version, key, name, value, expires_at, None)
+
+    def get_value(self, name: str) -> str | None:
+        self._owned_name(name)
+        with self.db.connection() as connection:
+            row = connection.execute(
+                "SELECT nonce,ciphertext FROM stored_secrets WHERE name=%s", (name,)
+            ).fetchone()
+            if row is None:
+                return None
+            _, key = self._key(connection, create=False)
+        return unseal(key, name, row["nonce"], row["ciphertext"])
+
+    def delete_values(self, names: list[str]) -> None:
+        for name in names:
+            self._owned_name(name)
+        with self.db.connection() as connection:
+            connection.execute("DELETE FROM stored_secrets WHERE name = ANY(%s)", (names,))
+
+    @staticmethod
+    def _owned_name(name: str) -> None:
+        if name.partition(".")[0] in SECRET_GROUPS:
+            raise ValueError("Owned values cannot use a credential group's name")
+
     @contextmanager
     def exclusive(self, group: SecretGroup, field_name: str) -> Iterator[None]:
         """Hold a cross-machine lock on one secret, so only one process refreshes it at a time."""

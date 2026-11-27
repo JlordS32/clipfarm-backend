@@ -41,6 +41,7 @@ Current PostgreSQL schema after migrations 001-025. This document is a source of
 | 28 | `028_api_usage.sql` | Tokens and calls per API editor provider per month, and monthly limits |
 | 29 | `029_clip_webcam_box.sql` | A webcam box set for one clip, kept with the edit that rendered it |
 | 30 | `030_recording_name_origin.sql` | Who named a recording: the owner, the stream's title or the AI editor |
+| 31 | `031_publishing.sql` | YouTube channels, sign-in attempts, streamer routing and publications; numbered secret names; the `publisher` process role |
 
 ## Ownership
 
@@ -479,7 +480,7 @@ Singleton row proving which master key sealed the secrets, without storing it.
 
 | Column | Type | Notes |
 |---|---|---|
-| `name` | text PK | `group.field`, from the allow-list in code (for example `twitch.client_secret`) |
+| `name` | text PK, check `^[a-z]+\.[a-z0-9_]+$` | `group.field`, from the allow-list in code (for example `twitch.client_secret`), or a value owned by another feature under its own prefix, such as `publishing.channel_3_refresh` |
 | `ciphertext` | bytea | AES-256-GCM, with `name` as associated data, so a row copied under another name does not decrypt |
 | `nonce` | bytea, 12 bytes | Fresh for every write |
 | `key_version` | integer | Master key version that sealed the row |
@@ -516,16 +517,76 @@ Migration 028.
 ## Process heartbeats (`processes` feature)
 
 ### `process_heartbeats`
-One row per running scanner or worker process, written every 10 seconds from a background thread.
+One row per running scanner, worker or publisher process, written every 10 seconds from a background thread.
 
 | Column | Type | Notes |
 |---|---|---|
 | `instance_id` | text PK | The process's worker ID |
-| `role` | text, check `scanner`/`worker` | Indexed with `last_seen_at` |
+| `role` | text, check `scanner`/`worker`/`publisher` | Indexed with `last_seen_at` |
 | `host`, `pid` | text, integer | Where it runs |
 | `started_at`, `last_seen_at` | timestamptz | Online while `last_seen_at` is within 30 seconds |
 
 A clean stop deletes the row; rows silent for 24 hours are pruned when status is read.
+
+## Publishing (`publishing` feature)
+
+Migration 031. Refresh tokens (`publishing.channel_<id>_refresh`), upload session URLs (`publishing.publication_<id>_session`) and PKCE verifiers (`publishing.attempt_<id>_verifier`) live encrypted in `stored_secrets`, never in these tables.
+
+### `publishing_attempts`
+One YouTube sign-in started from Night Studio. Rows a day past expiry are deleted when the next attempt starts.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint identity PK | |
+| `provider` | text, check `youtube` | |
+| `state_digest` | text, unique, 64 hex | SHA-256 of the single-use `state`; the state itself is not stored |
+| `client_mode` | text, check `clipfarm`/`own` | Which Google project's OAuth client signs in |
+| `redirect_uri` | text, at most 200 | The loopback callback Google returns to |
+| `expires_at`, `used_at` | timestamptz | Usable once, for 10 minutes |
+| `created_at` | timestamptz | |
+
+### `publishing_channels`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint identity PK | |
+| `provider`, `channel_id` | text; unique together | YouTube's channel ID |
+| `title`, `avatar_url` | text | From `channels.list` at sign-in |
+| `client_mode` | text, check `clipfarm`/`own` | |
+| `client_key` | text | The Google project whose daily quota it spends: `clipfarm` or `own:<12 hex of the client ID's SHA-256>` |
+| `state` | text, check `connected`/`reconnect_required`/`disconnected` | |
+| `paused_until`, `pause_reason` | timestamptz, text | Set for every channel of a project when YouTube reports its daily limit |
+| `defaults` | jsonb | `visibility`, `description_template`, `tags` |
+| `connected_at`, `checked_at`, `updated_at` | timestamptz | |
+
+### `publishing_routes`
+
+| Column | Type | Notes |
+|---|---|---|
+| `profile_id` | text PK, FK `streamer_profiles` on delete cascade | A streamer routes to one channel |
+| `channel_id` | bigint, FK `publishing_channels` on delete cascade | |
+
+### `publications`
+One approved revision sent to one channel.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint identity PK | |
+| `run_id`, `revision_id`, `artifact_id` | FKs | The exact approved revision and its digest at queue time |
+| `channel_id` | bigint, FK `publishing_channels` | |
+| `idempotency_key` | text, unique | `<request key>:<run>:<channel>` |
+| `metadata` | jsonb | Title, description with the credit line, tags, visibility, category |
+| `state` | text | `queued`, `uploading`, `processing`, `published`, `failed`, `cancelled` or `unconfirmed` |
+| `attempts`, `available_at` | integer, timestamptz | Retries after network failures back off from 30 seconds to 30 minutes; ten fail it |
+| `lease_token`, `lease_until`, `worker_id` | | Fencing: a publisher writes only while it holds the lease |
+| `size_bytes`, `bytes_sent` | bigint | Upload progress |
+| `final_chunk_sent` | boolean | True while the last bytes are in flight; a session lost then makes the publication `unconfirmed` |
+| `video_id`, `applied_privacy`, `private_locked` | | What YouTube made and the privacy it applied |
+| `error_code`, `error_message` | text | Owner-safe reason |
+| `upload_started_at` | timestamptz | Counted against the project's uploads for the quota day |
+| `processing_since`, `published_at`, `created_at`, `updated_at` | timestamptz | |
+
+A partial unique index allows one non-cancelled publication per revision and channel. Indexes cover due work (`available_at` for active states), a clip's publications and uploads started today.
 
 ## Owner edits and deletion
 

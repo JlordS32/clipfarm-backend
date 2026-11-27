@@ -1,6 +1,6 @@
 # Publishing plan: YouTube Shorts from Night Studio
 
-Proposed 27 November 2026. Nothing here is implemented. The owner asked to start publishing work now, beginning with YouTube Shorts; other platforms use the same boundary later.
+Proposed 27 November 2026; phases 1-3 implemented the same day and verified against stubbed Google endpoints only. Phase 0 (a real Google Cloud project, sign-in and private test upload) is still open and needs the owner. Other platforms use the same boundary later. See [implementation record](#implementation-record).
 
 ## Goal
 
@@ -46,13 +46,13 @@ Publisher (protocol)
   revoke(connection)
 ```
 
-`YouTubePublisher` is the first implementation. It uses `httpx` (already a dependency) against the documented REST and resumable-upload protocols, not the Google client libraries, so the dependency surface stays small and every request is testable with a stub transport. TikTok or Instagram later add another `Publisher` without changing the queue or Night Studio.
+`YouTubePublisher` is the first implementation. It uses `httpx2` (the HTTP client the Anthropic and OpenAI SDKs already install, now a direct dependency) against the documented REST and resumable-upload protocols, not the Google client libraries, so the dependency surface stays small and every request is testable with a stub transport. TikTok or Instagram later add another `Publisher` without changing the queue or Night Studio.
 
 ### Connecting a channel
 
 - **Two client modes (selected 27 November 2026).**
   - *ClipFarm project (default).* Users click Connect YouTube and sign in through the OAuth client of the Google Cloud project ClipFarm owns. Until that project passes YouTube's compliance audit, every upload is locked private: it cannot be made public later, even in YouTube Studio, so Night Studio presents these as private previews and offers the file and metadata for a manual upload. The project's daily upload quota is shared by all users of this mode, and while the OAuth app is unverified it is limited to 100 users with Google's warning screen.
-  - *Own Google project (advanced).* A power user creates a Google Cloud project with a Desktop OAuth client and pastes its client ID and secret in Settings → Keys, as the `youtube` secret group, checked by fetching Google's discovery document. They get their own quota, and their uploads become public once their own project passes the audit; until then they are locked private too.
+  - *Own Google project (advanced).* A power user creates a Google Cloud project with a Desktop OAuth client and pastes its client ID and secret in Settings → Keys, as the `youtube` secret group. The check asks Google's token endpoint to redeem a made-up code: Google judges the client first, so a real client fails only with `invalid_grant` and a wrong one with `invalid_client`. They get their own quota, and their uploads become public once their own project passes the audit; until then they are locked private too.
   - The client in use is resolved per channel, so one install can hold channels connected through either mode.
 - **Flow.** Authorization code with PKCE and a single-use `state`, scopes `youtube.upload` (upload) and `youtube.readonly` (channel name, avatar and the privacy a video actually received). Night Studio starts the attempt, opens Google's page, and receives the redirect on its own loopback route (`/oauth/youtube/callback`), which forwards `code` and `state` to the backend. The backend exchanges them, reads the channel with `channels.list?mine=true` and stores the refresh token encrypted in the secret store as a managed value. Access tokens live only in memory.
 - **Several channels.** Each Connect adds one channel (a Brand Account channel is chosen on Google's page), with its own encrypted refresh token, so one install can publish to many channels. Each channel has its own defaults (visibility, description template, tags) and an optional routing rule by streamer profile, so a clip proposes the right channel. Disconnect calls Google's revoke endpoint for that channel only, then deletes its stored token.
@@ -130,6 +130,24 @@ Each phase is its own verified commit, with API, schema and setup docs updated i
 | 2. Publications | Migration, queue, `clipfarm publisher` with leases, resumable upload with resume and `unconfirmed`, quota pause, applied-visibility check, events | Tests with a stub transport for chunking, crash resume, expired session, quota and duplicate refusal; one private real upload with approval |
 | 3. Night Studio | Settings section, clip Publish panel, gallery bulk publish, banners | Browser tests against fixture publishing routes; screenshots at 1440 and 390 |
 | 4. Later | Scheduled publishing (`publishAt`), auto-publish on approval behind a switch, other platforms | Separate proposals |
+
+## Implementation record
+
+27 November 2026, phases 1-3.
+
+- Backend: `features/publishing` (contracts, `YouTubePublisher`, store, service, runner, routes), migration 031, `app/publishing.py` wiring, the `youtube` credential group, a `publisher` process under `clipfarm start` and `clipfarm publisher`. API, schema and setup docs updated.
+- Night Studio: Settings → Publishing (connect, channels with defaults and streamer routing, daily uploads, the private-upload note), the loopback callback page, a Publish panel on approved clips, gallery bulk publish with a published mark, and banners for reconnects, the daily limit and unconfirmed uploads.
+- Verification: 25 backend tests (stub transport for every Google request, PostgreSQL for queue rules, crash resume, expired sessions before and after the last bytes, quota pause, daily cap, reconnect, retry and cancel). Night Studio browser tests against fixture publishing routes.
+- Not verified: any real request to Google. No account was signed in and nothing was uploaded.
+
+Defaults chosen for the open questions below, until the owner decides otherwise: the description template is `{title}` without `#Shorts`; deleting a published clip in ClipFarm only removes it locally (the YouTube video stays up); the daily cap defaults to Google's 100.
+
+### Phase 0, for the owner
+
+1. Create the Google Cloud project, enable the YouTube Data API v3, configure the consent screen in Testing with both scopes, add your Google account as a test user and create a Desktop OAuth client ([steps](service-setup.md#publish-to-youtube)).
+2. Put the client in `.env` as `CLIPFARM_YOUTUBE_CLIENT_ID` and `CLIPFARM_YOUTUBE_CLIENT_SECRET`, run `clipfarm migrate`, restart `clipfarm start`.
+3. Connect your channel in Settings → Publishing, then publish one approved clip as private.
+4. Record in `docs/` what happened: the sign-in, the channel read, the upload quota figure shown in the Cloud console, and the private upload's applied privacy.
 
 ## Open questions
 

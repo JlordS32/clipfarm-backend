@@ -1,0 +1,336 @@
+import base64
+import hashlib
+import logging
+import secrets
+from collections.abc import Callable
+from datetime import UTC, datetime, time, timedelta
+from typing import Any
+from urllib.parse import urlsplit
+from zoneinfo import ZoneInfo
+
+from pydantic import ValidationError
+
+from clip_factory.features.credentials import SecretStore
+from clip_factory.infrastructure.logging import log_event
+
+from .contracts import (
+    DESCRIPTION_MAXIMUM,
+    TITLE_MAXIMUM,
+    ChannelDefaults,
+    ClientMode,
+    OAuthClient,
+    Publisher,
+    PublishingError,
+    VideoMetadata,
+)
+from .store import PublishingStore, Row
+
+# YouTube's daily quota resets at midnight Pacific time.
+QUOTA_ZONE = ZoneInfo("America/Los_Angeles")
+ATTEMPT_LIFETIME = timedelta(minutes=10)
+CALLBACK_PATH = "/oauth/youtube/callback"
+LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+ClientResolver = Callable[[ClientMode], OAuthClient | None]
+logger = logging.getLogger(__name__)
+
+
+def quota_day(now: datetime) -> tuple[datetime, datetime]:
+    """Start of the current quota day and of the next one."""
+    local = now.astimezone(QUOTA_ZONE)
+    start = datetime.combine(local.date(), time(), QUOTA_ZONE)
+    following = datetime.combine(local.date() + timedelta(days=1), time(), QUOTA_ZONE)
+    return start.astimezone(UTC), following.astimezone(UTC)
+
+
+def refresh_secret(channel_id: int) -> str:
+    return f"publishing.channel_{channel_id}_refresh"
+
+
+def session_secret(publication_id: int) -> str:
+    return f"publishing.publication_{publication_id}_session"
+
+
+def verifier_secret(attempt_id: int) -> str:
+    return f"publishing.attempt_{attempt_id}_verifier"
+
+
+def _digest(value: str) -> str:
+    return hashlib.sha256(value.encode("ascii")).hexdigest()
+
+
+def _owner_text(value: str) -> str:
+    """Provenance shown inside a description, without characters YouTube refuses."""
+    return value.replace("<", "").replace(">", "").strip()
+
+
+def attribution(creator: str | None, original_url: str | None) -> str:
+    who = _owner_text(creator or "") or "the original creator"
+    line = f"Clip from {who}'s stream"
+    return f"{line}: {_owner_text(original_url)}" if original_url else line
+
+
+def validated_redirect(redirect_uri: str) -> str:
+    """Google sends the sign-in back to Night Studio on this machine, never to another host."""
+    parts = urlsplit(redirect_uri)
+    if (
+        parts.scheme != "http"
+        or parts.hostname not in LOOPBACK_HOSTS
+        or parts.path != CALLBACK_PATH
+        or parts.query
+        or parts.fragment
+        or parts.username
+    ):
+        raise ValueError("Sign-in must return to Night Studio on this computer")
+    return redirect_uri
+
+
+class PublishingService:
+    def __init__(
+        self,
+        store: PublishingStore,
+        secret_store: SecretStore,
+        publisher: Publisher,
+        resolve_client: ClientResolver,
+        daily_cap: Callable[[], int],
+        clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+    ) -> None:
+        self.store = store
+        self.secrets = secret_store
+        self.publisher = publisher
+        self.resolve_client = resolve_client
+        self.daily_cap = daily_cap
+        self.clock = clock
+
+    # Channels
+
+    def overview(self) -> dict[str, Any]:
+        start, resets_at = quota_day(self.clock())
+        return {
+            "clients": {
+                mode: self.resolve_client(mode) is not None for mode in ("clipfarm", "own")
+            },
+            "daily_cap": self.daily_cap(),
+            "resets_at": resets_at,
+            "channels": self.store.channels(start),
+        }
+
+    def connect(self, client_mode: ClientMode, redirect_uri: str) -> dict[str, str]:
+        client = self._client(client_mode)
+        redirect = validated_redirect(redirect_uri)
+        state = secrets.token_urlsafe(32)
+        verifier = secrets.token_urlsafe(64)
+        challenge = (
+            base64.urlsafe_b64encode(hashlib.sha256(verifier.encode("ascii")).digest())
+            .rstrip(b"=")
+            .decode("ascii")
+        )
+        expires_at = self.clock() + ATTEMPT_LIFETIME
+        attempt = self.store.create_attempt(_digest(state), client_mode, redirect, expires_at)
+        self.secrets.put_value(verifier_secret(attempt), verifier, expires_at)
+        return {"url": self.publisher.connect_url(client, redirect, state, challenge)}
+
+    def complete(self, code: str, state: str) -> Row:
+        attempt = self.store.take_attempt(_digest(state))
+        if attempt is None:
+            raise ValueError("This sign-in expired or was already used. Connect again")
+        name = verifier_secret(int(attempt["id"]))
+        verifier = self.secrets.get_value(name)
+        self.secrets.delete_values([name])
+        if verifier is None:
+            raise ValueError("This sign-in expired or was already used. Connect again")
+        client = self._client(attempt["client_mode"])
+        try:
+            channel = self.publisher.complete(client, attempt["redirect_uri"], code, verifier)
+        except PublishingError as error:
+            raise ValueError(str(error)) from None
+        row = self.store.save_channel(channel, client)
+        self.secrets.put_value(refresh_secret(int(row["id"])), channel.refresh_token)
+        log_event(logger, logging.INFO, "publishing.channel.connected", channel=row["id"])
+        return row
+
+    def update_channel(
+        self, channel_id: int, defaults: ChannelDefaults | None, profile_ids: list[str] | None
+    ) -> Row:
+        self.store.update_channel(channel_id, defaults, profile_ids)
+        return self._channel(channel_id)
+
+    def disconnect(self, channel_id: int) -> Row:
+        self._channel(channel_id)
+        name = refresh_secret(channel_id)
+        token = self.secrets.get_value(name)
+        if token is not None:
+            try:
+                self.publisher.revoke(token)
+            except PublishingError as error:
+                # The local copy is deleted either way; Google forgets an unused token by itself.
+                log_event(logger, logging.WARNING, "publishing.revoke.failed", reason=error.code)
+        self.secrets.delete_values([name])
+        self.store.disconnect(channel_id)
+        return self._channel(channel_id)
+
+    # Publications
+
+    def draft(self, run_id: str) -> dict[str, Any]:
+        """What the Publish panel starts from: the approved revision, a proposed channel and its metadata."""
+        source = self._source(run_id)
+        channels = [
+            channel
+            for channel in self.store.channels(quota_day(self.clock())[0])
+            if channel["state"] != "disconnected"
+        ]
+        routed = self.store.routed_channel(source["profile_id"])
+        title = (source["title"] or "").strip()[:TITLE_MAXIMUM] or "Clip"
+        drafts = []
+        for channel in channels:
+            defaults = ChannelDefaults.model_validate(channel["defaults"] or {})
+            drafts.append(
+                {
+                    "channel_id": channel["id"],
+                    "metadata": {
+                        "title": _owner_text(title),
+                        "description": self._description(defaults.description_template, source),
+                        "tags": list(defaults.tags),
+                        "visibility": defaults.visibility,
+                    },
+                }
+            )
+        published = self.store.publications_for_run(run_id)
+        return {
+            "run_id": run_id,
+            "revision_id": source["revision_id"],
+            "suggested_channel_id": routed,
+            "attribution": attribution(source["creator"], source["original_url"]),
+            "drafts": drafts,
+            "channel_ids_used": sorted(
+                {
+                    row["channel_id"]
+                    for row in published
+                    if row["revision_id"] == source["revision_id"] and row["state"] != "cancelled"
+                }
+            ),
+        }
+
+    def queue(
+        self,
+        *,
+        run_id: str,
+        revision_id: int,
+        channel_id: int,
+        metadata: dict[str, Any],
+        idempotency_key: str,
+        allow_other_channel: bool,
+    ) -> Row:
+        source = self._source(run_id)
+        if source["revision_id"] != revision_id:
+            raise ValueError("Only the approved version of a clip can be published")
+        channel = self._channel(channel_id)
+        if channel["state"] == "disconnected":
+            raise ValueError("Connect this channel again before publishing to it")
+        if not allow_other_channel and self.store.other_channels(revision_id, channel_id):
+            raise ValueError("This clip is already going to another channel")
+        line = attribution(source["creator"], source["original_url"])
+        try:
+            owner = VideoMetadata.model_validate(metadata)
+            # The attribution is always last and cannot be edited away.
+            description = f"{owner.description}\n\n{line}" if owner.description else line
+            if len(description) > DESCRIPTION_MAXIMUM:
+                raise ValueError("The description is too long once the credit line is added")
+            final = owner.model_copy(update={"description": description})
+        except ValidationError as error:
+            first = error.errors()[0]
+            raise ValueError(
+                str(first.get("msg", "Invalid details")).removeprefix("Value error, ")
+            ) from None
+        return self.store.queue(
+            source=source,
+            channel_id=channel_id,
+            idempotency_key=f"{idempotency_key}:{run_id}:{channel_id}",
+            metadata=final.model_dump(mode="json"),
+        )
+
+    def publications(self, run_id: str) -> list[Row]:
+        return self.store.publications_for_run(run_id)
+
+    def retry(self, publication_id: int) -> Row:
+        # A failed upload made no usable video, so a retry is a fresh upload on a new session.
+        self.secrets.delete_values([session_secret(publication_id)])
+        return self.store.owner_action(
+            publication_id,
+            ("failed",),
+            state="queued",
+            attempts=0,
+            bytes_sent=0,
+            final_chunk_sent=False,
+            video_id=None,
+            processing_since=None,
+            available_at=self.clock(),
+            error_code=None,
+            error_message=None,
+        )
+
+    def cancel(self, publication_id: int) -> Row:
+        # Only an upload that has not started sending, or one that failed, can be called off.
+        return self.store.owner_action(publication_id, ("queued", "failed"), state="cancelled")
+
+    def confirm(self, publication_id: int, published: bool, video_id: str | None) -> Row:
+        """The owner resolves an upload whose outcome ClipFarm could not prove, after checking the channel."""
+        if published:
+            return self.store.owner_action(
+                publication_id,
+                ("unconfirmed",),
+                state="published",
+                video_id=video_id,
+                published_at=self.clock(),
+                error_code=None,
+                error_message=None,
+            )
+        self.secrets.delete_values([session_secret(publication_id)])
+        return self.store.owner_action(
+            publication_id,
+            ("unconfirmed",),
+            state="queued",
+            attempts=0,
+            bytes_sent=0,
+            final_chunk_sent=False,
+            available_at=self.clock(),
+            error_code=None,
+            error_message=None,
+        )
+
+    # Internals
+
+    def _client(self, mode: ClientMode) -> OAuthClient:
+        client = self.resolve_client(mode)
+        if client is None:
+            raise ValueError(
+                "ClipFarm's YouTube sign-in is not set up on this install"
+                if mode == "clipfarm"
+                else "Add your Google project's OAuth client under Keys first"
+            )
+        return client
+
+    def _channel(self, channel_id: int) -> Row:
+        channel = self.store.channel(channel_id)
+        if channel is None:
+            raise LookupError("Channel not found")
+        return channel
+
+    def _source(self, run_id: str) -> Row:
+        source = self.store.publish_source(run_id)
+        if source is None:
+            raise LookupError("Clip not found")
+        if source["revision_id"] is None:
+            raise ValueError("Approve this clip before publishing it")
+        return source
+
+    @staticmethod
+    def _description(template: str, source: Row) -> str:
+        values = {
+            "title": _owner_text(source["title"] or ""),
+            "creator": _owner_text(source["creator"] or ""),
+            "source_url": _owner_text(source["original_url"] or ""),
+        }
+        text = template
+        for name, value in values.items():
+            text = text.replace("{" + name + "}", value)
+        return _owner_text(text)[: DESCRIPTION_MAXIMUM // 2]

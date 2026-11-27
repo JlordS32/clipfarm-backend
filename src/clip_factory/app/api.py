@@ -17,6 +17,7 @@ from clip_factory.app.components import (
 from clip_factory.app.live.service import live_status
 from clip_factory.app.live.settings import LiveSettings
 from clip_factory.app.operational import default_editor, effective_settings, environment_summary
+from clip_factory.app.publishing import build_publishing_service, youtube_client_checker
 from clip_factory.app.scanning import build_scan_service
 from clip_factory.app.settings import ServiceSettings
 from clip_factory.features.analytics import register_analytics_routes
@@ -44,6 +45,7 @@ from clip_factory.features.layouts import LayoutStore, PreviewSource, register_l
 from clip_factory.features.processes import HeartbeatStore, register_process_routes
 from clip_factory.features.processing import NormalizedRectangle
 from clip_factory.features.providers import twitch_checker
+from clip_factory.features.publishing import YouTubePublisher, register_publishing_routes
 from clip_factory.features.quality import register_quality_routes
 from clip_factory.features.scans import ScanStore, register_scan_routes
 from clip_factory.features.settings import SettingsStore, register_settings_routes
@@ -235,6 +237,7 @@ def create_app(settings: ServiceSettings, database: Database | None = None) -> F
     register_analytics_routes(app, db)
     register_layout_routes(app, LayoutStore(db), public_data, layout_preview_source(db, store))
     secrets = SecretStore(db)
+    youtube = YouTubePublisher()
     register_secret_routes(
         app,
         SecretService(
@@ -245,9 +248,13 @@ def create_app(settings: ServiceSettings, database: Database | None = None) -> F
                 "openai": openai_checker(),
                 "openrouter": openrouter_checker(),
                 "compatible": compatible_checker(),
+                "youtube": youtube_client_checker(youtube),
             },
         ),
         public_data,
+    )
+    register_publishing_routes(
+        app, build_publishing_service(db, settings, secrets, youtube), public_data
     )
     register_api_editor_routes(app, ApiUsageLedger(db), api_model_probe(secrets), public_data)
     register_settings_routes(

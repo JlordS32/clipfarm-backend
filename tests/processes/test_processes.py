@@ -99,7 +99,9 @@ class SupervisorTests(unittest.TestCase):
 
     def test_factory_launches_one_scanner_and_requested_workers(self) -> None:
         specs = background_processes(2)
-        self.assertEqual([spec.name for spec in specs], ["scanner", "worker-1", "worker-2"])
+        self.assertEqual(
+            [spec.name for spec in specs], ["scanner", "publisher", "worker-1", "worker-2"]
+        )
         self.assertEqual(
             [spec.command[-3:] for spec in specs],
             [

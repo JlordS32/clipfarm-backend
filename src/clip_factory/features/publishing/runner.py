@@ -1,0 +1,261 @@
+import logging
+from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+from clip_factory.features.credentials import SecretStore
+from clip_factory.infrastructure.logging import log_event
+
+from .contracts import (
+    AccessToken,
+    OAuthClient,
+    Publisher,
+    QuotaExceeded,
+    ReconnectRequired,
+    Refused,
+    SessionExpired,
+    Unavailable,
+    VideoMetadata,
+)
+from .service import ClientResolver, quota_day, refresh_secret, session_secret
+from .store import LeaseLost, PublishingStore, Row
+
+# Chunks must be multiples of 256 KiB for YouTube's resumable protocol.
+CHUNK_BYTES = 32 * 256 * 1024
+LEASE_SECONDS = 600.0
+PROCESSING_POLL = timedelta(seconds=30)
+# YouTube may sit on a video for a long time; after this the publication is settled with what it reports.
+PROCESSING_PATIENCE = timedelta(hours=2)
+RETRY_BASE_SECONDS = 30
+RETRY_MAXIMUM_SECONDS = 30 * 60
+MAXIMUM_ATTEMPTS = 10
+TOKEN_MARGIN = timedelta(minutes=1)
+# YouTube's reasons for refusing a finished upload, said for the owner.
+_REJECTIONS = {
+    "duplicate": "YouTube rejected it as a duplicate of another video",
+    "copyright": "YouTube rejected it for copyright",
+    "claim": "YouTube rejected it because of a copyright claim",
+    "length": "YouTube rejected it as too long",
+    "inappropriate": "YouTube rejected it as inappropriate",
+    "termsOfUse": "YouTube rejected it under its terms of use",
+    "deleted": "The video was deleted on YouTube",
+    "uploadAborted": "YouTube stopped the upload",
+    "codec": "YouTube could not read the video",
+    "conversion": "YouTube could not process the video",
+}
+FileLocator = Callable[[str], Path | None]
+logger = logging.getLogger(__name__)
+
+
+class PublicationRunner:
+    """Uploads one publication at a time. A crash never sends a second copy: the session is saved before any
+    byte is sent, and an outcome it cannot prove is handed to the owner as unconfirmed."""
+
+    def __init__(
+        self,
+        store: PublishingStore,
+        secret_store: SecretStore,
+        publisher: Publisher,
+        resolve_client: ClientResolver,
+        locate_file: FileLocator,
+        daily_cap: int,
+        *,
+        chunk_bytes: int = CHUNK_BYTES,
+        clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+    ) -> None:
+        self.store = store
+        self.secrets = secret_store
+        self.publisher = publisher
+        self.resolve_client = resolve_client
+        self.locate_file = locate_file
+        self.daily_cap = daily_cap
+        self.chunk_bytes = chunk_bytes
+        self.clock = clock
+        self._tokens: dict[int, AccessToken] = {}
+
+    def run_once(self, worker_id: str) -> bool:
+        now = self.clock()
+        day_start, next_day = quota_day(now)
+        claim = self.store.claim(worker_id, LEASE_SECONDS, day_start, self.daily_cap)
+        if claim is None:
+            return False
+        channel = self.store.channel(int(claim["channel_id"]))
+        assert channel is not None
+        try:
+            client = self.resolve_client(channel["client_mode"])
+            if client is None:
+                raise ReconnectRequired("This channel's Google project is no longer set up")
+            token = self._token(channel, client)
+            if claim["state"] == "processing":
+                self._check_processing(claim, token)
+            else:
+                self._upload(claim, token)
+        except LeaseLost:
+            log_event(logger, logging.WARNING, "publishing.lease.lost", publication=claim["id"])
+        except ReconnectRequired:
+            self._tokens.pop(int(channel["id"]), None)
+            self.store.set_channel_state(int(channel["id"]), "reconnect_required")
+            self.store.release(claim, self.clock())
+        except QuotaExceeded:
+            self.store.pause_project(channel["client_key"], next_day, "quota_exceeded")
+            self.store.release(claim, next_day)
+        except Refused as error:
+            self.store.settle(
+                claim,
+                "failed",
+                "publication_failed",
+                error_code=error.code,
+                error_message=str(error)[:500],
+            )
+        except Unavailable as error:
+            self._tokens.pop(int(channel["id"]), None)
+            self._back_off(claim, error)
+        return True
+
+    # Uploading
+
+    def _upload(self, claim: Row, token: str) -> None:
+        path = self.locate_file(claim["artifact_id"])
+        if path is None:
+            raise Refused("The clip file is gone, so it cannot be uploaded")
+        size = path.stat().st_size
+        name = session_secret(int(claim["id"]))
+        session = self.secrets.get_value(name)
+        offset = 0
+        if session is None and claim["final_chunk_sent"]:
+            # The last bytes went out on a session that is gone, so a video may already exist.
+            self._session_lost(claim)
+            return
+        if session is None:
+            metadata = VideoMetadata.model_validate(claim["metadata"])
+            session = self.publisher.start_upload(token, size, metadata)
+            # Saved before any byte is sent, so a crash resumes this session instead of starting a second video.
+            self.secrets.put_value(name, session)
+            self.store.update(
+                claim,
+                state="uploading",
+                size_bytes=size,
+                bytes_sent=0,
+                final_chunk_sent=False,
+                upload_started_at=claim["upload_started_at"] or self.clock(),
+            )
+            claim["final_chunk_sent"] = False
+        else:
+            try:
+                progress = self.publisher.resume(session, size)
+            except SessionExpired:
+                self._session_lost(claim)
+                return
+            if progress.video_id:
+                self._uploaded(claim, progress.video_id, size)
+                return
+            offset = progress.received_bytes
+        while True:
+            final = offset + self.chunk_bytes >= size
+            if final and not claim["final_chunk_sent"]:
+                self.store.update(claim, final_chunk_sent=True)
+                claim["final_chunk_sent"] = True
+            try:
+                progress = self.publisher.send_chunk(session, path, offset, size, self.chunk_bytes)
+            except SessionExpired:
+                self._session_lost(claim)
+                return
+            if progress.video_id:
+                self._uploaded(claim, progress.video_id, size)
+                return
+            offset = progress.received_bytes
+            # YouTube still waits for bytes, so no video can exist yet.
+            self.store.update(claim, bytes_sent=offset, final_chunk_sent=False)
+            claim["final_chunk_sent"] = False
+            self.store.extend(claim, LEASE_SECONDS)
+
+    def _session_lost(self, claim: Row) -> None:
+        # The publication moves on before its session is forgotten, so a crash between the two is harmless.
+        if claim["final_chunk_sent"]:
+            self.store.settle(
+                claim,
+                "unconfirmed",
+                "publication_unconfirmed",
+                error_code="session_expired",
+                error_message="The upload ended without a clear answer from YouTube",
+            )
+        else:
+            # YouTube never had every byte, so no video was made and a fresh session is safe.
+            self.store.release(claim, self.clock(), bytes_sent=0)
+        self.secrets.delete_values([session_secret(int(claim["id"]))])
+
+    def _uploaded(self, claim: Row, video_id: str, size: int) -> None:
+        now = self.clock()
+        self.store.release(
+            claim,
+            now + PROCESSING_POLL,
+            state="processing",
+            video_id=video_id,
+            bytes_sent=size,
+            processing_since=now,
+        )
+        self.secrets.delete_values([session_secret(int(claim["id"]))])
+        log_event(logger, logging.INFO, "publishing.uploaded", publication=claim["id"])
+
+    # Processing
+
+    def _check_processing(self, claim: Row, token: str) -> None:
+        status = self.publisher.status(token, claim["video_id"])
+        if status.failure:
+            self.store.settle(
+                claim,
+                "failed",
+                "publication_failed",
+                error_code=f"youtube_{status.failure}"[:100],
+                error_message=_REJECTIONS.get(status.failure, "YouTube did not accept the video"),
+            )
+            return
+        waited = self.clock() - (claim["processing_since"] or self.clock())
+        if not status.processed and waited < PROCESSING_PATIENCE:
+            self.store.release(claim, self.clock() + PROCESSING_POLL)
+            return
+        requested = VideoMetadata.model_validate(claim["metadata"]).visibility
+        self.store.settle(
+            claim,
+            "published",
+            "publication_published",
+            applied_privacy=status.privacy or None,
+            # An unaudited Google project's uploads are forced private, whatever was asked for.
+            private_locked=requested != "private" and status.privacy == "private",
+            published_at=self.clock(),
+        )
+
+    # Internals
+
+    def _token(self, channel: Row, client: OAuthClient) -> str:
+        channel_id = int(channel["id"])
+        cached = self._tokens.get(channel_id)
+        if cached is not None and cached.expires_at - TOKEN_MARGIN > self.clock():
+            return cached.value
+        refresh = self.secrets.get_value(refresh_secret(channel_id))
+        if refresh is None:
+            raise ReconnectRequired("This channel needs to be connected again")
+        token = self.publisher.access_token(client, refresh)
+        self._tokens[channel_id] = token
+        return token.value
+
+    def _back_off(self, claim: Row, error: Unavailable) -> None:
+        attempts = int(claim["attempts"]) + 1
+        if attempts >= MAXIMUM_ATTEMPTS:
+            self.store.settle(
+                claim,
+                "failed",
+                "publication_failed",
+                attempts=attempts,
+                error_code=error.code,
+                error_message="YouTube could not be reached after several tries",
+            )
+            return
+        delay = min(RETRY_BASE_SECONDS * 2 ** (attempts - 1), RETRY_MAXIMUM_SECONDS)
+        self.store.release(
+            claim,
+            self.clock() + timedelta(seconds=delay),
+            attempts=attempts,
+            error_code=error.code,
+            error_message=str(error)[:500],
+        )

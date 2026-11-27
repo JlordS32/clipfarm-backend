@@ -94,6 +94,15 @@ All successful responses are 200 unless specified.
 | POST   | `/v1/streamers/{profile_id}/avatar` | Set or reset a custom profile icon                                                  |
 | POST   | `/v1/scans/{scan_id}/streamer`  | Recording attached to a profile, or detached when `profile_id` is null                |
 | GET    | `/v1/live/status`               | Observer, watches, sessions, capture/detector state and capacity                      |
+| GET    | `/v1/publishing/channels`       | Connected YouTube channels, which Google projects are set up, uploads today and the quota reset |
+| POST   | `/v1/publishing/youtube/connect` | Start a YouTube sign-in; returns Google's `url` |
+| POST   | `/v1/publishing/youtube/callback` | Finish it with `code` and `state`; returns the channel |
+| PATCH  | `/v1/publishing/channels/{channel_id}` | Change a channel's defaults or streamer routing |
+| DELETE | `/v1/publishing/channels/{channel_id}` | Revoke and disconnect a channel |
+| GET    | `/v1/clips/{run_id}/publish-draft` | Approved revision, proposed channel, metadata per channel and the credit line |
+| GET    | `/v1/clips/{run_id}/publications` | A clip's publications with progress |
+| POST   | `/v1/publications`              | Queue approved clips for upload, one or many |
+| POST   | `/v1/publications/{id}/retry`, `/cancel`, `/confirm` | Retry a failed upload, cancel a queued one, resolve an unconfirmed one |
 
 ## Manual clipping from a video link
 
@@ -158,7 +167,7 @@ Every clip of a recording shares one webcam box unless a clip has its own (see o
 
 ## Processes
 
-`GET /v1/processes` returns `{"processes": [...], "scanners_online": n, "workers_online": n}`. Each process has `role` (`scanner` or `worker`), `host`, `pid`, `started_at`, `last_seen_at` and `online` (a heartbeat within the last 30 seconds). Processes beat every 10 seconds from a background thread, so a long scan or stage still counts as online; a process that stops cleanly removes its row, and rows silent for a day are pruned. With no scanner online, new scans stay `queued`; with no worker online, picks and imports stay queued.
+`GET /v1/processes` returns `{"processes": [...], "scanners_online": n, "workers_online": n, "publishers_online": n}`. Each process has `role` (`scanner`, `worker` or `publisher`), `host`, `pid`, `started_at`, `last_seen_at` and `online` (a heartbeat within the last 30 seconds). Processes beat every 10 seconds from a background thread, so a long scan or stage still counts as online; a process that stops cleanly removes its row, and rows silent for a day are pruned. With no scanner online, new scans stay `queued`; with no worker online, picks and imports stay queued.
 
 ## Settings
 
@@ -199,6 +208,7 @@ Provider credentials are pasted in Night Studio and stored encrypted; they are n
 | `openai` | `api_key` | List the key's models; chat model families (`gpt-4` and later, `chatgpt-`, `o1` and later) are kept, and audio, realtime, image, search, embedding, moderation and legacy models are left out, because OpenAI's listing carries no capabilities | `models` |
 | `openrouter` | `api_key` | The key endpoint must accept the key; then the public listing is filtered to models with image input and `structured_outputs` or `response_format` | `models` |
 | `compatible` | `base_url` (shown, `http` or `https`), `api_key` (optional) | List the server's models. None is selectable yet: a model joins the catalogue only after it passes `POST /v1/editorial/probe` | `models` (discovered), `probed` (selectable) |
+| `youtube` | `client_id` (shown, ends with `.apps.googleusercontent.com`), `client_secret` | The OAuth client of the owner's own Google Cloud project. Google's token endpoint is asked to redeem a made-up code: a real client is refused only for the code (`invalid_grant`), a wrong one as `invalid_client`. Nobody is signed in | none |
 
 Model lists in `managed` entries return their JSON `value`; they are not secret. An optional secret field reports `empty: true` when it was saved blank, such as a local server with no key.
 
@@ -452,6 +462,67 @@ Scope `candidates` pauses new proposals while capture continues and existing pin
 Session fields include `id`, `watch_id`, `provider`, `broadcast_id`, `original_url`, creator/model, `state`, `reason`, node, epoch, lease deadline and timestamps. Session states are `pending`, `recording`, `draining`, `ended`. `capture.segments` contains count/bytes/earliest/latest bounds; `capture.windows` contains state/count groups. Detector state includes producer, bounded baseline, processing watermark, last proposal and issue. Do not treat its internal arrays as a calibrated highlight score.
 
 Observe provider freshness, recorder lease and actual media progress separately. Unknown is not offline; missing chat is not quiet chat. `capture_context.start_ms/end_ms` are session-relative, not verified original-broadcast offsets. See [the frontend handoff](archive/frontend-backend-handoff.md) for display semantics.
+
+## Publishing
+
+Approved clips are uploaded to connected YouTube channels by a separate `publisher` process that `clipfarm start` supervises. Routes never return a refresh token, an access token, an upload session URL or a client secret. Setup and the Google project are in [service setup](service-setup.md#publish-to-youtube); the design is in [the publishing plan](publishing-plan.md).
+
+### Channels
+
+`GET /v1/publishing/channels` returns:
+
+- `clients`: `{"clipfarm": bool, "own": bool}`, whether ClipFarm's Google project (from `.env`) and the owner's own project (the `youtube` credential group) are set up.
+- `daily_cap`: uploads allowed per Google project per quota day (`CLIPFARM_PUBLISHING_DAILY_CAP`, default 100).
+- `resets_at`: the next midnight Pacific time, when YouTube's daily quota resets.
+- `channels`: each with `id`, `provider` (`youtube`), `channel_id`, `title`, `avatar_url`, `client_mode` (`clipfarm` or `own`), `client_key`, `state` (`connected`, `reconnect_required` or `disconnected`), `paused_until` and `pause_reason` (set after YouTube reports its daily limit), `defaults`, `profile_ids` (streamers routed to it), `uploads_today`, `project_uploads_today`, `connected_at` and `checked_at`.
+
+`POST /v1/publishing/youtube/connect` takes `{"client_mode": "clipfarm" | "own", "redirect_uri": "http://127.0.0.1:<port>/oauth/youtube/callback"}`. The redirect must be plain `http` on a loopback host with exactly that path; anything else is 409. It returns `{"url"}`, Google's sign-in page with PKCE (S256) and a single-use `state`, both expiring after 10 minutes. A mode that is not set up returns 409 with what to do.
+
+`POST /v1/publishing/youtube/callback` takes `{"code", "state"}` from Google's redirect. An unknown, used or expired state returns 409. The backend exchanges the code, requires the `youtube.upload` scope and a refresh token, reads the channel with `channels.list?mine=true`, and stores the refresh token encrypted. Connecting a channel again updates the same record.
+
+`PATCH /v1/publishing/channels/{id}` takes any of `defaults` (`{"visibility": "private" | "unlisted" | "public", "description_template", "tags"}`) and `profile_ids`. A streamer routes to one channel: listing it here moves it from any other. `{title}`, `{creator}` and `{source_url}` in the template are filled in.
+
+`DELETE /v1/publishing/channels/{id}` asks Google to revoke the token, deletes the stored copy whatever Google answers, cancels uploads that had not started and removes its routing. The channel stays listed as `disconnected`, because its publications refer to it.
+
+### Publications
+
+`GET /v1/clips/{run_id}/publish-draft` returns `revision_id` (the approved revision), `suggested_channel_id` (from routing, or null), `attribution` (the credit line), `drafts` (per connected channel: `channel_id` and `metadata` built from its defaults) and `channel_ids_used` (channels that already have this revision). A clip without an approved revision returns 409.
+
+`POST /v1/publications` takes:
+
+```json
+{"idempotency_key": "a-random-key", "allow_other_channel": false,
+ "items": [{"run_id": "...", "revision_id": 12, "channel_id": 3,
+            "metadata": {"title": "...", "description": "...", "tags": ["gta"], "visibility": "private"}}]}
+```
+
+It returns `{"queued": [...], "refused": [{"run_id", "reason"}]}`. With one item a refusal is 409 instead. Rules:
+
+- Only the clip's approved revision can be queued, and the publication keeps that revision's artifact digest, so a later edit never changes what is uploaded.
+- Metadata follows YouTube's limits: title 1-100 characters, description up to 5000, at most 30 tags adding up to 500 characters, no `<` or `>`. Category is Gaming (20) and the video is declared not made for kids.
+- The credit line (`Clip from <creator>'s stream: <original URL>`) is always appended to the description.
+- The same revision goes to the same channel once (a cancelled publication does not count). Sending it to a second channel needs `allow_other_channel: true`, because YouTube's reused-content policy targets networks posting the same clips.
+- Each item's key is `<idempotency_key>:<run_id>:<channel_id>`; repeating a request returns the existing publication.
+
+A publication has `id`, `run_id`, `revision_id`, `artifact_id`, `channel_id`, `metadata`, `state`, `attempts`, `available_at`, `size_bytes`, `bytes_sent`, `final_chunk_sent`, `video_id`, `applied_privacy`, `private_locked`, `error_code`, `error_message`, `upload_started_at`, `processing_since`, `published_at`, `created_at` and `updated_at`; a clip's list adds `channel_title` and `channel_avatar_url`. `GET /v1/clips` and the gallery add `published` to each clip.
+
+| State | Meaning |
+|---|---|
+| `queued` | Waiting for the publisher, a connected channel and quota |
+| `uploading` | Sending in 8 MiB chunks over a resumable session; `bytes_sent` shows progress |
+| `processing` | Uploaded; YouTube is processing it. Checked every 30 seconds for up to 2 hours |
+| `published` | Done. `applied_privacy` is what YouTube applied; `private_locked` is true when public or unlisted was asked for and YouTube kept it private, which happens until the Google project passes YouTube's audit |
+| `failed` | Refused for good (metadata, a rejected or duplicate video, a missing file) or unreachable after 10 tries; `error_message` says why |
+| `cancelled` | Called off by the owner, or by disconnecting the channel before the upload started |
+| `unconfirmed` | The upload session was lost after the last bytes were sent, so ClipFarm cannot prove whether a video was made. It never uploads a second copy by itself |
+
+`POST /v1/publications/{id}/retry` requeues a `failed` publication as a fresh upload. `/cancel` cancels a `queued` or `failed` one. `/confirm` resolves an `unconfirmed` one after the owner checks the channel: `{"published": true, "video_url": "https://youtube.com/shorts/..."}` records it as published (the link is optional), `{"published": false}` queues a fresh upload. Each returns 409 when the publication has moved on.
+
+The upload session URL is saved encrypted before any byte is sent. After a crash the publisher asks the session how many bytes it holds and continues. If the session expired before the last chunk was sent, no video exists and a new session starts; if it expired afterwards, the publication becomes `unconfirmed`.
+
+YouTube's daily limit (`quotaExceeded`, `uploadLimitExceeded`) pauses every channel of that Google project until the next Pacific midnight. A new upload also waits while that project's uploads today reach `daily_cap`. A refused or expired sign-in marks the channel `reconnect_required` and its uploads wait.
+
+Dashboard events: `channel_connected`, `channel_disconnected`, `channel_reconnect_required`, `publishing_quota_reached` (with `resets_at`), `publication_queued`, `publication_published`, `publication_failed` and `publication_unconfirmed`.
 
 ## Errors
 

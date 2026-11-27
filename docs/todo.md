@@ -13,7 +13,7 @@ Updated 24 November 2026. Implemented backend behavior is summarized in [status]
 
 - [ ] Editorial providers: Claude as a second editor and sign-in from Night Studio, per [the plan](editorial-providers-plan.md). Phase 0 CLI gates need the owner's approval for a few real calls.
 
-- [ ] Publishing: YouTube Shorts first, per [the plan](publishing-plan.md). Phase 0 needs the owner's Google Cloud project and approval for one private test upload.
+- [ ] Publishing Phase 0: create the Google Cloud project and Desktop OAuth client, connect a channel and make one private test upload, per [the plan](publishing-plan.md#phase-0-for-the-owner). Phases 1-3 are implemented and stub-tested.
 
 ## Deferred or optional
 

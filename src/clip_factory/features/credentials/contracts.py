@@ -87,6 +87,15 @@ SECRET_GROUPS: dict[str, SecretGroup] = {
             managed=("models", "probed"),
             public_managed=("models", "probed"),
         ),
+        # The OAuth client of the owner's own Google Cloud project, for uploads on their own quota.
+        SecretGroup(
+            "youtube",
+            "Your Google project",
+            (
+                SecretField("client_id", "OAuth client ID", secret=False),
+                SecretField("client_secret", "OAuth client secret"),
+            ),
+        ),
     )
 }
 

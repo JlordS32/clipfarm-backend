@@ -17,6 +17,7 @@ from clip_factory.app.commands import secrets as secrets_command
 from clip_factory.app.components import provider_for_runtime, registered_editorial_providers
 from clip_factory.app.local_env import load_local_environment
 from clip_factory.app.operational import effective_settings
+from clip_factory.app.publishing import build_publication_runner
 from clip_factory.app.scanning import scan_once
 from clip_factory.app.settings import ServiceSettings
 from clip_factory.app.worker.process_tree import ProcessTree
@@ -77,7 +78,10 @@ def background_processes(workers: int) -> list[ChildSpec]:
     # Launch the base interpreter directly so stopping a child cannot orphan a venv redirector.
     python = stage_python(environment)
     module = "clip_factory.app.commands.service"
-    specs = [ChildSpec("scanner", [python, "-m", module, "scanner"], environment)]
+    specs = [
+        ChildSpec("scanner", [python, "-m", module, "scanner"], environment),
+        ChildSpec("publisher", [python, "-m", module, "publisher"], environment),
+    ]
     specs += [
         ChildSpec(f"worker-{number}", [python, "-m", module, "worker"], environment)
         for number in range(1, workers + 1)
@@ -88,10 +92,16 @@ def background_processes(workers: int) -> list[ChildSpec]:
 def run_loop(
     args: argparse.Namespace, database: Database, settings: ServiceSettings, worker_id: str
 ) -> None:
+    # One runner for the process's life, so access tokens are reused between uploads.
+    publications = (
+        build_publication_runner(database, settings) if args.action == "publisher" else None
+    )
     while True:
         # Settings saved in the UI take effect on the next claim, without a restart.
         current = effective_settings(database, settings)
-        if args.action == "worker":
+        if publications is not None:
+            processed = publications.run_once(worker_id)
+        elif args.action == "worker":
             processed = worker_once(JobQueue(database, current.queue_policy()), current, worker_id)
         else:
             processed = scan_once(database, current, worker_id)
@@ -121,7 +131,7 @@ def main() -> None:
     editorial_auth.add_argument("provider", choices=EDITORIAL_ACCOUNTS)
     editorial_auth.add_argument("operation", choices=("login", "status", "logout"))
     editorial_auth.add_argument("--profile", choices=("shared", "dedicated"))
-    for name in ["worker", "scanner"]:
+    for name in ["worker", "scanner", "publisher"]:
         commands.add_parser(name).add_argument("--once", action="store_true")
     submit = commands.add_parser("submit")
     submit.add_argument("source", type=Path)
@@ -229,7 +239,7 @@ def main() -> None:
             )
             result["pruned_changes"] = ChangeFeed(database).prune(apply=args.apply)
             print(json.dumps(result))
-        elif args.action in {"worker", "scanner"}:
+        elif args.action in {"worker", "scanner", "publisher"}:
             worker_id = str(uuid4())
             try:
                 with Heartbeat(HeartbeatStore(database), worker_id, args.action):

@@ -36,6 +36,8 @@ Use the actual database credentials in place of the example. The `clipfarm` serv
 | `CLIPFARM_MANUAL_MAX_CLIPS` | `20` (1-200); most candidates a manual recording scan keeps, and so the most clips produced from one scan |
 | `CLIPFARM_MAX_RUNNING_SCANS` | `1` (1-8); concurrent recording scans across scanner processes |
 | `CLIPFARM_LOG_LEVEL` | `INFO`. `DEBUG`, `INFO`, `WARNING` or `ERROR` for notes in the `clipfarm` terminal |
+| `CLIPFARM_YOUTUBE_CLIENT_ID`, `CLIPFARM_YOUTUBE_CLIENT_SECRET` | Optional. The Desktop OAuth client of the Google Cloud project ClipFarm owns, used by "Connect YouTube". Unset, only an owner's own Google project (saved in Settings) can connect channels. See [publish to YouTube](#publish-to-youtube) |
+| `CLIPFARM_PUBLISHING_DAILY_CAP` | `100` (1-10000); uploads started per Google project per quota day (midnight to midnight Pacific time) |
 
 Editorial on/off, the default model, the default clip layout, the manual clip cap, concurrent scans and the media slots are first-run defaults. Once saved from Night Studio Settings (or `POST /v1/settings`), the database value wins and the worker and scanner apply it from their next claim. `CLIPFARM_DEFAULT_CLIP_LAYOUT` defaults to `auto`. A recording can override it for its upcoming automated renders. Database, token, folders and storage limits stay `.env`-only. Twitch credentials are entered in Night Studio Settings; see [stored credentials](#stored-credentials).
 
@@ -161,6 +163,28 @@ clipfarm cleanup --apply
 
 The policy expires terminal unapproved run artifacts after seven days. Active runs, approved revisions and unresolved invocation records protect their references. Database tombstones precede physical deletion. Owner deletions with deferred files can reclaim them on a later cleanup run once publishers or file handles release them. Unknown files are preserved by default and reported as orphan candidates; the additional --include-orphans option opts into deleting eligible unknown files older than one day. Inspect the dry run first, especially when the same store contains offline P2 artifacts. Cleanup also prunes the dashboard change feed to its newest 50,000 changes (`pruned_changes` in the output); activity events are kept. Attempt scratch directories and logs are not automatically pruned; monitor the work root separately. The 5 GiB quota covers artifact storage, not scratch/model caches or PostgreSQL.
 
+## Publish to YouTube
+
+Approved clips can be uploaded to YouTube channels from Night Studio. Uploading always needs the channel owner's Google sign-in; an API key cannot upload. There are two ways to sign in:
+
+- **ClipFarm's Google project (default).** Whoever runs this install sets `CLIPFARM_YOUTUBE_CLIENT_ID` and `CLIPFARM_YOUTUBE_CLIENT_SECRET` to a Desktop OAuth client of a Google Cloud project they own. Every channel connected this way shares that project's daily upload quota.
+- **Your own Google project.** A power user creates their own project and saves its client ID and secret in Night Studio, Settings, Keys, "Your Google project". Their channels get their own quota.
+
+Until a project passes YouTube's API compliance audit, every video it uploads is locked private: YouTube does not allow making it public later, even in YouTube Studio. Night Studio marks these as private. While the OAuth app is in Testing, only Google accounts listed as test users can sign in, Google shows an "unverified app" warning, and each sign-in expires after 7 days, so the channel needs reconnecting weekly until the app is verified.
+
+To create a project and client:
+
+1. In the Google Cloud console, create a project.
+2. Enable the **YouTube Data API v3** for it.
+3. Configure the OAuth consent screen: user type External, publishing status Testing, and add the scopes `https://www.googleapis.com/auth/youtube.upload` and `https://www.googleapis.com/auth/youtube.readonly`.
+4. Add each Google account that will connect a channel as a test user.
+5. Create an OAuth client ID of type **Desktop app**. Copy its client ID and client secret.
+6. Put them in `.env` (ClipFarm's project) or in Settings, Keys (your own project).
+
+Night Studio receives Google's answer on its own address (`http://127.0.0.1:<port>/oauth/youtube/callback`); a Desktop client accepts any loopback port, so nothing else needs registering.
+
+`clipfarm start` runs a `publisher` process next to the scanner and worker. It uploads one clip at a time and never runs inside clip production. To run it elsewhere, use `clipfarm publisher` on a machine with the same database and the secrets master key. It reads clip files from `CLIPFARM_ARTIFACT_ROOT`, so it must share that folder with the workers.
+
 ## Start the factory
 
 From the repo root, in an activated terminal:
@@ -169,7 +193,7 @@ From the repo root, in an activated terminal:
 clipfarm start
 ```
 
-This starts the whole factory: the API plus a supervised scanner and worker as child processes. Rejected commands, scan gaps, job failures and live reconnects are written to this terminal as named events. The [operational event catalogue](operational-events.md) lists each name, its severity, and whether Night Studio shows a toast. A stage that exits also keeps the end of its output in that attempt's `process.log` under the work root. A child that exits is restarted automatically after a short delay (2 seconds, doubling to at most 60 while it keeps failing), and Ctrl+C stops all of them; open dashboard connections such as the event stream are closed after 5 seconds. Use `clipfarm start --workers 2` for more workers (up to 8), or `clipfarm start --api-only` to start only the API and run `clipfarm scanner` / `clipfarm worker` yourself, for example on another machine. Scanners and workers report a heartbeat every 10 seconds; `GET /v1/processes` and Night Studio show which are online, so a missing scanner or worker is visible instead of work silently waiting.
+This starts the whole factory: the API plus a supervised scanner, worker and publisher as child processes. Rejected commands, scan gaps, job failures and live reconnects are written to this terminal as named events. The [operational event catalogue](operational-events.md) lists each name, its severity, and whether Night Studio shows a toast. A stage that exits also keeps the end of its output in that attempt's `process.log` under the work root. A child that exits is restarted automatically after a short delay (2 seconds, doubling to at most 60 while it keeps failing), and Ctrl+C stops all of them; open dashboard connections such as the event stream are closed after 5 seconds. Use `clipfarm start --workers 2` for more workers (up to 8), or `clipfarm start --api-only` to start only the API and run `clipfarm scanner` / `clipfarm worker` yourself, for example on another machine. Scanners and workers report a heartbeat every 10 seconds; `GET /v1/processes` and Night Studio show which are online, so a missing scanner or worker is visible instead of work silently waiting.
 
 From another terminal, check readiness. For authenticated requests, set `CLIPFARM_API_TOKEN` in the client terminal to the same token saved in `.env`.
 

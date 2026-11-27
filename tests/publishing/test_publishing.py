@@ -1,0 +1,405 @@
+import tempfile
+import unittest
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+from urllib.parse import parse_qs, urlsplit
+
+from credentials.test_secret_store import MemorySource
+from psycopg.types.json import Jsonb
+from support.postgres import IsolatedSchema, requires_postgres
+
+from clip_factory.features.credentials import SecretStore
+from clip_factory.features.publishing import (
+    OAuthClient,
+    PublicationRunner,
+    PublishingService,
+    PublishingStore,
+    QuotaExceeded,
+    ReconnectRequired,
+    SessionExpired,
+    VideoMetadata,
+    quota_day,
+)
+from clip_factory.features.publishing.contracts import (
+    AccessToken,
+    ConnectedChannel,
+    UploadProgress,
+    VideoStatus,
+)
+
+CLIENT = OAuthClient("id.apps.googleusercontent.com", "secret", "clipfarm", "clipfarm")
+REDIRECT = "http://127.0.0.1:5173/oauth/youtube/callback"
+ARTIFACT = "a" * 64
+CLIP_BYTES = b"x" * 10
+
+
+class FakePublisher:
+    """YouTube as a script: each upload call answers from a list the test controls."""
+
+    def __init__(self) -> None:
+        self.started: list[VideoMetadata] = []
+        self.chunks: list[tuple[int, int]] = []
+        self.chunk_answers: list[UploadProgress | Exception] = []
+        self.resume_answers: list[UploadProgress | Exception] = []
+        self.start_error: Exception | None = None
+        self.token_error: Exception | None = None
+        self.video = VideoStatus(processed=True, privacy="private")
+        self.revoked: list[str] = []
+        self.channel = ConnectedChannel("UC1", "Night Clips", None, "refresh-1")
+
+    def connect_url(
+        self, client: OAuthClient, redirect_uri: str, state: str, challenge: str
+    ) -> str:
+        return f"https://accounts.example/auth?state={state}&challenge={challenge}"
+
+    def complete(
+        self, client: OAuthClient, redirect_uri: str, code: str, verifier: str
+    ) -> ConnectedChannel:
+        self.verifier = verifier
+        return self.channel
+
+    def access_token(self, client: OAuthClient, refresh_token: str) -> AccessToken:
+        if self.token_error:
+            raise self.token_error
+        return AccessToken("access", datetime.now(UTC) + timedelta(hours=1))
+
+    def start_upload(self, token: str, size_bytes: int, metadata: VideoMetadata) -> str:
+        if self.start_error:
+            raise self.start_error
+        self.started.append(metadata)
+        return f"https://upload.example/session-{len(self.started)}"
+
+    def send_chunk(
+        self, session_url: str, file: Path, start: int, size_bytes: int, chunk_bytes: int
+    ) -> UploadProgress:
+        self.chunks.append((start, min(start + chunk_bytes, size_bytes)))
+        answer = self.chunk_answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    def resume(self, session_url: str, size_bytes: int) -> UploadProgress:
+        answer = self.resume_answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    def status(self, token: str, video_id: str) -> VideoStatus:
+        return self.video
+
+    def revoke(self, refresh_token: str) -> None:
+        self.revoked.append(refresh_token)
+
+    def check_client(self, client_id: str, client_secret: str) -> None:
+        pass
+
+
+class Crash(Exception):
+    """Stands in for the publisher process dying mid-upload."""
+
+
+@requires_postgres
+class PublishingTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.isolated = IsolatedSchema("publishing_test")
+        self.db = self.isolated.db
+        self.secrets = SecretStore(self.db, lambda: MemorySource())
+        source = MemorySource()
+        self.secrets = SecretStore(self.db, lambda: source)
+        self.store = PublishingStore(self.db)
+        self.youtube = FakePublisher()
+        self.service = PublishingService(
+            self.store, self.secrets, self.youtube, lambda mode: CLIENT, lambda: 100
+        )
+        self.folder = tempfile.TemporaryDirectory()
+        self.clip = Path(self.folder.name) / "clip.mp4"
+        self.clip.write_bytes(CLIP_BYTES)
+        self.revision = self.make_clip("run-1")
+
+    def tearDown(self) -> None:
+        self.folder.cleanup()
+        self.isolated.close()
+
+    def make_clip(self, run_id: str, approved: bool = True) -> int:
+        with self.db.connection() as connection:
+            connection.execute("INSERT INTO streams(stream_key) VALUES('s') ON CONFLICT DO NOTHING")
+            connection.execute(
+                "INSERT INTO artifacts(id,size_bytes,kind) VALUES(%s,10,'video') ON CONFLICT DO NOTHING",
+                (ARTIFACT,),
+            )
+            connection.execute(
+                "INSERT INTO runs(id,idempotency_key,source_id,source_metadata,snapshot,stream_key,state) "
+                "VALUES(%s,%s,%s,%s,'{}','s','succeeded')",
+                (
+                    run_id,
+                    run_id,
+                    run_id,
+                    Jsonb(
+                        {"credit": {"creator": "Behzinga", "original_url": "https://twitch.tv/v/1"}}
+                    ),
+                ),
+            )
+            row = connection.execute(
+                "INSERT INTO clip_revisions(run_id,revision,artifact_id,decision,technical) "
+                "VALUES(%s,1,%s,%s,'{}') RETURNING id",
+                (run_id, ARTIFACT, Jsonb({"title": "The heist goes wrong"})),
+            ).fetchone()
+            assert row is not None
+            connection.execute(
+                "UPDATE runs SET current_revision_id=%s,approved_revision_id=%s WHERE id=%s",
+                (row["id"], row["id"] if approved else None, run_id),
+            )
+        return int(row["id"])
+
+    def connect(self) -> int:
+        url = self.service.connect("clipfarm", REDIRECT)["url"]
+        state = parse_qs(urlsplit(url).query)["state"][0]
+        return int(self.service.complete("code", state)["id"])
+
+    def runner(self, chunk_bytes: int = 4) -> PublicationRunner:
+        return PublicationRunner(
+            self.store,
+            self.secrets,
+            self.youtube,
+            lambda mode: CLIENT,
+            lambda artifact: self.clip,
+            100,
+            chunk_bytes=chunk_bytes,
+        )
+
+    def queue(self, channel_id: int, **overrides: Any) -> dict[str, Any]:
+        arguments: dict[str, Any] = {
+            "run_id": "run-1",
+            "revision_id": self.revision,
+            "channel_id": channel_id,
+            "metadata": {"title": "The heist", "description": "GTA RP", "visibility": "public"},
+            "idempotency_key": "request-1",
+            "allow_other_channel": False,
+            **overrides,
+        }
+        return self.service.queue(**arguments)
+
+    def make_due(self, publication_id: int) -> None:
+        with self.db.connection() as connection:
+            connection.execute(
+                "UPDATE publications SET available_at=now(),lease_until=NULL WHERE id=%s",
+                (publication_id,),
+            )
+
+    def state(self, publication_id: int) -> dict[str, Any]:
+        found = self.store.publication(publication_id)
+        assert found is not None
+        return found
+
+    # Connecting
+
+    def test_a_sign_in_is_used_once_and_keeps_the_token_encrypted(self) -> None:
+        url = self.service.connect("clipfarm", REDIRECT)["url"]
+        state = parse_qs(urlsplit(url).query)["state"][0]
+        channel = self.service.complete("code", state)
+        self.assertEqual(channel["title"], "Night Clips")
+        self.assertGreaterEqual(len(self.youtube.verifier), 43)
+        self.assertEqual(
+            self.secrets.get_value(f"publishing.channel_{channel['id']}_refresh"), "refresh-1"
+        )
+        with self.assertRaisesRegex(ValueError, "already used"):
+            self.service.complete("code", state)
+        with self.db.connection() as connection:
+            stored = connection.execute("SELECT state_digest FROM publishing_attempts").fetchone()
+        assert stored is not None
+        self.assertNotEqual(stored["state_digest"], state)
+
+    def test_only_a_loopback_callback_is_accepted(self) -> None:
+        for redirect in (
+            "https://127.0.0.1/oauth/youtube/callback",
+            "http://evil.example/oauth/youtube/callback",
+            "http://127.0.0.1/other",
+        ):
+            with self.assertRaisesRegex(ValueError, "this computer"):
+                self.service.connect("clipfarm", redirect)
+
+    def test_disconnect_revokes_and_cancels_queued_uploads(self) -> None:
+        channel_id = self.connect()
+        publication = self.queue(channel_id)
+        disconnected = self.service.disconnect(channel_id)
+        self.assertEqual(disconnected["state"], "disconnected")
+        self.assertEqual(self.youtube.revoked, ["refresh-1"])
+        self.assertIsNone(self.secrets.get_value(f"publishing.channel_{channel_id}_refresh"))
+        self.assertEqual(self.state(publication["id"])["state"], "cancelled")
+
+    # Queueing
+
+    def test_only_the_approved_revision_is_queued_with_the_credit_line(self) -> None:
+        channel_id = self.connect()
+        with self.assertRaisesRegex(ValueError, "approved version"):
+            self.queue(channel_id, revision_id=self.revision + 1)
+        self.make_clip("run-2", approved=False)
+        with self.assertRaisesRegex(ValueError, "Approve this clip"):
+            self.queue(channel_id, run_id="run-2")
+        publication = self.queue(channel_id)
+        self.assertTrue(
+            publication["metadata"]["description"].endswith(
+                "GTA RP\n\nClip from Behzinga's stream: https://twitch.tv/v/1"
+            )
+        )
+        self.assertEqual(self.queue(channel_id)["id"], publication["id"])
+        with self.assertRaisesRegex(ValueError, "already published or queued"):
+            self.queue(channel_id, idempotency_key="request-2")
+
+    def test_a_second_channel_needs_an_explicit_choice(self) -> None:
+        first = self.connect()
+        self.youtube.channel = ConnectedChannel("UC2", "Second", None, "refresh-2")
+        second = self.connect()
+        self.queue(first)
+        with self.assertRaisesRegex(ValueError, "another channel"):
+            self.queue(second, idempotency_key="request-2")
+        self.queue(second, idempotency_key="request-2", allow_other_channel=True)
+        self.assertEqual(self.service.draft("run-1")["channel_ids_used"], [first, second])
+
+    def test_routing_proposes_the_streamers_channel(self) -> None:
+        channel_id = self.connect()
+        with self.db.connection() as connection:
+            connection.execute(
+                "INSERT INTO streamer_profiles(id,name,name_key) VALUES('p1','Behzinga','behzinga')"
+            )
+            connection.execute("UPDATE runs SET profile_id='p1' WHERE id='run-1'")
+        self.service.update_channel(channel_id, None, ["p1"])
+        draft = self.service.draft("run-1")
+        self.assertEqual(draft["suggested_channel_id"], channel_id)
+        self.assertEqual(draft["drafts"][0]["metadata"]["title"], "The heist goes wrong")
+
+    # Uploading
+
+    def test_an_upload_is_sent_in_chunks_then_published_with_its_real_privacy(self) -> None:
+        channel_id = self.connect()
+        publication = self.queue(channel_id)
+        self.youtube.chunk_answers = [
+            UploadProgress(4),
+            UploadProgress(8),
+            UploadProgress(-1, "video-1"),
+        ]
+        runner = self.runner()
+        self.assertTrue(runner.run_once("w"))
+        self.assertEqual(self.youtube.chunks, [(0, 4), (4, 8), (8, 10)])
+        processing = self.state(publication["id"])
+        self.assertEqual((processing["state"], processing["video_id"]), ("processing", "video-1"))
+        self.assertIsNone(
+            self.secrets.get_value(f"publishing.publication_{publication['id']}_session")
+        )
+        self.make_due(publication["id"])
+        self.assertTrue(runner.run_once("w"))
+        published = self.state(publication["id"])
+        self.assertEqual(published["state"], "published")
+        # Requested public, kept private by an unaudited project.
+        self.assertTrue(published["private_locked"])
+        self.assertFalse(runner.run_once("w"))
+
+    def test_a_crash_resumes_the_same_session_instead_of_a_second_video(self) -> None:
+        channel_id = self.connect()
+        publication = self.queue(channel_id)
+        self.youtube.chunk_answers = [UploadProgress(4), Crash()]
+        with self.assertRaises(Crash):
+            self.runner().run_once("w")
+        self.make_due(publication["id"])
+        self.youtube.resume_answers = [UploadProgress(4)]
+        self.youtube.chunk_answers = [UploadProgress(8), UploadProgress(-1, "video-1")]
+        self.runner().run_once("w")
+        self.assertEqual(len(self.youtube.started), 1)
+        self.assertEqual(self.state(publication["id"])["state"], "processing")
+
+    def test_a_lost_session_before_the_last_bytes_starts_over_safely(self) -> None:
+        channel_id = self.connect()
+        publication = self.queue(channel_id)
+        self.youtube.chunk_answers = [UploadProgress(4), Crash()]
+        with self.assertRaises(Crash):
+            self.runner().run_once("w")
+        self.make_due(publication["id"])
+        self.youtube.resume_answers = [SessionExpired("gone")]
+        self.runner().run_once("w")
+        self.assertEqual(self.state(publication["id"])["state"], "uploading")
+        self.youtube.chunk_answers = [UploadProgress(-1, "video-1")]
+        self.runner(chunk_bytes=16).run_once("w")
+        self.assertEqual(len(self.youtube.started), 2)
+        self.assertEqual(self.state(publication["id"])["state"], "processing")
+
+    def test_a_lost_session_after_the_last_bytes_asks_the_owner(self) -> None:
+        channel_id = self.connect()
+        publication = self.queue(channel_id)
+        self.youtube.chunk_answers = [Crash()]
+        with self.assertRaises(Crash):
+            self.runner(chunk_bytes=16).run_once("w")
+        self.make_due(publication["id"])
+        self.youtube.resume_answers = [SessionExpired("gone")]
+        self.runner().run_once("w")
+        self.assertEqual(self.state(publication["id"])["state"], "unconfirmed")
+        self.assertEqual(len(self.youtube.started), 1)
+        confirmed = self.service.confirm(publication["id"], True, "abcdefghijk")
+        self.assertEqual((confirmed["state"], confirmed["video_id"]), ("published", "abcdefghijk"))
+
+    def test_a_spent_quota_pauses_every_channel_of_the_project(self) -> None:
+        channel_id = self.connect()
+        publication = self.queue(channel_id)
+        self.youtube.start_error = QuotaExceeded("limit")
+        self.runner().run_once("w")
+        channel = self.store.channel(channel_id)
+        assert channel is not None
+        self.assertEqual(channel["paused_until"], quota_day(datetime.now(UTC))[1])
+        found = self.state(publication["id"])
+        self.assertEqual(found["state"], "queued")
+        self.assertIsNone(found["upload_started_at"])
+        self.make_due(publication["id"])
+        self.assertFalse(self.runner().run_once("w"))
+
+    def test_the_daily_cap_holds_back_new_uploads(self) -> None:
+        channel_id = self.connect()
+        publication = self.queue(channel_id)
+        runner = PublicationRunner(
+            self.store, self.secrets, self.youtube, lambda mode: CLIENT, lambda a: self.clip, 0 + 1
+        )
+        with self.db.connection() as connection:
+            connection.execute(
+                "UPDATE publications SET upload_started_at=now(),state='published' WHERE id=%s",
+                (publication["id"],),
+            )
+        self.make_clip("run-3")
+        with self.db.connection() as connection:
+            revision = connection.execute(
+                "SELECT approved_revision_id FROM runs WHERE id='run-3'"
+            ).fetchone()
+        assert revision is not None
+        self.queue(
+            channel_id,
+            run_id="run-3",
+            revision_id=revision["approved_revision_id"],
+            idempotency_key="request-3",
+        )
+        self.assertFalse(runner.run_once("w"))
+
+    def test_a_refused_sign_in_marks_the_channel_for_reconnecting(self) -> None:
+        channel_id = self.connect()
+        publication = self.queue(channel_id)
+        self.youtube.token_error = ReconnectRequired("gone")
+        self.runner().run_once("w")
+        channel = self.store.channel(channel_id)
+        assert channel is not None
+        self.assertEqual(channel["state"], "reconnect_required")
+        self.assertEqual(self.state(publication["id"])["state"], "queued")
+
+    def test_a_failed_upload_can_be_retried_and_a_queued_one_cancelled(self) -> None:
+        channel_id = self.connect()
+        publication = self.queue(channel_id)
+        self.youtube.video = VideoStatus(processed=False, privacy="", failure="duplicate")
+        self.youtube.chunk_answers = [UploadProgress(-1, "video-1")]
+        self.runner(chunk_bytes=16).run_once("w")
+        self.make_due(publication["id"])
+        self.runner().run_once("w")
+        failed = self.state(publication["id"])
+        self.assertEqual(failed["state"], "failed")
+        self.assertIn("duplicate", failed["error_message"])
+        self.assertEqual(self.service.retry(publication["id"])["state"], "queued")
+        self.assertEqual(self.service.cancel(publication["id"])["state"], "cancelled")
+
+
+if __name__ == "__main__":
+    unittest.main()

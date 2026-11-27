@@ -15,6 +15,9 @@ from clip_factory.features.settings import (
 )
 
 DEFAULT_QUEUE_POLICY = QueuePolicy()
+# Google's default upload allowance per project per day.
+DEFAULT_PUBLISHING_DAILY_CAP = 100
+MAXIMUM_PUBLISHING_DAILY_CAP = 10_000
 
 
 @dataclass(frozen=True)
@@ -43,6 +46,10 @@ class ServiceSettings:
     default_model: str = "gpt-5.6-sol"
     editorial_runtime: str = ComponentConfig().editorial_runtime
     default_clip_layout: ClipLayoutPreference = DEFAULT_CLIP_LAYOUT
+    # The OAuth client of the Google Cloud project ClipFarm owns, used by "Connect YouTube" by default.
+    youtube_client_id: str = ""
+    youtube_client_secret: str = field(default="", repr=False)
+    publishing_daily_cap: int = DEFAULT_PUBLISHING_DAILY_CAP
 
     def __post_init__(self) -> None:
         validate_component_config(
@@ -63,6 +70,10 @@ class ServiceSettings:
             raise ValueError(f"Manual clip limit must be between 1 and {MAXIMUM_MANUAL_CLIPS}")
         if not 1 <= self.max_running_scans <= MAXIMUM_RUNNING_SCANS:
             raise ValueError(f"Concurrent scans must be between 1 and {MAXIMUM_RUNNING_SCANS}")
+        if not 1 <= self.publishing_daily_cap <= MAXIMUM_PUBLISHING_DAILY_CAP:
+            raise ValueError(
+                f"Daily upload cap must be between 1 and {MAXIMUM_PUBLISHING_DAILY_CAP}"
+            )
 
     def operational(self) -> OperationalSettings:
         fields = {name: getattr(self, name) for name in OperationalSettings.model_fields}
@@ -121,5 +132,10 @@ class ServiceSettings:
             editorial_runtime=os.getenv("CLIPFARM_EDITORIAL_RUNTIME", defaults.editorial_runtime),
             default_clip_layout=TypeAdapter(ClipLayoutPreference).validate_python(
                 os.getenv("CLIPFARM_DEFAULT_CLIP_LAYOUT", defaults.default_clip_layout)
+            ),
+            youtube_client_id=os.getenv("CLIPFARM_YOUTUBE_CLIENT_ID", "").strip(),
+            youtube_client_secret=os.getenv("CLIPFARM_YOUTUBE_CLIENT_SECRET", "").strip(),
+            publishing_daily_cap=int(
+                os.getenv("CLIPFARM_PUBLISHING_DAILY_CAP", str(defaults.publishing_daily_cap))
             ),
         )
