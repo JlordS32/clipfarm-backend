@@ -92,7 +92,10 @@ def account_statuses(db: Database) -> dict[str, Row]:
             "SELECT a.*, (SELECT count(*) FROM invocations "
             "WHERE provider=a.provider AND state IN ('reserved','ambiguous')) AS active_invocations, "
             "(SELECT count(*) FROM invocations "
-            "WHERE provider=a.provider AND state='ambiguous') AS unresolved_invocations "
+            "WHERE provider=a.provider AND state='ambiguous') AS unresolved_invocations, "
+            # Clip jobs still bound to this editor, so a paused editor nobody chose can stay out of sight.
+            "(SELECT count(*) FROM runs WHERE editorial_provider=a.provider AND deleted_at IS NULL "
+            "AND state IN ('queued','running','waiting_quota','auth_required','blocked')) AS waiting_runs "
             "FROM account_state a ORDER BY a.provider"
         ).fetchall()
         return {row["provider"]: row for row in rows}

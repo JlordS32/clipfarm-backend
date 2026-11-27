@@ -182,8 +182,11 @@ class PostgresQueueTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.queue.move_waiting_runs("codex", "codex", "codex-v1", "codex-model")
 
+        self.assertEqual(self.queue.account_statuses()["codex"]["waiting_runs"], 2)
         result = self.queue.move_waiting_runs("codex", "other", "other-v1", "other-model")
         self.assertEqual(result, {"moved": 2, "provider": "other"})
+        waiting_counts = {name: row["waiting_runs"] for name, row in self.queue.account_statuses().items()}
+        self.assertEqual((waiting_counts["codex"], waiting_counts["other"]), (0, 2))
         for run_id in (waiting["id"], queued["id"]):
             run = self.queue.get_run(run_id)
             assert run is not None
