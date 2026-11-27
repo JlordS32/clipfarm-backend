@@ -22,7 +22,7 @@ from .evidence import (
     Word,
     sample_frames,
 )
-from .fonts import CLIP_FONTS, DEFAULT_FONT
+from .fonts import BUNDLED_FONTS, CLIP_FONTS, DEFAULT_FONT, FontLibrary, FontRejected, font_summary
 from .framing import (
     DEFAULT_FRAMING_POLICY,
     FRAMING_ESTIMATOR_ID,
@@ -53,6 +53,7 @@ from .layouts import (
 from .rendering import FFMPEG_RENDERER_ID, ClipRenderer, FFmpegRenderer, validate_render
 
 __all__ = [
+    "BUNDLED_FONTS",
     "CLIP_FONTS",
     "CUSTOM_LAYOUT",
     "CUSTOM_LAYOUT_PREFIX",
@@ -77,6 +78,8 @@ __all__ = [
     "ClipRenderer",
     "CustomLayoutSpec",
     "FFmpegRenderer",
+    "FontLibrary",
+    "FontRejected",
     "FramingEstimator",
     "FramingEvidence",
     "FramingPlan",
@@ -99,6 +102,7 @@ __all__ = [
     "custom_preview_filter",
     "custom_render_filter",
     "extract_source_frame",
+    "font_summary",
     "inspect_media",
     "pcm_energy",
     "recording_box_plan",

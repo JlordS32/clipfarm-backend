@@ -4,7 +4,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from .fonts import DEFAULT_FONT, FontId
+from .fonts import DEFAULT_FONT, FONT_ID_PATTERN
 from .framing import FramingPlan, NormalizedRectangle
 from .inspection import inspect_media
 from .layouts import CAPTIONS_FILTER, PIXEL_ALIGNMENT, TARGET_HEIGHT, TARGET_WIDTH, _webcam_crop
@@ -36,8 +36,16 @@ DEFAULT_TITLE_SIZE = 58
 MINIMUM_CAPTION_SIZE = 40
 MAXIMUM_CAPTION_SIZE = 140
 DEFAULT_CAPTION_SIZE = 84
+# Text styling bounds, in canvas pixels or percent.
+MAXIMUM_STROKE_WIDTH = 16
+MAXIMUM_SHADOW_OFFSET = 12
+MINIMUM_LETTER_SPACING = -10
+MAXIMUM_LETTER_SPACING = 40
+DEFAULT_SHADOW_OPACITY = 61
 
 Colour = str
+TextCase = Literal["as_written", "upper", "lower"]
+TextAlign = Literal["left", "center", "right"]
 
 
 def _strict() -> ConfigDict:
@@ -131,18 +139,41 @@ class CaptionPlacement(BaseModel):
     centre_x: int = Field(default=TARGET_WIDTH // 2, ge=MINIMUM_CAPTION_X, le=MAXIMUM_CAPTION_X)
 
 
-class TitleText(BaseModel):
+class TextStyle(BaseModel):
+    """What title and captions share, after CSS and Figma text properties. Defaults are today's look, so layouts
+    saved before styling existed render unchanged."""
+
     model_config = _strict()
-    font: FontId = DEFAULT_FONT
+    font: str = Field(default=DEFAULT_FONT, pattern=FONT_ID_PATTERN)
+    bold: bool = True
+    italic: bool = False
+    opacity: int = Field(default=100, ge=0, le=100)
+    letter_spacing: int = Field(default=0, ge=MINIMUM_LETTER_SPACING, le=MAXIMUM_LETTER_SPACING)
+    stroke_color: Colour = Field(default="#000000", pattern=HEX_COLOUR)
+    shadow_color: Colour = Field(default="#000000", pattern=HEX_COLOUR)
+    shadow_opacity: int = Field(default=DEFAULT_SHADOW_OPACITY, ge=0, le=100)
+
+
+class TitleText(TextStyle):
     size: int = Field(default=DEFAULT_TITLE_SIZE, ge=MINIMUM_TITLE_SIZE, le=MAXIMUM_TITLE_SIZE)
+    # None keeps the automatic look: white with an outline above the picture, black or white by a band's shade.
+    color: Colour | None = Field(default=None, pattern=HEX_COLOUR)
+    stroke_width: int | None = Field(default=None, ge=0, le=MAXIMUM_STROKE_WIDTH)
+    shadow_offset: int | None = Field(default=None, ge=0, le=MAXIMUM_SHADOW_OFFSET)
+    case: TextCase = "as_written"
+    align: TextAlign = "center"
 
 
-class CaptionText(BaseModel):
-    model_config = _strict()
-    font: FontId = DEFAULT_FONT
+class CaptionText(TextStyle):
     size: int = Field(
         default=DEFAULT_CAPTION_SIZE, ge=MINIMUM_CAPTION_SIZE, le=MAXIMUM_CAPTION_SIZE
     )
+    color: Colour = Field(default="#FFFFFF", pattern=HEX_COLOUR)
+    # The word being said.
+    highlight: Colour = Field(default="#FFE500", pattern=HEX_COLOUR)
+    stroke_width: int = Field(default=7, ge=0, le=MAXIMUM_STROKE_WIDTH)
+    shadow_offset: int = Field(default=3, ge=0, le=MAXIMUM_SHADOW_OFFSET)
+    case: TextCase = "upper"
 
 
 class Typography(BaseModel):

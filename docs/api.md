@@ -35,8 +35,10 @@ All successful responses are 200 unless specified.
 | POST   | `/v1/layouts`                   | Save a new custom layout (201)                                                        |
 | POST   | `/v1/layouts/preview`           | One PNG frame of a layout description                                                 |
 | GET    | `/v1/layouts/frame`             | The raw source frame a layout editor draws on                                         |
-| GET    | `/v1/layouts/fonts`             | The bundled clip fonts: `{"default", "fonts": [{"id", "name"}]}` |
-| GET    | `/v1/layouts/fonts/{font_id}`   | One bundled font file (`font/ttf`), so an editor can show each choice in its face |
+| GET    | `/v1/layouts/fonts`             | Bundled and uploaded clip fonts: `{"default", "fonts": [{"id", "name", "custom"}]}` |
+| POST   | `/v1/layouts/fonts`             | Upload a font: the raw `.ttf` or `.otf` file as the body, up to 8 MB; 201 with `{"id", "name", "custom": true}`, 409 with a reason when it is not a usable font |
+| GET    | `/v1/layouts/fonts/{font_id}`   | One font file (`font/ttf` or `font/otf`), so an editor can show each choice in its face |
+| DELETE | `/v1/layouts/fonts/{font_id}`   | Delete an uploaded font; 409 naming a saved layout that still uses it |
 | GET    | `/v1/layouts/{layout_id}`       | One saved layout                                                                      |
 | POST   | `/v1/layouts/{layout_id}`       | Rename it or replace its description                                                  |
 | DELETE | `/v1/layouts/{layout_id}`       | Delete it; returns `{"id", "deleted": true}`                                        |
@@ -224,6 +226,24 @@ A 409 with a key message (for example "This machine has no secrets key") means t
 
 ### Custom layouts
 
+Text styling, per `typography.title` and `typography.captions`:
+
+| Field | Values | Default |
+|---|---|---|
+| `font` | A font ID from `GET /v1/layouts/fonts`: bundled, or `custom-<12 hex>` for an upload | `archivo-black` |
+| `size` | Title 28-120, captions 40-140 canvas pixels. A title too long for its band, or a caption group too wide for the frame, shrinks to fit | 58, 84 |
+| `color` | `#RRGGBB`. Title `null` is automatic: white above the picture, black or white by the band's shade | title `null`, captions `#FFFFFF` |
+| `highlight` | Captions only: the word being said, `#RRGGBB` | `#FFE500` |
+| `opacity` | 0-100 percent, for text, stroke and shadow | 100 |
+| `bold`, `italic` | Booleans; bundled fonts have one weight, so bold thickens it | `true`, `false` |
+| `letter_spacing` | -10 to 40 pixels | 0 |
+| `case` | `as_written`, `upper` or `lower` | title `as_written`, captions `upper` |
+| `stroke_color`, `stroke_width` | Outline colour and 0-16 pixels. Title width `null` is automatic: 6 above the picture, none in a band | `#000000`; title `null`, captions 7 |
+| `shadow_color`, `shadow_opacity`, `shadow_offset` | Drop shadow colour, 0-100 percent and 0-12 pixels. Title offset `null` is automatic: 2 above the picture, none in a band | `#000000`, 61; title `null`, captions 3 |
+| `align` | Title only: `left`, `center` or `right` | `center` |
+
+Saving a layout whose fonts no longer exist returns 409. Uploaded fonts are kept on the API machine in `CLIPFARM_FONT_ROOT`; a font deleted later renders in the default font.
+
 A custom layout is `{"name": "...", "spec": {...}}`; `name` is 1-80 characters and at most 50 layouts are kept. `spec` describes the 1080 x 1920 frame in canvas pixels:
 
 | Field | Meaning |
@@ -233,7 +253,7 @@ A custom layout is `{"name": "...", "spec": {...}}`; `name` is 1-80 characters a
 | `panels` | 1-4 panels drawn in order, later on top: `source` (`gameplay`, `webcam`, or `region` with a normalized `region` of the source, at least 0.03 per side), `frame` (`x`, `y`, `width`, `height`, even pixels, at least 64 per side, inside the canvas), `fit` (`cover` crops to fill the frame, default; `contain` fits it whole), optional `border` (`width` 0-24 even pixels, `color`) |
 | `band` | Optional title band: `y`, `height` (40-400 even pixels), `color`; the clip title is set in it, in white on a dark band |
 | `captions` | `{"centre_y": 200-1800, "centre_x": 200-880}`: where spoken captions are centred; `centre_x` defaults to 540, the middle |
-| `typography` | Optional `{"title": {"font", "size"}, "captions": {"font", "size"}}`. `font` is a bundled font ID from `GET /v1/layouts/fonts` (default `archivo-black`); title `size` 28-120 (default 58), caption `size` 40-140 (default 84). Layouts saved without it use the defaults |
+| `typography` | Optional `{"title": {...}, "captions": {...}}`, the text styling of the title and spoken captions. Layouts saved without it, or without a field, use the defaults, which are the original look |
 
 Clip text is drawn only with the bundled fonts, copied beside each render's captions, so every machine renders the same face; a system font is never used. A title wider than its band wraps by the font's measured glyph width, shrinks (down to 28) until its lines fit the band's height, and is cut short with an ellipsis if even that cannot fit (at most three lines). A caption group too wide for the canvas at the chosen size shrinks to stay on one line. Built-in layouts use the default font at their original sizes.
 

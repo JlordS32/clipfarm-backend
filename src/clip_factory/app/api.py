@@ -43,7 +43,7 @@ from clip_factory.features.events import record_event, register_event_stream_rou
 from clip_factory.features.jobs import JobQueue
 from clip_factory.features.layouts import LayoutStore, PreviewSource, register_layout_routes
 from clip_factory.features.processes import HeartbeatStore, register_process_routes
-from clip_factory.features.processing import NormalizedRectangle
+from clip_factory.features.processing import FontLibrary, NormalizedRectangle
 from clip_factory.features.providers import twitch_checker
 from clip_factory.features.publishing import YouTubePublisher, register_publishing_routes
 from clip_factory.features.quality import register_quality_routes
@@ -235,7 +235,13 @@ def create_app(settings: ServiceSettings, database: Database | None = None) -> F
     register_storage_routes(app, db, store)
     register_quality_routes(app, db)
     register_analytics_routes(app, db)
-    register_layout_routes(app, LayoutStore(db), public_data, layout_preview_source(db, store))
+    register_layout_routes(
+        app,
+        LayoutStore(db),
+        public_data,
+        layout_preview_source(db, store),
+        FontLibrary(settings.font_root),
+    )
     secrets = SecretStore(db)
     youtube = YouTubePublisher()
     register_secret_routes(

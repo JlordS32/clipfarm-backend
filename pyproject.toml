@@ -13,6 +13,7 @@ dependencies = [
     "fastapi>=0.165.0",
     "faster-whisper>=1.2.1",
     "filelock>=4.2.12",
+    "fonttools>=4.55",
     "httpx2>=2.16.2",
     "keyring>=25.7.0",
     "numpy>=2.5.5",

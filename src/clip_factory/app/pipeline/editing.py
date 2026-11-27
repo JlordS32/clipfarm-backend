@@ -10,6 +10,7 @@ from clip_factory.features.editorial import (
 )
 from clip_factory.features.jobs import QueuePolicy
 from clip_factory.features.processing import (
+    BUNDLED_FONTS,
     CUSTOM_LAYOUT,
     DEFAULT_CLIP_LAYOUT,
     FRAMED_LAYOUTS,
@@ -17,6 +18,7 @@ from clip_factory.features.processing import (
     ClipLayoutPreference,
     ClipRenderer,
     CustomLayoutSpec,
+    FontLibrary,
     FramingPlan,
     Transcript,
     custom_layout_id,
@@ -65,9 +67,10 @@ def render_preview(
     renderer: ClipRenderer,
     directory: Path,
     layout_spec: CustomLayoutSpec | None = None,
+    fonts: FontLibrary = BUNDLED_FONTS,
 ) -> tuple[Path, EvidencePacket]:
     clip = render_clip(
-        source, transcript, decision, renderer, directory, packet.framing, layout_spec
+        source, transcript, decision, renderer, directory, packet.framing, layout_spec, fonts
     )
     return clip, _preview_packet(clip, decision, packet, directory)
 
@@ -80,6 +83,7 @@ def render_clip(
     directory: Path,
     framing: FramingPlan | None = None,
     layout_spec: CustomLayoutSpec | None = None,
+    fonts: FontLibrary = BUNDLED_FONTS,
 ) -> Path:
     directory.mkdir(parents=True, exist_ok=True)
     framed = decision.layout in FRAMED_LAYOUTS if layout_spec is None else layout_spec.uses_webcam
@@ -93,6 +97,7 @@ def render_clip(
         directory,
         framing=framing if framed else None,
         layout_spec=layout_spec,
+        fonts=fonts,
     )
     duration = decision.end_ms - decision.start_ms
     validate_render(clip, duration)

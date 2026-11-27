@@ -50,6 +50,7 @@ from clip_factory.features.processing import (
     FRAMED_LAYOUTS,
     FRAMING_ESTIMATOR_ID,
     CustomLayoutSpec,
+    FontLibrary,
     NormalizedRectangle,
     Transcript,
     WebcamBoxFramingEstimator,
@@ -323,6 +324,7 @@ class StageActions:
             create_renderer(self.components),
             self.workspace / f"revision-{self.claim['revision']}",
             spec,
+            FontLibrary(self.settings.font_root),
         )
         technical = validate_render(clip, decision.end_ms - decision.start_ms)
         return {
@@ -377,6 +379,7 @@ class StageActions:
             self.workspace / f"revision-{self.claim['revision']}",
             packet.framing,
             spec,
+            FontLibrary(self.settings.font_root),
         )
         technical = validate_render(clip, decision.end_ms - decision.start_ms)
         return {

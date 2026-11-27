@@ -5,13 +5,16 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from clip_factory.features.layouts.routes import register_layout_routes
+from clip_factory.features.processing import FontLibrary
 from clip_factory.infrastructure.concurrency import ConcurrencyLimitReached
 
 
 class PreviewBusyTests(unittest.TestCase):
     def test_previews_over_the_cap_are_told_to_retry(self) -> None:
         app = FastAPI()
-        register_layout_routes(app, Mock(), lambda value: value, lambda _: (None, None))
+        register_layout_routes(
+            app, Mock(), lambda value: value, lambda _: (None, None), FontLibrary()
+        )
         with (
             patch(
                 "clip_factory.features.layouts.routes.ConcurrencyLimit.slot",

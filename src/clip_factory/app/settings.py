@@ -27,6 +27,8 @@ class ServiceSettings:
     api_token_previous: str | None = field(default=None, repr=False)
     artifact_root: Path = field(default_factory=lambda: Path.home() / ".clipfarm" / "artifacts")
     work_root: Path = field(default_factory=lambda: Path.home() / ".clipfarm" / "work")
+    # Fonts the owner uploaded for clip text, kept on this computer.
+    font_root: Path = field(default_factory=lambda: Path.home() / ".clipfarm" / "fonts")
     host: str = "127.0.0.1"
     port: int = 8000
     upload_limit_bytes: int = 134217728
@@ -107,6 +109,9 @@ class ServiceSettings:
             .expanduser()
             .resolve(),
             work_root=Path(os.getenv("CLIPFARM_WORK_ROOT", str(defaults.work_root)))
+            .expanduser()
+            .resolve(),
+            font_root=Path(os.getenv("CLIPFARM_FONT_ROOT", str(defaults.font_root)))
             .expanduser()
             .resolve(),
             editorial_enabled=os.getenv("CLIPFARM_EDITORIAL_ENABLED", "false").lower() == "true",

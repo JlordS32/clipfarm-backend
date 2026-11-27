@@ -5,7 +5,7 @@ from pathlib import Path
 from .captions import build_captions
 from .custom_layouts import CUSTOM_LAYOUT, CustomLayoutSpec, custom_preview_filter
 from .evidence import Word
-from .fonts import install_fonts
+from .fonts import BUNDLED_FONTS, FontLibrary
 from .framing import NormalizedRectangle
 from .inspection import inspect_media
 
@@ -32,6 +32,7 @@ def render_layout_still(
     source: Path | None = None,
     webcam: NormalizedRectangle | None = None,
     at_ms: int = 0,
+    fonts: FontLibrary = BUNDLED_FONTS,
 ) -> Path:
     """One PNG frame of a layout with a sample title and caption in its fonts: from `source` at `at_ms`
     (clamped into the video), or from the sample frame and its camera box when there is no source. The captions
@@ -49,11 +50,11 @@ def render_layout_still(
     folder = destination.parent
     (folder / "captions.ass").write_text(
         build_captions(
-            list(SAMPLE_WORDS), 0, SAMPLE_DURATION_MS, SAMPLE_TITLE, CUSTOM_LAYOUT, spec
+            list(SAMPLE_WORDS), 0, SAMPLE_DURATION_MS, SAMPLE_TITLE, CUSTOM_LAYOUT, spec, fonts
         ),
         encoding="utf-8",
     )
-    install_fonts(folder, spec.typography.font_ids)
+    fonts.install(folder, spec.typography.font_ids)
     subprocess.run(
         [
             "ffmpeg",

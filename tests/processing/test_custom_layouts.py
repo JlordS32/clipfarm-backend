@@ -111,7 +111,8 @@ class CustomLayoutValidationTests(unittest.TestCase):
         self.assertIn("\\pos(300,900)", build_captions(words, 0, CLIP_MS, "", CUSTOM_LAYOUT, moved))
         with self.assertRaises(ValidationError):
             spec(captions={"centre_y": 900, "centre_x": 1000})
-        self.assertIn("Band,,0,0,0,,{\\pos(540,1360)\\c&H00FFFFFF&}Big moment", captions)
+        self.assertIn(r"Band,,0,0,0,,{\pos(540,1360)}Big moment", captions)
+        self.assertIn("Style: Band,Archivo Black,58,&H00FFFFFF,", captions)
 
 
 class CustomLayoutRenderTests(unittest.TestCase):

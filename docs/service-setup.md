@@ -37,6 +37,7 @@ Use the actual database credentials in place of the example. The `clipfarm` serv
 | `CLIPFARM_MAX_RUNNING_SCANS` | `1` (1-8); concurrent recording scans across scanner processes |
 | `CLIPFARM_LOG_LEVEL` | `INFO`. `DEBUG`, `INFO`, `WARNING` or `ERROR` for notes in the `clipfarm` terminal |
 | `CLIPFARM_YOUTUBE_CLIENT_ID`, `CLIPFARM_YOUTUBE_CLIENT_SECRET` | Optional. The Desktop OAuth client of the Google Cloud project ClipFarm owns, used by "Connect YouTube". Unset, only an owner's own Google project (saved in Settings) can connect channels. See [publish to YouTube](#publish-to-youtube) |
+| `CLIPFARM_FONT_ROOT` | `~/.clipfarm/fonts`; fonts uploaded in the layout editor. Workers render with them, so a worker on another machine needs the same folder |
 | `CLIPFARM_PUBLISHING_DAILY_CAP` | `100` (1-10000); uploads started per Google project per quota day (midnight to midnight Pacific time) |
 
 Editorial on/off, the default model, the default clip layout, the manual clip cap, concurrent scans and the media slots are first-run defaults. Once saved from Night Studio Settings (or `POST /v1/settings`), the database value wins and the worker and scanner apply it from their next claim. `CLIPFARM_DEFAULT_CLIP_LAYOUT` defaults to `auto`. A recording can override it for its upcoming automated renders. Database, token, folders and storage limits stay `.env`-only. Twitch credentials are entered in Night Studio Settings; see [stored credentials](#stored-credentials).

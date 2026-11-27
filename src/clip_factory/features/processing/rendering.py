@@ -5,7 +5,7 @@ from typing import Protocol
 from .captions import build_captions
 from .custom_layouts import CUSTOM_LAYOUT, CustomLayoutSpec, Typography, custom_render_filter
 from .evidence import Transcript
-from .fonts import install_fonts
+from .fonts import BUNDLED_FONTS, FontLibrary
 from .framing import FramingPlan
 from .inspection import MediaInfo, inspect_media
 from .layouts import LAYOUTS, TARGET_HEIGHT, TARGET_WIDTH, render_filter
@@ -26,6 +26,7 @@ class ClipRenderer(Protocol):
         *,
         framing: FramingPlan | None = None,
         layout_spec: CustomLayoutSpec | None = None,
+        fonts: FontLibrary = BUNDLED_FONTS,
     ) -> Path: ...
 
 
@@ -42,6 +43,7 @@ class FFmpegRenderer:
         *,
         framing: FramingPlan | None = None,
         layout_spec: CustomLayoutSpec | None = None,
+        fonts: FontLibrary = BUNDLED_FONTS,
     ) -> Path:
         custom = layout == CUSTOM_LAYOUT
         if (layout not in LAYOUTS and not custom) or custom != (layout_spec is not None):
@@ -51,11 +53,11 @@ class FFmpegRenderer:
         directory.mkdir(parents=True, exist_ok=True)
         duration = end_ms - start_ms
         (directory / "captions.ass").write_text(
-            build_captions(transcript.words, start_ms, end_ms, title, layout, layout_spec),
+            build_captions(transcript.words, start_ms, end_ms, title, layout, layout_spec, fonts),
             encoding="utf-8",
         )
         typography = layout_spec.typography if layout_spec is not None else Typography()
-        install_fonts(directory, typography.font_ids)
+        fonts.install(directory, typography.font_ids)
         output = directory / "clip.mp4"
         filters = (
             custom_render_filter(layout_spec, source, framing)
