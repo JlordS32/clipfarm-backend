@@ -7,7 +7,8 @@ from clip_factory.features.editorial import editorial_runtime_for_model
 from clip_factory.features.imports import VideoLinkImport, submit_video_link
 from clip_factory.features.jobs import JobQueue, QueueCapacityReached
 from clip_factory.features.processing import ClipLayoutPreference, NormalizedRectangle
-from clip_factory.features.providers.page_image import page_image
+from clip_factory.features.providers import resolve_recording
+from clip_factory.features.providers.page_image import page_image, public_image
 from clip_factory.infrastructure.logging import log_event
 
 from .contracts import DEFAULT_PAGE_SIZE, ScanPolicy, ScanRequest
@@ -51,21 +52,32 @@ class ScanService:
         found = self.store.poster(scan_id)
         if found is None:
             raise LookupError("Scan not found")
-        page, thumbnail = found
-        if thumbnail:
-            return thumbnail
+        page, stored = found
+        # A stored generic still (Twitch's logo, kept before it was recognised) counts as missing.
+        if stored and public_image(stored):
+            return stored
         # A miss may be a passing network failure, so the page is asked again later rather than never; meanwhile
         # recording cards do not each wait on the page.
         retry_seconds = 600
         if monotonic() < self._poster_retry_at.get(scan_id, 0.0):
             raise LookupError("Thumbnail not available")
-        thumbnail = page_image(page)
+        thumbnail = page_image(page) or self._recording_still(page)
         if not thumbnail:
             self._poster_retry_at[scan_id] = monotonic() + retry_seconds
             raise LookupError("Thumbnail not available")
         self._poster_retry_at.pop(scan_id, None)
-        self.store.remember_thumbnail(scan_id, thumbnail)
+        self.store.remember_thumbnail(scan_id, thumbnail, replacing=stored)
         return thumbnail
+
+    @staticmethod
+    def _recording_still(page: str) -> str | None:
+        # Twitch VOD pages render in the browser, so their own image is only the site logo; the VOD's metadata
+        # names its real still.
+        try:
+            return resolve_recording(page).thumbnail
+        except (ValueError, OSError, RuntimeError) as error:
+            log_event(logger, logging.INFO, "scan.poster.metadata_unavailable", reason=error)
+            return None
 
     def list_scans(
         self,

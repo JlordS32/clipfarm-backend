@@ -9,6 +9,10 @@ class PageImageTests(unittest.TestCase):
         self.assertEqual(public_image(kept), kept)
         self.assertIsNone(public_image("https://evil.test/thumb.jpg"))
         self.assertIsNone(public_image("http://static-cdn.jtvnw.net/a.jpg"))
+        # Twitch puts its site logo on every VOD page; it is not the recording's still.
+        self.assertIsNone(
+            public_image("https://static-cdn.jtvnw.net/ttv-static-metadata/twitch_logo3.jpg")
+        )
 
     def test_twitch_page_image_comes_from_the_preview_tag(self) -> None:
         image = "https://static-cdn.jtvnw.net/cf_vods/abc/thumb/thumb0-640x360.jpg"

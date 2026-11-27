@@ -14,6 +14,8 @@ IMAGE_HOSTS = frozenset(
         "static-cdn.jtvnw.net",
     }
 )
+# Site-wide share images (Twitch's logo on every VOD page) say nothing about a recording.
+GENERIC_IMAGE_PATHS = ("/ttv-static-metadata/",)
 PAGE_BYTES = 262144
 PAGE_TIMEOUT_SECONDS = 8
 _OG_IMAGE = re.compile(
@@ -32,6 +34,8 @@ def public_image(value: object) -> str | None:
         return None
     parsed = urlsplit(clean)
     if parsed.username or parsed.hostname not in IMAGE_HOSTS or not parsed.path:
+        return None
+    if any(generic in parsed.path for generic in GENERIC_IMAGE_PATHS):
         return None
     return clean
 

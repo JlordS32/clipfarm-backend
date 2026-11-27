@@ -146,7 +146,8 @@ class ScanStore:
             )
             connection.execute(
                 "UPDATE recording_scans SET creator=%s,duration_ms=%s,scan_end_ms=%s,"
-                "profile_id=%s,thumbnail_url=COALESCE(thumbnail_url,%s),updated_at=now() WHERE id=%s",
+                # The recording's own still replaces a still a card took from its page earlier.
+                "profile_id=%s,thumbnail_url=COALESCE(%s,thumbnail_url),updated_at=now() WHERE id=%s",
                 (creator, duration_ms, scan_end_ms, profile_id, thumbnail, scan_id),
             )
 
@@ -489,12 +490,13 @@ class ScanStore:
             return None
         return row["url"], row["thumbnail_url"]
 
-    def remember_thumbnail(self, scan_id: str, thumbnail: str) -> None:
+    def remember_thumbnail(self, scan_id: str, thumbnail: str, replacing: str | None = None) -> None:
+        """Store a found still unless another arrived meanwhile; `replacing` is an unusable value it may overwrite."""
         with self.db.connection() as connection:
             connection.execute(
                 "UPDATE recording_scans SET thumbnail_url=%s WHERE id=%s AND deleted_at IS NULL "
-                "AND (thumbnail_url IS NULL OR thumbnail_url='')",
-                (thumbnail, scan_id),
+                "AND (thumbnail_url IS NULL OR thumbnail_url='' OR thumbnail_url=%s)",
+                (thumbnail, scan_id, replacing),
             )
 
     def get(self, scan_id: str) -> Row | None:
