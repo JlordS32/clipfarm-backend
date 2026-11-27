@@ -76,6 +76,35 @@ class EditorialStageTests(unittest.TestCase):
         self.assertEqual((result["disposition"], next_stage), ("reject", None))
         self.assertEqual(result["verdicts"][-1]["reason"], "Routine driving.")
 
+    def test_an_unsure_editor_still_renders_its_cut_for_the_owner_to_review(self) -> None:
+        self.agent.select.return_value = decision("needs_review", "Static dialogue screen.")
+        result, next_stage = self.actions({"packet_artifact_id": "a"}).select()
+        self.assertEqual((result["disposition"], next_stage), ("needs_review", "render"))
+        self.assertEqual(result["editorial_notice"], "editor_unsure")
+        self.assertEqual(
+            (result["decision"]["start_ms"], result["decision"]["reason"]),
+            (1_000, "Static dialogue screen."),
+        )
+
+    def test_an_unsure_editor_without_a_usable_cut_falls_back_to_the_pick(self) -> None:
+        self.agent.select.return_value = decision("needs_review", "Unclear.")
+        actions = self.actions({"packet_artifact_id": "a"})
+        picked = decision("keep").model_copy(update={"start_ms": 2_000, "reason": "As picked."})
+        with (
+            patch(f"{STAGES}.validate_decision", side_effect=[None, ValueError("no cut")]),
+            patch.object(actions, "_as_picked", return_value={"decision": picked.model_dump()}),
+        ):
+            result, next_stage = actions.select()
+        self.assertEqual(next_stage, "render")
+        self.assertEqual(
+            (
+                result["decision"]["start_ms"],
+                result["decision"]["disposition"],
+                result["decision"]["reason"],
+            ),
+            (2_000, "needs_review", "Unclear."),
+        )
+
     def test_an_exhausted_budget_asks_for_review_without_calling_the_model(self) -> None:
         self.queue.reserve_invocation.side_effect = InvocationBudgetExhausted("spent")
         result, next_stage = self.actions({"packet_artifact_id": "a"}).select()

@@ -258,7 +258,33 @@ class StageActions:
             "disposition": decision.disposition,
         }
         result["verdicts"] = verdict_history(self.context, result)
+        if decision.disposition == "needs_review":
+            # An unsure editor still gets a clip made, so the owner makes the call they could not.
+            unsure = self._unsure_cut(decision, packet)
+            if unsure is not None:
+                result["decision"] = unsure.model_dump()
+                result["editorial_notice"] = "editor_unsure"
+                return result, "render"
         return result, "render" if decision.disposition == "keep" else None
+
+    def _unsure_cut(self, decision: Decision, packet: EvidencePacket) -> Decision | None:
+        """The editor's own cut when it would pass as a keep, else the moment as picked. Either way it keeps the
+        editor's unsure verdict and reason, so review shows why it hesitated."""
+        try:
+            validate_decision(decision.model_copy(update={"disposition": "keep"}), packet)
+            return decision
+        except ValueError:
+            picked = self._as_picked(packet)
+        if picked is None:
+            return None
+        fallback = Decision.model_validate(picked["decision"])
+        return fallback.model_copy(
+            update={
+                "disposition": "needs_review",
+                "reason": decision.reason,
+                "concerns": decision.concerns,
+            }
+        )
 
     def render(self) -> tuple[dict[str, Any], str | None]:
         if self.claim.get("owner_edit_decision") is not None:
