@@ -51,7 +51,7 @@ Publisher (protocol)
 ### Connecting a channel
 
 - **Two client modes (selected 27 November 2026).**
-  - *ClipFarm project (default).* Users click Connect YouTube and sign in through the OAuth client of the Google Cloud project ClipFarm owns. Until that project passes YouTube's compliance audit, every upload is locked private: it cannot be made public later, even in YouTube Studio, so Night Studio presents these as private previews and offers the file and metadata for a manual upload. The project's daily upload quota is shared by all users of this mode, and while the OAuth app is unverified it is limited to 100 users with Google's warning screen.
+  - *ClipFarm project (default).* Users click Connect YouTube and sign in through the OAuth client of the Google Cloud project ClipFarm owns. Until that project passes YouTube's compliance audit, every upload is set private by YouTube, whatever visibility was asked for. The owner can switch it to public in YouTube Studio afterwards (observed 28 November 2026); ClipFarm does not change it through the API. The project's daily upload quota is shared by all users of this mode, and while the OAuth app is unverified it is limited to 100 users with Google's warning screen.
   - *Own Google project (advanced).* A power user creates a Google Cloud project with a Desktop OAuth client and pastes its client ID and secret in Settings → Keys, as the `youtube` secret group. The check asks Google's token endpoint to redeem a made-up code: Google judges the client first, so a real client fails only with `invalid_grant` and a wrong one with `invalid_client`. They get their own quota, and their uploads become public once their own project passes the audit; until then they are locked private too.
   - The client in use is resolved per channel, so one install can hold channels connected through either mode.
 - **Flow.** Authorization code with PKCE and a single-use `state`, scopes `youtube.upload` (upload) and `youtube.readonly` (channel name, avatar and the privacy a video actually received). Night Studio starts the attempt, opens Google's page, and receives the redirect on its own loopback route (`/oauth/youtube/callback`), which forwards `code` and `state` to the backend. The backend exchanges them, reads the channel with `channels.list?mine=true` and stores the refresh token encrypted in the secret store as a managed value. Access tokens live only in memory.
@@ -148,6 +148,15 @@ Defaults chosen for the open questions below, until the owner decides otherwise:
 2. Put the client in `.env` as `CLIPFARM_YOUTUBE_CLIENT_ID` and `CLIPFARM_YOUTUBE_CLIENT_SECRET`, run `clipfarm migrate`, restart `clipfarm start`.
 3. Connect your channel in Settings → Publishing, then publish one approved clip as private.
 4. Record in `docs/` what happened: the sign-in, the channel read, the upload quota figure shown in the Cloud console, and the private upload's applied privacy.
+
+### Phase 0 record
+
+28 November 2026, by the owner, on a Desktop OAuth client of ClipFarm's Google project in Testing:
+
+- Sign-in with PKCE and the loopback callback worked for two channels. A third Google account was refused with "This Google account has no YouTube channel": that account had no channel of its own.
+- `channels.list?mine=true` returned the channel name and avatar.
+- An approved clip uploaded, processed and published. Requested public, it came back private (`private_locked`), as expected before the audit. The owner then made it public by hand in YouTube Studio.
+- Still to record: the upload quota figure shown in the Cloud console.
 
 ## Open questions
 

@@ -171,7 +171,7 @@ Approved clips can be uploaded to YouTube channels from Night Studio. Uploading 
 - **ClipFarm's Google project (default).** Whoever runs this install sets `CLIPFARM_YOUTUBE_CLIENT_ID` and `CLIPFARM_YOUTUBE_CLIENT_SECRET` to a Desktop OAuth client of a Google Cloud project they own. Every channel connected this way shares that project's daily upload quota.
 - **Your own Google project.** A power user creates their own project and saves its client ID and secret in Night Studio, Settings, Keys, "Your Google project". Their channels get their own quota.
 
-Until a project passes YouTube's API compliance audit, every video it uploads is locked private: YouTube does not allow making it public later, even in YouTube Studio. Night Studio marks these as private. While the OAuth app is in Testing, only Google accounts listed as test users can sign in, Google shows an "unverified app" warning, and each sign-in expires after 7 days, so the channel needs reconnecting weekly until the app is verified.
+Until a project passes YouTube's API compliance audit, YouTube sets every video it uploads to private, whatever visibility was chosen. You can make a video public afterwards in YouTube Studio. Night Studio marks these as kept private by YouTube. While the OAuth app is in Testing, only Google accounts listed as test users can sign in, Google shows an "unverified app" warning, and each sign-in expires after 7 days, so the channel needs reconnecting weekly until the app is verified.
 
 To create a project and client:
 
