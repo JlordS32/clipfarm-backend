@@ -52,7 +52,9 @@ Publisher (protocol)
 
 - **OAuth client.** For now the owner creates a Google Cloud project with a Desktop OAuth client and pastes its client ID and secret once in Settings → Keys, as a new `youtube` secret group, checked by fetching Google's discovery document. If ClipFarm later becomes a hosted service, it ships its own audited client and this step disappears for users; the design keeps the client behind the same group.
 - **Flow.** Authorization code with PKCE and a single-use `state`, scopes `youtube.upload` (upload) and `youtube.readonly` (channel name, avatar and the privacy a video actually received). Night Studio starts the attempt, opens Google's page, and receives the redirect on its own loopback route (`/oauth/youtube/callback`), which forwards `code` and `state` to the backend. The backend exchanges them, reads the channel with `channels.list?mine=true` and stores the refresh token encrypted in the secret store as a managed value. Access tokens live only in memory.
-- **One channel per install** to start; the `publishing_channels` table allows more later. Disconnect calls Google's revoke endpoint, then deletes the stored token.
+- **Several channels.** Each Connect adds one channel (a Brand Account channel is chosen on Google's page), with its own encrypted refresh token, so one install can publish to many channels. Each channel has its own defaults (visibility, description template, tags) and an optional routing rule by streamer profile, so a clip proposes the right channel. Disconnect calls Google's revoke endpoint for that channel only, then deletes its stored token.
+- **Shared limits.** Google's daily upload cap belongs to the Google Cloud project, so it is shared by every connected channel; ClipFarm counts it per project and also per channel for YouTube's own channel limits. While the OAuth app is in Testing, every connected Google account must be a listed test user and each sign-in expires after 7 days.
+- **Duplicate protection across channels.** YouTube's spam and reused-content policies target channel networks posting the same clips. The same revision can go to one channel only by default; sending it to a second channel needs an explicit confirmation that names the risk.
 - A refused or expired refresh token marks the channel `reconnect_required`; queued uploads wait and Night Studio shows a reconnect banner, the same way an editor sign-in wait does.
 
 ### Publications
@@ -61,12 +63,12 @@ A publication is one approved revision sent to one channel. Migration adds:
 
 | Table | Holds |
 |---|---|
-| `publishing_channels` | Provider, channel ID, title, avatar URL, state (`connected`, `reconnect_required`, `disconnected`), connected and checked times |
+| `publishing_channels` | Provider, channel ID, title, avatar URL, state (`connected`, `reconnect_required`, `disconnected`), per-channel defaults, optional streamer profile routing, connected and checked times |
 | `publications` | Run, exact `revision_id` and artifact digest, channel, metadata JSON (title, description, tags, category, visibility, `selfDeclaredMadeForKids: false`), state, attempt and lease fields, idempotency key, provider video ID, applied visibility, error code, timestamps |
 
 States: `queued` → `uploading` → `processing` → `published`, plus `failed`, `cancelled` and `unconfirmed`. Rules:
 
-- Only an approved revision can be queued, and the publication is bound to that revision's digest: a later edit never changes what was published. Publishing the same revision to the same channel twice is refused unless the owner removes the first record.
+- Only an approved revision can be queued, and the publication is bound to that revision's digest: a later edit never changes what was published. Publishing the same revision to the same channel twice is refused unless the owner removes the first record; a second channel needs the confirmation above.
 - A separate `clipfarm publisher` process claims publications with a lease and heartbeat, supervised by `clipfarm start` beside the scanner and worker. It never runs inside clip production, so an upload cannot delay rendering.
 - **No duplicate videos.** The resumable session URL is saved (encrypted, it is a capability) before any byte is sent. After a crash the publisher asks the session how many bytes it holds and continues, or learns the finished video ID. If the session has expired and the outcome is unknown, the publication becomes `unconfirmed`: Night Studio asks the owner to check the channel and mark it published or retry, mirroring unresolved editor requests. ClipFarm never silently uploads a second copy.
 - **Quota.** A per-channel daily count is kept against the configured cap (default 100). `quotaExceeded` or `uploadLimitExceeded` pauses that channel until the quota resets at midnight Pacific time and shows when uploads resume.
@@ -98,9 +100,9 @@ Dashboard events (`publication_queued`, `publication_published`, `publication_fa
 
 Built with the app-screen rules used elsewhere (one accent, quiet chrome, plain-language states), checked at desktop and phone width.
 
-- **Settings → Publishing:** connect YouTube, the connected channel as its avatar and name, daily uploads used, default visibility, description template with a live preview, and a plain note when uploads stay private because the Google project has not passed YouTube's audit.
-- **Clip page:** a Publish panel on approved revisions: the editable metadata, the attribution line shown read-only, Publish, then a progress line (Queued, Uploading 42%, Processing on YouTube, Published with a link to the Short).
-- **Gallery:** "Publish" in the multi-select bar for approved clips, one metadata template for all, and a small published mark on posters.
+- **Settings → Publishing:** connect YouTube (repeatable), each connected channel as its avatar and name with its own defaults and streamer routing, uploads used today for the project and per channel, default visibility, description template with a live preview, and a plain note when uploads stay private because the Google project has not passed YouTube's audit.
+- **Clip page:** a Publish panel on approved revisions: a channel picker (preselected by the streamer's routing), the editable metadata, the attribution line shown read-only, Publish, then a progress line (Queued, Uploading 42%, Processing on YouTube, Published with a link to the Short).
+- **Gallery:** "Publish" in the multi-select bar for approved clips, sending each clip to its routed channel or one chosen channel, one metadata template per channel, and a small published mark on posters.
 - **Banners and toasts:** reconnect needed, daily limit reached with the reset time, an upload that needs the owner to confirm it.
 
 ### Rights and responsibility
@@ -124,7 +126,7 @@ Each phase is its own verified commit, with API, schema and setup docs updated i
 | 1. Connection | `youtube` secret group, sign-in attempts with PKCE, callback, channel record, revoke, reconnect state | Stub-transport tests for exchange, refresh, refusal and revoke; one real sign-in with approval |
 | 2. Publications | Migration, queue, `clipfarm publisher` with leases, resumable upload with resume and `unconfirmed`, quota pause, applied-visibility check, events | Tests with a stub transport for chunking, crash resume, expired session, quota and duplicate refusal; one private real upload with approval |
 | 3. Night Studio | Settings section, clip Publish panel, gallery bulk publish, banners | Browser tests against fixture publishing routes; screenshots at 1440 and 390 |
-| 4. Later | Scheduled publishing (`publishAt`), auto-publish on approval behind a switch, more channels, other platforms | Separate proposals |
+| 4. Later | Scheduled publishing (`publishAt`), auto-publish on approval behind a switch, other platforms | Separate proposals |
 
 ## Open questions
 
