@@ -20,6 +20,7 @@ def build_scan_service(
         detector_id=settings.detector_id,
         ranker_id=settings.ranker_id,
         editorial_runtime=lambda: (current() if current else settings).editorial_runtime,
+        default_model=lambda: (current() if current else settings).default_model,
     )
 
 

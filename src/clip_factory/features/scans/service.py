@@ -30,6 +30,7 @@ class ScanService:
         detector_id: str,
         ranker_id: str,
         editorial_runtime: Callable[[], str],
+        default_model: Callable[[], str] | None = None,
         policy: ScanPolicy | None = None,
     ) -> None:
         self.store = store
@@ -38,6 +39,7 @@ class ScanService:
         self.detector_id = detector_id
         self.ranker_id = ranker_id
         self.editorial_runtime = editorial_runtime
+        self.default_model = default_model
         self.policy = policy or ScanPolicy()
         # Recordings whose page had no still, and when to ask the page again.
         self._poster_retry_at: dict[str, float] = {}
@@ -147,6 +149,19 @@ class ScanService:
     def admit_waiting(self, limit: int = DEFAULT_ADMISSION_BATCH) -> list[Row]:
         return [self._admit(row) for row in self.store.waiting_picks(limit)]
 
+    def _pick_model(self, scanned_with: str) -> str:
+        """A recording keeps the model it was scanned with, unless Settings has since moved the editor to another
+        source (say from Codex to Claude Code). Then its picks follow Settings, so they never wait on an editor
+        the owner stopped using."""
+        if self.default_model is None:
+            return scanned_with
+        current = self.editorial_runtime()
+        try:
+            same_editor = editorial_runtime_for_model(scanned_with, current) == current
+        except ValueError:
+            same_editor = False
+        return scanned_with if same_editor else self.default_model()
+
     def _admit(self, candidate: Row) -> Row:
         candidate_id = candidate["id"]
         # The candidate identity is the idempotency key, so retries and concurrent picks
@@ -160,7 +175,7 @@ class ScanService:
         try:
             request = VideoLinkImport(
                 url=candidate["url"],
-                model=candidate["model"],
+                model=self._pick_model(candidate["model"]),
                 start_ms=candidate["start_ms"],
                 end_ms=candidate["end_ms"],
             )

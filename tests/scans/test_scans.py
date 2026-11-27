@@ -516,6 +516,29 @@ class RecordingScanTests(unittest.TestCase):
             self.assertEqual(run["source_metadata"]["video_link"]["url"], RECORDING_URL)
         self.assertEqual(self.count("invocations"), 0)
 
+    def test_picks_follow_the_settings_editor_once_it_moved_to_another_source(self) -> None:
+        scan = self.scan_all()
+        first, second = (candidate["id"] for candidate in scan["candidates"][:2])
+        same = self.service()
+        same.default_model = lambda: "gpt-other"
+        kept = same.pick(scan["id"], [first])[0]
+        moved = ScanService(
+            self.store,
+            self.queue,
+            max_candidates=lambda: 20,
+            detector_id=DEFAULT_DETECTOR_ID,
+            ranker_id=DEFAULT_RANKER_ID,
+            editorial_runtime=lambda: CLAUDE_RUNTIME,
+            default_model=lambda: "claude-sonnet-5-5",
+        ).pick(scan["id"], [second])[0]
+        kept_run = self.queue.get_run(kept["run_id"])
+        moved_run = self.queue.get_run(moved["run_id"])
+        assert kept_run is not None and moved_run is not None
+        # Scanned with a Codex model: kept while Settings is still on Codex, Claude once Settings moved there.
+        self.assertEqual(kept_run["snapshot"]["model"], "gpt-test")
+        self.assertEqual(moved_run["snapshot"]["model"], "claude-sonnet-5-5")
+        self.assertEqual(moved_run["snapshot"]["editorial_runtime"], CLAUDE_RUNTIME)
+
     def test_concurrent_picks_of_one_candidate_share_a_run(self) -> None:
         scan = self.scan_all()
         candidate_id = scan["candidates"][0]["id"]
@@ -731,6 +754,11 @@ class ScanApiTests(unittest.TestCase):
 
     def test_picks_keep_the_model_selected_when_the_scan_started(self) -> None:
         model = "claude-haiku-5-5"
+        # The scan's model is kept while Settings runs the editor on the same source.
+        chosen = self.client.post(
+            "/v1/settings", json={"default_model": "claude-sonnet-5-5"}, headers=self.headers
+        )
+        self.assertEqual(chosen.status_code, 200, chosen.text)
         created = self.client.post(
             "/v1/scans",
             json={"url": RECORDING_URL, "model": model},
@@ -842,12 +870,13 @@ class ScanApiTests(unittest.TestCase):
                 "SELECT id,snapshot,editorial_provider FROM runs WHERE id=ANY(%s)",
                 ([previous_run, waiting_run, new_run],),
             ).fetchall()
+        # Settings still runs the editor on Codex, so a pick from the Claude rescan follows Settings instead.
         self.assertEqual(
             {row["id"]: (row["snapshot"]["model"], row["editorial_provider"]) for row in runs},
             {
                 previous_run: (original_model, "codex"),
                 waiting_run: (original_model, "codex"),
-                new_run: (next_model, "claude"),
+                new_run: ("gpt-5.6-sol", "codex"),
             },
         )
 

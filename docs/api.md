@@ -189,7 +189,7 @@ Model identifiers in every request match `^[A-Za-z0-9][A-Za-z0-9._:/-]{0,159}$`.
 
 `POST /v1/settings` accepts any subset of the `operational` fields. Unknown fields or out-of-range values return 422. Saved values override `.env` defaults until changed again; the worker and scanner apply them from their next claim and new scans use the current `manual_max_clips`.
 
-Saving `default_model` also saves its editorial runtime. A mismatched explicit runtime or unsupported Claude model returns 409. Each submitted job records the runtime for its own model. Jobs picked later from a recording use the model saved when the scan was created.
+Saving `default_model` also saves its editorial runtime. A mismatched explicit runtime or unsupported Claude model returns 409. Each submitted job records the runtime for its own model. Jobs picked later from a recording use the model saved when the scan was created, unless Settings has since moved the editor to another source (for example from Codex to Claude Code): then they use the current `default_model`, so picks never wait on an editor the owner stopped using.
 
 `default_clip_layout` accepts `auto` (editor chooses), `blur`, `fill`, `react`, `stack` or `custom:<layout id>` for a saved custom layout (404 when that layout does not exist). A non-null `clip_layout` on a recording overrides it. Read that field in `GET /v1/scans/{scan_id}` and set it with `POST /v1/scans/{scan_id}/layout` and `{"layout": "stack"}`. Sending `{"layout": null}` restores inheritance.
 
