@@ -95,6 +95,20 @@ class YouTubePublisherTests(unittest.TestCase):
         with self.assertRaisesRegex(Refused, "upload videos"):
             publisher.complete(CLIENT, REDIRECT, "code", "verifier")
 
+    def test_a_sign_in_without_read_permission_is_refused_plainly(self) -> None:
+        publisher = self.publisher(
+            lambda request: httpx2.Response(
+                200,
+                json={
+                    "access_token": "a",
+                    "refresh_token": "r",
+                    "scope": "https://www.googleapis.com/auth/youtube.upload",
+                },
+            )
+        )
+        with self.assertRaisesRegex(Refused, "see your YouTube account"):
+            publisher.complete(CLIENT, REDIRECT, "code", "verifier")
+
     def test_a_revoked_refresh_token_asks_for_a_reconnect(self) -> None:
         publisher = self.publisher(
             lambda request: httpx2.Response(400, json={"error": "invalid_grant"})

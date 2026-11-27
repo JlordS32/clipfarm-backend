@@ -167,8 +167,21 @@ class YouTubePublisher:
             raise Refused("Google did not accept this sign-in. Try connecting again")
         _raise_for(response, "finish signing in")
         body = response.json()
-        if UPLOAD_SCOPE not in str(body.get("scope", "")).split():
+        granted = str(body.get("scope", "")).split()
+        log_event(
+            logger,
+            logging.INFO,
+            "publishing.youtube.granted",
+            upload=UPLOAD_SCOPE in granted,
+            read=READ_SCOPE in granted,
+        )
+        if UPLOAD_SCOPE not in granted:
             raise Refused("Allow ClipFarm to upload videos on Google's page to connect a channel")
+        # Without it the channel cannot be read, so the sign-in would fail with a vaguer refusal below.
+        if READ_SCOPE not in granted:
+            raise Refused(
+                "Allow ClipFarm to see your YouTube account on Google's page to connect a channel"
+            )
         refresh = body.get("refresh_token")
         if not refresh:
             raise Refused("Google did not allow ClipFarm to stay signed in. Try connecting again")
