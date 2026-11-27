@@ -28,6 +28,7 @@ Use the actual database credentials in place of the example. The `clipfarm` serv
 | `CLIPFARM_MAX_RUNNING_PREPARE` | `1`; shared live preparation slots |
 | `CLIPFARM_MAX_RUNNING_RENDER` | `1`; shared live render slots |
 | `CLIPFARM_MAX_RUNNING_MEDIA` | `2`; combined media slots, separate from model admission |
+| `CLIPFARM_EDITORIAL_NAMING` | `true`. When the AI editor is on, a recording whose scan finished is renamed by the editor chosen in Settings from its stream title and strongest moments: one call capped at one invocation, made only while that editor is ready and idle, never replacing a name the owner typed. Saved from Settings once changed there |
 | `CLIPFARM_EDITORIAL_ENABLED` | `false`. On, the AI editor selects and assesses each clip. Off, moments the owner picked (and time-range imports) render as picked with no model call, and moments from live capture wait for the editor. Saved from Settings once changed there |
 | `CLIPFARM_DEFAULT_MODEL` | `gpt-5.6-sol`; model the UI preselects for new scans |
 | `CLIPFARM_CODEX_HOME` | Optional dedicated Codex profile directory. Use an absolute path or a path starting with `~/` |

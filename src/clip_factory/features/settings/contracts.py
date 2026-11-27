@@ -15,6 +15,8 @@ class OperationalSettings(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
 
     editorial_enabled: bool
+    # Finished recordings are named by the AI editor, when it is on and ready.
+    editorial_naming: bool = True
     default_model: str = Field(pattern=MODEL_PATTERN)
     editorial_runtime: str = Field(default=RUNTIME_POLICY_VERSION, pattern=RUNTIME_PATTERN)
     default_clip_layout: ClipLayoutPreference = DEFAULT_CLIP_LAYOUT
@@ -29,6 +31,7 @@ class SettingsPatch(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
     editorial_enabled: bool | None = None
+    editorial_naming: bool | None = None
     default_model: str | None = Field(default=None, pattern=MODEL_PATTERN)
     editorial_runtime: str | None = Field(default=None, pattern=RUNTIME_PATTERN)
     default_clip_layout: ClipLayoutPreference | None = None

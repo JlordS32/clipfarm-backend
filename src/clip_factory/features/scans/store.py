@@ -129,6 +129,7 @@ class ScanStore:
         scan_end_ms: int,
         identity: ChannelIdentity | None = None,
         thumbnail: str | None = None,
+        title: str | None = None,
     ) -> None:
         with self.db.connection() as connection:
             lock_profiles(connection)
@@ -147,8 +148,11 @@ class ScanStore:
             connection.execute(
                 "UPDATE recording_scans SET creator=%s,duration_ms=%s,scan_end_ms=%s,"
                 # The recording's own still replaces a still a card took from its page earlier.
-                "profile_id=%s,thumbnail_url=COALESCE(%s,thumbnail_url),updated_at=now() WHERE id=%s",
-                (creator, duration_ms, scan_end_ms, profile_id, thumbnail, scan_id),
+                "profile_id=%s,thumbnail_url=COALESCE(%s,thumbnail_url),"
+                # An unnamed recording takes the stream's own title; a name the owner typed stays.
+                "name_origin=CASE WHEN name IS NULL AND %s::text IS NOT NULL THEN 'stream' ELSE name_origin END,"
+                "name=COALESCE(name,%s),updated_at=now() WHERE id=%s",
+                (creator, duration_ms, scan_end_ms, profile_id, thumbnail, title, title, scan_id),
             )
 
     def renew(self, scan_id: str, token: str, lease_seconds: int) -> None:
@@ -490,7 +494,9 @@ class ScanStore:
             return None
         return row["url"], row["thumbnail_url"]
 
-    def remember_thumbnail(self, scan_id: str, thumbnail: str, replacing: str | None = None) -> None:
+    def remember_thumbnail(
+        self, scan_id: str, thumbnail: str, replacing: str | None = None
+    ) -> None:
         """Store a found still unless another arrived meanwhile; `replacing` is an unusable value it may overwrite."""
         with self.db.connection() as connection:
             connection.execute(
@@ -539,13 +545,24 @@ class ScanStore:
     def rename(self, scan_id: str, name: str | None) -> Row:
         with self.db.connection() as connection:
             scan = connection.execute(
-                "UPDATE recording_scans SET name=%s,updated_at=now() "
+                "UPDATE recording_scans SET name=%s,name_origin=%s,updated_at=now() "
                 "WHERE id=%s AND deleted_at IS NULL RETURNING *",
-                (name, scan_id),
+                (name, "owner" if name is not None else None, scan_id),
             ).fetchone()
         if scan is None:
             raise LookupError("Scan not found")
         return scan
+
+    def name_by_editor(self, scan_id: str, name: str) -> bool:
+        """The AI editor's name, unless the owner has named the recording since."""
+        with self.db.connection() as connection:
+            row = connection.execute(
+                "UPDATE recording_scans SET name=%s,name_origin='editor',updated_at=now() "
+                "WHERE id=%s AND deleted_at IS NULL AND (name_origin IS NULL OR name_origin='stream') "
+                "RETURNING id",
+                (name, scan_id),
+            ).fetchone()
+        return row is not None
 
     def set_webcam_box(self, scan_id: str, box: NormalizedRectangle | None) -> Row:
         with self.db.connection() as connection:

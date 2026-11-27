@@ -40,6 +40,7 @@ Current PostgreSQL schema after migrations 001-025. This document is a source of
 | 27 | `027_stored_secrets.sql` | Encrypted owner credentials and the master key check |
 | 28 | `028_api_usage.sql` | Tokens and calls per API editor provider per month, and monthly limits |
 | 29 | `029_clip_webcam_box.sql` | A webcam box set for one clip, kept with the edit that rendered it |
+| 30 | `030_recording_name_origin.sql` | Who named a recording: the owner, the stream's title or the AI editor |
 
 ## Ownership
 
@@ -368,7 +369,8 @@ One owner-requested scan of a public YouTube recording or Twitch VOD. The scanne
 | `url` | text | Canonical recording URL |
 | `model` | text | Editorial model assigned to new picks |
 | `initial_model` | text, null | Original model for create-request replay, saved on the first rescan |
-| `name` | text, null, 1-120 characters | Owner-given name; null falls back to the creator |
+| `name` | text, null, 1-120 characters | Recording name; null falls back to the creator |
+| `name_origin` | text, null, check | `owner` (typed in Night Studio), `stream` (the video's or stream's own title, set when the scan reads its metadata) or `editor` (the AI editor's name after the scan); automatic names never replace `owner`, and `editor` only replaces `stream` |
 | `webcam_box` | jsonb, null | Normalized `{x, y, width, height}` webcam box for every clip of this recording; webcams do not move within a stream |
 | `webcam_box_origin` | text, null, check | `detected` (first clip whose v3 estimate found the box) or `owner` (drawn by the owner; detection never overwrites it); null exactly when `webcam_box` is null |
 | `state` | text, check | `queued`, `scanning`, `ready` (full coverage, candidates found), `no_candidates` (full coverage, none found), `partial` (some coverage missing), `failed` (no usable coverage), `cancelled` |
@@ -453,7 +455,7 @@ Singleton row (`id = 1`) holding the owner's saved operational settings as JSON.
 | Column | Type | Notes |
 |---|---|---|
 | `id` | integer PK, check `= 1` | |
-| `settings` | jsonb | Only keys the owner saved, including `editorial_enabled`, `editorial_runtime`, `default_model` and the scan and worker limits |
+| `settings` | jsonb | Only keys the owner saved, including `editorial_enabled`, `editorial_naming`, `editorial_runtime`, `default_model` and the scan and worker limits |
 | `updated_at` | timestamptz | |
 
 Effective settings are the `.env` defaults overlaid with saved keys; a key never saved keeps following `.env`. The API reads them per request; the worker and scanner re-read them before each claim, so a change applies to the next job without a restart. Runs keep their own configuration snapshot, so a change never alters work already queued. Each update records a `settings_updated` event listing the changed keys.

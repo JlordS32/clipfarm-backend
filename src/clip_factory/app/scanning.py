@@ -1,6 +1,7 @@
 from collections.abc import Callable
 
 from clip_factory.app.components import provider_for_runtime
+from clip_factory.app.recording_names import name_finished_recording
 from clip_factory.app.settings import ServiceSettings
 from clip_factory.features.jobs import JobQueue
 from clip_factory.features.scans import RecordingScanner, ScanService, ScanStore
@@ -36,4 +37,6 @@ def scan_once(
     if scan is None:
         return False
     scanner.run(scan)
+    # Named after the scan, so the moments it found can inform the name.
+    name_finished_recording(database, settings, scan["id"])
     return True

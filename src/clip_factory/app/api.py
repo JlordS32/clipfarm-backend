@@ -16,7 +16,7 @@ from clip_factory.app.components import (
 )
 from clip_factory.app.live.service import live_status
 from clip_factory.app.live.settings import LiveSettings
-from clip_factory.app.operational import effective_settings, environment_summary
+from clip_factory.app.operational import default_editor, effective_settings, environment_summary
 from clip_factory.app.scanning import build_scan_service
 from clip_factory.app.settings import ServiceSettings
 from clip_factory.features.analytics import register_analytics_routes
@@ -32,7 +32,6 @@ from clip_factory.features.editorial import (
     ApiUsageLedger,
     anthropic_checker,
     compatible_checker,
-    editorial_runtime_for_model,
     openai_checker,
     openrouter_checker,
     register_api_editor_routes,
@@ -69,12 +68,6 @@ def _validation_summary(error: RequestValidationError) -> str:
     if extra > 0:
         shown = f"{shown}; {extra} more"
     return shown or _INVALID
-
-
-def default_editor(current: ServiceSettings) -> tuple[str, str, str]:
-    """The editor chosen in Settings as (model, runtime, provider); the runtime follows the default model."""
-    runtime = editorial_runtime_for_model(current.default_model, current.editorial_runtime)
-    return current.default_model, runtime, provider_for_runtime(runtime)
 
 
 def layout_preview_source(db: Database, store: FilesystemArtifactStore) -> PreviewSource:

@@ -8,6 +8,7 @@ from .contracts import (
     EditorialAgent,
     EvidencePacket,
     PreviewAssessment,
+    RecordingName,
     SourceFrameReference,
     validate_decision,
 )
@@ -70,6 +71,7 @@ __all__ = [
     "EvidencePacket",
     "OpenAiApiAgent",
     "PreviewAssessment",
+    "RecordingName",
     "SourceFrameReference",
     "anthropic_api_key",
     "anthropic_checker",

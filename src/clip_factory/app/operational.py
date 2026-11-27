@@ -2,10 +2,18 @@ from typing import Any
 
 from psycopg.conninfo import conninfo_to_dict
 
+from clip_factory.app.components import provider_for_runtime
 from clip_factory.app.settings import ServiceSettings
 from clip_factory.features.credentials import SECRET_GROUPS, SecretStore
+from clip_factory.features.editorial import editorial_runtime_for_model
 from clip_factory.features.settings import SettingsStore
 from clip_factory.infrastructure.database import Database
+
+
+def default_editor(current: ServiceSettings) -> tuple[str, str, str]:
+    """The editor chosen in Settings as (model, runtime, provider); the runtime follows the default model."""
+    runtime = editorial_runtime_for_model(current.default_model, current.editorial_runtime)
+    return current.default_model, runtime, provider_for_runtime(runtime)
 
 
 def effective_settings(database: Database, base: ServiceSettings) -> ServiceSettings:

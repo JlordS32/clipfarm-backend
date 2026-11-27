@@ -165,11 +165,12 @@ class SyntheticRecording:
         self.fetched: list[int] = []
         self.failing: set[int] = set()
         self.resolutions = 0
+        self.title: str | None = None
 
     def resolve(self, url: str) -> RecordedMedia:
         self.resolutions += 1
         media = ResolvedMedia("iatsOnNoLiI", url, "https://media.example/video")
-        return RecordedMedia(media, "Synthetic Creator", self.duration_ms)
+        return RecordedMedia(media, "Synthetic Creator", self.duration_ms, title=self.title)
 
     def fetch(
         self, url: str, start_ms: int, duration_ms: int, destination: Path, byte_limit: int
@@ -252,6 +253,20 @@ class RecordingScanTests(unittest.TestCase):
             row = connection.execute(f"SELECT count(*) AS count FROM {table}").fetchone()
         assert row is not None
         return int(row["count"])
+
+    def test_the_stream_title_names_a_recording_until_the_owner_or_the_editor_does(self) -> None:
+        self.recording.title = "Day 3 of the GTA RP marathon"
+        scan = self.scan_all()
+        self.assertEqual(
+            (scan["name"], scan["name_origin"]), ("Day 3 of the GTA RP marathon", "stream")
+        )
+        self.assertTrue(self.store.name_by_editor(scan["id"], "The heist goes wrong on day 3"))
+        self.store.rename(scan["id"], "My own name")
+        # The editor never replaces a name the owner typed.
+        self.assertFalse(self.store.name_by_editor(scan["id"], "Another name"))
+        named = self.store.get(scan["id"])
+        assert named is not None
+        self.assertEqual((named["name"], named["name_origin"]), ("My own name", "owner"))
 
     def test_long_recording_finds_moments_beyond_opening_and_merges_chunk_boundary(self) -> None:
         scan = self.scan_all()

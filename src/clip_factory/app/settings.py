@@ -29,6 +29,7 @@ class ServiceSettings:
     upload_limit_bytes: int = 134217728
     storage_limit_bytes: int = 5368709120
     editorial_enabled: bool = False
+    editorial_naming: bool = True
     heartbeat_seconds: float = 5.0
     stage_timeout_seconds: float = 600.0
     idle_seconds: float = 2.0
@@ -65,7 +66,9 @@ class ServiceSettings:
 
     def operational(self) -> OperationalSettings:
         fields = {name: getattr(self, name) for name in OperationalSettings.model_fields}
-        fields["editorial_runtime"] = editorial_runtime_for_model(self.default_model, self.editorial_runtime)
+        fields["editorial_runtime"] = editorial_runtime_for_model(
+            self.default_model, self.editorial_runtime
+        )
         return OperationalSettings.model_validate(fields)
 
     def with_operational(self, operational: OperationalSettings) -> "ServiceSettings":
@@ -96,6 +99,7 @@ class ServiceSettings:
             .expanduser()
             .resolve(),
             editorial_enabled=os.getenv("CLIPFARM_EDITORIAL_ENABLED", "false").lower() == "true",
+            editorial_naming=os.getenv("CLIPFARM_EDITORIAL_NAMING", "true").lower() == "true",
             detector_id=os.getenv("CLIPFARM_DETECTOR_ID", defaults.detector_id),
             ranker_id=os.getenv("CLIPFARM_RANKER_ID", defaults.ranker_id),
             max_running_prepare=int(
@@ -114,9 +118,7 @@ class ServiceSettings:
                 os.getenv("CLIPFARM_MAX_RUNNING_SCANS", str(defaults.max_running_scans))
             ),
             default_model=os.getenv("CLIPFARM_DEFAULT_MODEL", defaults.default_model),
-            editorial_runtime=os.getenv(
-                "CLIPFARM_EDITORIAL_RUNTIME", defaults.editorial_runtime
-            ),
+            editorial_runtime=os.getenv("CLIPFARM_EDITORIAL_RUNTIME", defaults.editorial_runtime),
             default_clip_layout=TypeAdapter(ClipLayoutPreference).validate_python(
                 os.getenv("CLIPFARM_DEFAULT_CLIP_LAYOUT", defaults.default_clip_layout)
             ),

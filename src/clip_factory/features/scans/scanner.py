@@ -113,6 +113,7 @@ class RecordingScanner:
                     scan_end_ms=scan_end_ms,
                     identity=identity,
                     thumbnail=recording.thumbnail,
+                    title=recording.title,
                 )
                 scan = {**scan, "duration_ms": recording.duration_ms, "scan_end_ms": scan_end_ms}
             return self._scan_chunks(scan, recording, max_chunks)

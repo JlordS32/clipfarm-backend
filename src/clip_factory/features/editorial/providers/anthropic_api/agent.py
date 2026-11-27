@@ -9,7 +9,13 @@ from typing import Any
 
 from pydantic import BaseModel, ValidationError
 
-from ...contracts import Decision, EvidencePacket, PreviewAssessment
+from ...contracts import (
+    RECORDING_NAME_TASK,
+    Decision,
+    EvidencePacket,
+    PreviewAssessment,
+    RecordingName,
+)
 from ...instructions import EDITORIAL_INSTRUCTIONS
 from ...models import ANTHROPIC_API_PROVIDER, ANTHROPIC_API_RUNTIME, anthropic_api_model
 from ...runtime import EditorialBudgetExhausted, EditorialFailure
@@ -97,6 +103,9 @@ class AnthropicApiAgent:
             PreviewAssessment,
             Path(directory),
         )
+
+    def name_recording(self, packet: EvidencePacket, directory: str) -> RecordingName:
+        return self._invoke(packet, RECORDING_NAME_TASK, RecordingName, Path(directory))
 
     def _invoke[Response: BaseModel](
         self, packet: EvidencePacket, task: str, schema: type[Response], directory: Path

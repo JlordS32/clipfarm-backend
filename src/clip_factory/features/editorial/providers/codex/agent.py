@@ -7,7 +7,13 @@ from typing import TypeVar
 
 from pydantic import BaseModel
 
-from clip_factory.features.editorial.contracts import Decision, EvidencePacket, PreviewAssessment
+from clip_factory.features.editorial.contracts import (
+    RECORDING_NAME_TASK,
+    Decision,
+    EvidencePacket,
+    PreviewAssessment,
+    RecordingName,
+)
 from clip_factory.features.editorial.credentials import CredentialMode
 from clip_factory.features.editorial.instructions import EDITORIAL_INSTRUCTIONS
 from clip_factory.features.editorial.runtime import (
@@ -53,6 +59,9 @@ class CodexAgent:
             PreviewAssessment,
             Path(directory),
         )
+
+    def name_recording(self, packet: EvidencePacket, directory: str) -> RecordingName:
+        return self._invoke(packet, RECORDING_NAME_TASK, RecordingName, Path(directory))
 
     def _invoke(
         self, packet: EvidencePacket, task: str, schema: type[Response], directory: Path

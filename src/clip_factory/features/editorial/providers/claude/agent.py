@@ -9,7 +9,13 @@ from typing import Any
 from pydantic import BaseModel
 
 from ...accounts import CLAUDE_PROVIDER, EDITORIAL_ACCOUNTS
-from ...contracts import Decision, EvidencePacket, PreviewAssessment
+from ...contracts import (
+    RECORDING_NAME_TASK,
+    Decision,
+    EvidencePacket,
+    PreviewAssessment,
+    RecordingName,
+)
 from ...credentials import CredentialMode
 from ...instructions import EDITORIAL_INSTRUCTIONS
 from ...models import CLAUDE_MODELS, CLAUDE_RUNTIME
@@ -176,6 +182,9 @@ class ClaudeAgent:
             PreviewAssessment,
             Path(directory),
         )
+
+    def name_recording(self, packet: EvidencePacket, directory: str) -> RecordingName:
+        return self._invoke(packet, RECORDING_NAME_TASK, RecordingName, Path(directory))
 
     def _invoke[Response: BaseModel](
         self, packet: EvidencePacket, task: str, schema: type[Response], directory: Path

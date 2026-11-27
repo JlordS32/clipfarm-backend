@@ -19,7 +19,7 @@ from .contracts import (
     UnavailableChatSource,
 )
 from .probe import ProbeResult, probe_metadata
-from .recorded import RecordedMedia, canonical_recording_url, resolve_recording
+from .recorded import RecordedMedia, canonical_recording_url, resolve_recording, stream_title
 from .twitch import TwitchCredentials, TwitchProvider, twitch_channel_url
 from .twitch_auth import StoredTwitchCredentials, twitch_checker
 from .youtube import YouTubeProvider, youtube_channel_url
@@ -53,6 +53,7 @@ __all__ = [
     "resolve_recording",
     "resolve_twitch_channel",
     "resolve_youtube_channel",
+    "stream_title",
     "twitch_channel_url",
     "twitch_checker",
     "youtube_channel_url",

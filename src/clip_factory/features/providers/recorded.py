@@ -51,6 +51,8 @@ class RecordedMedia:
     was_live: bool = False
     # Provider still, when it is on an allowed public CDN.
     thumbnail: str | None = None
+    # The video's or stream's own title, one line, as the provider gave it.
+    title: str | None = None
 
     @property
     def channel_identity(self) -> ChannelIdentity | None:
@@ -91,6 +93,15 @@ def recording_channel(canonical: str, data: dict[str, object]) -> tuple[str, str
     return provider, identity.channel_id if identity else None
 
 
+def stream_title(value: object) -> str | None:
+    if not isinstance(value, str):
+        return None
+    # The owner's own recording names stop at 120 characters; a stream title is held to the same.
+    longest = 120
+    line = " ".join(value.split())
+    return line[:longest] or None
+
+
 def resolve_recording(url: str, probe: MetadataProbe = probe_metadata) -> RecordedMedia:
     canonical = canonical_recording_url(url)
     youtube = canonical.startswith("https://www.youtube.com/")
@@ -126,4 +137,5 @@ def resolve_recording(url: str, probe: MetadataProbe = probe_metadata) -> Record
         heatmap=data.get("heatmap"),
         was_live=bool(data.get("was_live")) or data.get("live_status") == "was_live",
         thumbnail=metadata_image(data),
+        title=stream_title(data.get("title")),
     )

@@ -18,7 +18,7 @@ from clip_factory.features.editorial import (
     anthropic_checker,
     editorial_runtime_for_model,
 )
-from clip_factory.features.editorial.contracts import Decision
+from clip_factory.features.editorial.contracts import Decision, RecordingName
 
 MODEL = "api:anthropic/claude-sonnet-5-5"
 
@@ -128,6 +128,14 @@ class AnthropicApiAgentTests(unittest.TestCase):
         with self.assertRaises(EditorialBudgetExhausted):
             agent.select(self.packet, self.work)
         self.assertEqual(len(client.calls), 1)
+
+    def test_naming_a_recording_asks_for_one_short_name(self) -> None:
+        agent, client = self.agent(error(anthropic.InternalServerError, 500))
+        with self.assertRaises(EditorialFailure):
+            agent.name_recording(self.packet, self.work)
+        request = client.calls[0]
+        self.assertIs(request["output_format"], RecordingName)
+        self.assertIn("Name this stream recording", request["messages"][0]["content"][0]["text"])
 
 
 class AnthropicCheckerTests(unittest.TestCase):
