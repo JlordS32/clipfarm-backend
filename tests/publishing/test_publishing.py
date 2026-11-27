@@ -18,6 +18,7 @@ from clip_factory.features.publishing import (
     QuotaExceeded,
     ReconnectRequired,
     SessionExpired,
+    Unavailable,
     VideoMetadata,
     quota_day,
 )
@@ -340,6 +341,50 @@ class PublishingTests(unittest.TestCase):
         confirmed = self.service.confirm(publication["id"], True, "abcdefghijk")
         self.assertEqual((confirmed["state"], confirmed["video_id"]), ("published", "abcdefghijk"))
 
+    def test_failing_after_the_last_bytes_asks_the_owner_instead_of_failing(self) -> None:
+        channel_id = self.connect()
+        publication = self.queue(channel_id)
+        self.youtube.chunk_answers = [Unavailable("down")]
+        with self.db.connection() as connection:
+            connection.execute(
+                "UPDATE publications SET attempts=9 WHERE id=%s", (publication["id"],)
+            )
+        self.runner(chunk_bytes=16).run_once("w")
+        found = self.state(publication["id"])
+        self.assertEqual(found["state"], "unconfirmed")
+        with self.assertRaisesRegex(ValueError, "already be on YouTube"):
+            self.service.retry(publication["id"])
+        self.assertIsNotNone(
+            self.secrets.get_value(f"publishing.publication_{publication['id']}_session")
+        )
+
+    def test_a_finished_session_is_used_even_when_the_file_is_gone(self) -> None:
+        channel_id = self.connect()
+        publication = self.queue(channel_id)
+        self.youtube.chunk_answers = [Crash()]
+        with self.assertRaises(Crash):
+            self.runner(chunk_bytes=16).run_once("w")
+        self.make_due(publication["id"])
+        self.clip.unlink()
+        self.youtube.resume_answers = [UploadProgress(-1, "video-1")]
+        self.runner().run_once("w")
+        self.assertEqual(self.state(publication["id"])["state"], "processing")
+
+    def test_a_video_youtube_never_lists_is_not_called_published(self) -> None:
+        channel_id = self.connect()
+        publication = self.queue(channel_id)
+        self.youtube.chunk_answers = [UploadProgress(-1, "video-1")]
+        self.runner(chunk_bytes=16).run_once("w")
+        self.youtube.video = VideoStatus(processed=False, privacy="", found=False)
+        with self.db.connection() as connection:
+            connection.execute(
+                "UPDATE publications SET available_at=now(),processing_since=now()-interval '3 hours' "
+                "WHERE id=%s",
+                (publication["id"],),
+            )
+        self.runner().run_once("w")
+        self.assertEqual(self.state(publication["id"])["state"], "unconfirmed")
+
     def test_a_spent_quota_pauses_every_channel_of_the_project(self) -> None:
         channel_id = self.connect()
         publication = self.queue(channel_id)
@@ -400,7 +445,10 @@ class PublishingTests(unittest.TestCase):
         failed = self.state(publication["id"])
         self.assertEqual(failed["state"], "failed")
         self.assertIn("duplicate", failed["error_message"])
-        self.assertEqual(self.service.retry(publication["id"])["state"], "queued")
+        retried = self.service.retry(publication["id"])
+        self.assertEqual(retried["state"], "queued")
+        # A re-upload counts against the daily cap again.
+        self.assertIsNone(retried["upload_started_at"])
         self.assertEqual(self.service.cancel(publication["id"])["state"], "cancelled")
 
 

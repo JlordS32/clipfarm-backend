@@ -104,8 +104,11 @@ def _progress(response: httpx.Response) -> UploadProgress:
         held = response.headers.get("Range", "")
         received = int(held.rpartition("-")[2]) + 1 if held else 0
         return UploadProgress(received)
-    video = response.json()
-    return UploadProgress(-1, str(video["id"]))
+    try:
+        video_id = response.json()["id"]
+    except (ValueError, KeyError, TypeError):
+        raise Unavailable("YouTube finished the upload without naming the video") from None
+    return UploadProgress(-1, str(video_id))
 
 
 class YouTubePublisher:
@@ -318,7 +321,7 @@ class YouTubePublisher:
         _raise_for(response, "check the video")
         items = response.json().get("items") or []
         if not items:
-            return VideoStatus(processed=False, privacy="")
+            return VideoStatus(processed=False, privacy="", found=False)
         status = items[0].get("status") or {}
         upload = status.get("uploadStatus")
         failure = None

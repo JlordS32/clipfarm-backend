@@ -127,7 +127,11 @@ class PublishingService:
             .decode("ascii")
         )
         expires_at = self.clock() + ATTEMPT_LIFETIME
-        attempt = self.store.create_attempt(_digest(state), client_mode, redirect, expires_at)
+        attempt, purged = self.store.create_attempt(
+            _digest(state), client_mode, redirect, expires_at
+        )
+        if purged:
+            self.secrets.delete_values([verifier_secret(item) for item in purged])
         self.secrets.put_value(verifier_secret(attempt), verifier, expires_at)
         return {"url": self.publisher.connect_url(client, redirect, state, challenge)}
 
@@ -255,8 +259,10 @@ class PublishingService:
 
     def retry(self, publication_id: int) -> Row:
         # A failed upload made no usable video, so a retry is a fresh upload on a new session.
-        self.secrets.delete_values([session_secret(publication_id)])
-        return self.store.owner_action(
+        found = self.store.publication(publication_id)
+        if found is not None and found["final_chunk_sent"] and found["video_id"] is None:
+            raise ValueError("This upload may already be on YouTube. Check your channel first")
+        row = self.store.owner_action(
             publication_id,
             ("failed",),
             state="queued",
@@ -265,10 +271,14 @@ class PublishingService:
             final_chunk_sent=False,
             video_id=None,
             processing_since=None,
+            upload_started_at=None,
             available_at=self.clock(),
             error_code=None,
             error_message=None,
         )
+        # Forgotten only once the publication is known to have moved, so a refused retry keeps a live session.
+        self.secrets.delete_values([session_secret(publication_id)])
+        return row
 
     def cancel(self, publication_id: int) -> Row:
         # Only an upload that has not started sending, or one that failed, can be called off.
@@ -286,18 +296,22 @@ class PublishingService:
                 error_code=None,
                 error_message=None,
             )
-        self.secrets.delete_values([session_secret(publication_id)])
-        return self.store.owner_action(
+        row = self.store.owner_action(
             publication_id,
             ("unconfirmed",),
             state="queued",
             attempts=0,
             bytes_sent=0,
             final_chunk_sent=False,
+            video_id=None,
+            processing_since=None,
+            upload_started_at=None,
             available_at=self.clock(),
             error_code=None,
             error_message=None,
         )
+        self.secrets.delete_values([session_secret(publication_id)])
+        return row
 
     # Internals
 

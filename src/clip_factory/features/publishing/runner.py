@@ -100,13 +100,7 @@ class PublicationRunner:
             self.store.pause_project(channel["client_key"], next_day, "quota_exceeded")
             self.store.release(claim, next_day)
         except Refused as error:
-            self.store.settle(
-                claim,
-                "failed",
-                "publication_failed",
-                error_code=error.code,
-                error_message=str(error)[:500],
-            )
+            self._fail(claim, error.code, str(error)[:500])
         except Unavailable as error:
             self._tokens.pop(int(channel["id"]), None)
             self._back_off(claim, error)
@@ -115,10 +109,6 @@ class PublicationRunner:
     # Uploading
 
     def _upload(self, claim: Row, token: str) -> None:
-        path = self.locate_file(claim["artifact_id"])
-        if path is None:
-            raise Refused("The clip file is gone, so it cannot be uploaded")
-        size = path.stat().st_size
         name = session_secret(int(claim["id"]))
         session = self.secrets.get_value(name)
         offset = 0
@@ -126,6 +116,21 @@ class PublicationRunner:
             # The last bytes went out on a session that is gone, so a video may already exist.
             self._session_lost(claim)
             return
+        # A session that already holds every byte finishes without the file, so it is asked first.
+        if session is not None:
+            try:
+                progress = self.publisher.resume(session, int(claim["size_bytes"] or 0))
+            except SessionExpired:
+                self._session_lost(claim)
+                return
+            if progress.video_id:
+                self._uploaded(claim, progress.video_id, int(claim["size_bytes"] or 0))
+                return
+            offset = progress.received_bytes
+        path = self.locate_file(claim["artifact_id"])
+        if path is None:
+            raise Refused("The clip file is gone, so it cannot be uploaded")
+        size = path.stat().st_size
         if session is None:
             metadata = VideoMetadata.model_validate(claim["metadata"])
             session = self.publisher.start_upload(token, size, metadata)
@@ -137,19 +142,10 @@ class PublicationRunner:
                 size_bytes=size,
                 bytes_sent=0,
                 final_chunk_sent=False,
-                upload_started_at=claim["upload_started_at"] or self.clock(),
+                # Every new session spends a full upload of the project's daily quota.
+                upload_started_at=self.clock(),
             )
             claim["final_chunk_sent"] = False
-        else:
-            try:
-                progress = self.publisher.resume(session, size)
-            except SessionExpired:
-                self._session_lost(claim)
-                return
-            if progress.video_id:
-                self._uploaded(claim, progress.video_id, size)
-                return
-            offset = progress.received_bytes
         while True:
             final = offset + self.chunk_bytes >= size
             if final and not claim["final_chunk_sent"]:
@@ -164,8 +160,9 @@ class PublicationRunner:
                 self._uploaded(claim, progress.video_id, size)
                 return
             offset = progress.received_bytes
-            # YouTube still waits for bytes, so no video can exist yet.
-            self.store.update(claim, bytes_sent=offset, final_chunk_sent=False)
+            # YouTube still waits for bytes, so no video can exist yet. Progress clears earlier failed tries.
+            self.store.update(claim, bytes_sent=offset, final_chunk_sent=False, attempts=0)
+            claim["attempts"] = 0
             claim["final_chunk_sent"] = False
             self.store.extend(claim, LEASE_SECONDS)
 
@@ -214,6 +211,15 @@ class PublicationRunner:
         if not status.processed and waited < PROCESSING_PATIENCE:
             self.store.release(claim, self.clock() + PROCESSING_POLL)
             return
+        if not status.found:
+            self.store.settle(
+                claim,
+                "unconfirmed",
+                "publication_unconfirmed",
+                error_code="video_not_found",
+                error_message="YouTube does not show this video",
+            )
+            return
         requested = VideoMetadata.model_validate(claim["metadata"]).visibility
         self.store.settle(
             claim,
@@ -239,16 +245,31 @@ class PublicationRunner:
         self._tokens[channel_id] = token
         return token.value
 
+    def _fail(self, claim: Row, code: str, message: str, **fields: object) -> None:
+        """Gives up on a publication. Once the last bytes went out a video may exist, so the owner is asked
+        instead of a retry that could upload it twice."""
+        if claim["final_chunk_sent"] and claim["state"] != "processing":
+            self.store.settle(
+                claim,
+                "unconfirmed",
+                "publication_unconfirmed",
+                error_code=code,
+                error_message="The upload ended without a clear answer from YouTube",
+                **fields,
+            )
+            return
+        self.store.settle(
+            claim, "failed", "publication_failed", error_code=code, error_message=message, **fields
+        )
+
     def _back_off(self, claim: Row, error: Unavailable) -> None:
         attempts = int(claim["attempts"]) + 1
         if attempts >= MAXIMUM_ATTEMPTS:
-            self.store.settle(
+            self._fail(
                 claim,
-                "failed",
-                "publication_failed",
+                error.code,
+                "YouTube could not be reached after several tries",
                 attempts=attempts,
-                error_code=error.code,
-                error_message="YouTube could not be reached after several tries",
             )
             return
         delay = min(RETRY_BASE_SECONDS * 2 ** (attempts - 1), RETRY_MAXIMUM_SECONDS)

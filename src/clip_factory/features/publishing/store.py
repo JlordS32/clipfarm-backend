@@ -36,18 +36,20 @@ class PublishingStore:
 
     def create_attempt(
         self, state_digest: str, client_mode: str, redirect_uri: str, expires_at: datetime
-    ) -> int:
+    ) -> tuple[int, list[int]]:
+        """A new attempt, and the IDs of old ones removed, whose leftover verifiers can be deleted."""
         with self.db.connection() as connection:
-            connection.execute(
-                "DELETE FROM publishing_attempts WHERE expires_at < now() - interval '1 day'"
-            )
+            purged = connection.execute(
+                "DELETE FROM publishing_attempts WHERE expires_at < now() - interval '1 day' "
+                "RETURNING id"
+            ).fetchall()
             row = connection.execute(
                 "INSERT INTO publishing_attempts(provider,state_digest,client_mode,redirect_uri,expires_at) "
                 "VALUES('youtube',%s,%s,%s,%s) RETURNING id",
                 (state_digest, client_mode, redirect_uri, expires_at),
             ).fetchone()
         assert row is not None
-        return int(row["id"])
+        return int(row["id"]), [int(item["id"]) for item in purged]
 
     def take_attempt(self, state_digest: str) -> Row | None:
         """Use an attempt once. An expired, used or unknown state returns nothing."""
@@ -217,6 +219,8 @@ class PublishingStore:
     ) -> Row:
         with self.db.connection() as connection:
             existing = self._by_key(connection, idempotency_key)
+            if existing is not None and existing["state"] == "cancelled":
+                raise ValueError("That upload was cancelled. Publish the clip again to send it")
             if existing is not None:
                 return existing
             try:

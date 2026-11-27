@@ -515,9 +515,9 @@ A publication has `id`, `run_id`, `revision_id`, `artifact_id`, `channel_id`, `m
 | `published` | Done. `applied_privacy` is what YouTube applied; `private_locked` is true when public or unlisted was asked for and YouTube kept it private, which happens until the Google project passes YouTube's audit |
 | `failed` | Refused for good (metadata, a rejected or duplicate video, a missing file) or unreachable after 10 tries; `error_message` says why |
 | `cancelled` | Called off by the owner, or by disconnecting the channel before the upload started |
-| `unconfirmed` | The upload session was lost after the last bytes were sent, so ClipFarm cannot prove whether a video was made. It never uploads a second copy by itself |
+| `unconfirmed` | ClipFarm cannot prove whether a video was made: the session was lost, or the upload failed, after the last bytes were sent, or YouTube still lists no such video after 2 hours. It never uploads a second copy by itself |
 
-`POST /v1/publications/{id}/retry` requeues a `failed` publication as a fresh upload. `/cancel` cancels a `queued` or `failed` one. `/confirm` resolves an `unconfirmed` one after the owner checks the channel: `{"published": true, "video_url": "https://youtube.com/shorts/..."}` records it as published (the link is optional), `{"published": false}` queues a fresh upload. Each returns 409 when the publication has moved on.
+`POST /v1/publications/{id}/retry` requeues a `failed` publication as a fresh upload, and is refused while a video may already exist. Each new upload session counts against the day's cap again. Network failures count towards the 10 tries only until a chunk gets through. `/cancel` cancels a `queued` or `failed` one. `/confirm` resolves an `unconfirmed` one after the owner checks the channel: `{"published": true, "video_url": "https://youtube.com/shorts/..."}` records it as published (the link is optional), `{"published": false}` queues a fresh upload. Each returns 409 when the publication has moved on.
 
 The upload session URL is saved encrypted before any byte is sent. After a crash the publisher asks the session how many bytes it holds and continues. If the session expired before the last chunk was sent, no video exists and a new session starts; if it expired afterwards, the publication becomes `unconfirmed`.
 

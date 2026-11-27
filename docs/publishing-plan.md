@@ -137,7 +137,7 @@ Each phase is its own verified commit, with API, schema and setup docs updated i
 
 - Backend: `features/publishing` (contracts, `YouTubePublisher`, store, service, runner, routes), migration 031, `app/publishing.py` wiring, the `youtube` credential group, a `publisher` process under `clipfarm start` and `clipfarm publisher`. API, schema and setup docs updated.
 - Night Studio: Settings → Publishing (connect, channels with defaults and streamer routing, daily uploads, the private-upload note), the loopback callback page, a Publish panel on approved clips, gallery bulk publish with a published mark, and banners for reconnects, the daily limit and unconfirmed uploads.
-- Verification: 25 backend tests (stub transport for every Google request, PostgreSQL for queue rules, crash resume, expired sessions before and after the last bytes, quota pause, daily cap, reconnect, retry and cancel). Night Studio browser tests against fixture publishing routes.
+- Verification: 28 backend tests (stub transport for every Google request, PostgreSQL for queue rules, crash resume, expired sessions before and after the last bytes, failures after the last bytes, a missing file or video, quota pause, daily cap, reconnect, retry and cancel). Night Studio browser tests against fixture publishing routes.
 - Not verified: any real request to Google. No account was signed in and nothing was uploaded.
 
 Defaults chosen for the open questions below, until the owner decides otherwise: the description template is `{title}` without `#Shorts`; deleting a published clip in ClipFarm only removes it locally (the YouTube video stays up); the daily cap defaults to Google's 100.

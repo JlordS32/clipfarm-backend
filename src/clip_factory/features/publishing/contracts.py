@@ -114,6 +114,8 @@ class VideoStatus:
     privacy: str
     # Set when YouTube rejected or failed the upload, in its own words (for example "duplicate").
     failure: str | None = None
+    # False when YouTube lists no such video, for example right after upload or once deleted.
+    found: bool = True
 
 
 class PublishingError(Exception):
