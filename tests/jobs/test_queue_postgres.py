@@ -1,5 +1,6 @@
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
 from typing import Any
 from unittest.mock import patch
 from uuid import uuid4
@@ -140,6 +141,65 @@ class PostgresQueueTests(unittest.TestCase):
             self.assertEqual(job["attempts"], 1)
         with self.assertRaisesRegex(RuntimeError, "budget"):
             self.queue.reserve_invocation(job["id"], job["lease_token"], "private-workspace")
+
+    def test_resume_can_retry_an_unresolved_request(self) -> None:
+        run = self.submit()
+        job = self.prepare()
+        self.queue.reserve_invocation(job["id"], job["lease_token"], "private-workspace")
+        self.queue.fail(job["id"], job["lease_token"], "blocked", {"ambiguous": True})
+        status = self.queue.account_status()
+        self.assertEqual((status["active_invocations"], status["unresolved_invocations"]), (1, 1))
+        with self.assertRaises(ValueError):
+            self.queue.resume_account()
+        self.assertEqual(self.queue.resume_account(retry_unresolved=True)["state"], "ready")
+        self.assertEqual(self.queue.account_status()["unresolved_invocations"], 0)
+        self.assertEqual(self.queue.get_run(run["id"])["state"], "queued")  # type: ignore[index]
+        self.assertEqual(self.claim()["run_id"], run["id"])
+
+    def test_quota_failure_records_the_reported_reset_time(self) -> None:
+        self.submit()
+        job = self.prepare()
+        self.queue.reserve_invocation(job["id"], job["lease_token"], "private-workspace")
+        self.queue.fail(
+            job["id"],
+            job["lease_token"],
+            "waiting_quota",
+            {"reset_at": "2026-11-29T12:39:00+11:00"},
+        )
+        status = self.queue.account_status()
+        self.assertEqual(status["state"], "waiting_quota")
+        self.assertEqual(status["reset_at"], datetime.fromisoformat("2026-11-29T12:39:00+11:00"))
+
+    def test_waiting_runs_move_to_another_editor_until_an_editor_has_answered(self) -> None:
+        self.queue = JobQueue(self.db, runtime_provider=TEST_PROVIDERS.__getitem__)
+        self.queue.register_accounts(["codex", "other"])
+        self.queue.resume_account("other")
+        waiting = self.submit(editorial_runtime="codex-v1", model="codex-model")
+        job = self.prepare()
+        self.queue.reserve_invocation(job["id"], job["lease_token"], "codex-work")
+        self.queue.fail(job["id"], job["lease_token"], "waiting_quota", {})
+        queued = self.submit(source="second", editorial_runtime="codex-v1", model="codex-model")
+        with self.assertRaises(ValueError):
+            self.queue.move_waiting_runs("codex", "codex", "codex-v1", "codex-model")
+
+        result = self.queue.move_waiting_runs("codex", "other", "other-v1", "other-model")
+        self.assertEqual(result, {"moved": 2, "provider": "other"})
+        for run_id in (waiting["id"], queued["id"]):
+            run = self.queue.get_run(run_id)
+            assert run is not None
+            self.assertEqual(run["editorial_provider"], "other")
+            self.assertEqual(run["state"], "queued")
+            self.assertEqual(
+                (run["snapshot"]["editorial_runtime"], run["snapshot"]["model"]),
+                ("other-v1", "other-model"),
+            )
+        moved = self.claim()
+        self.assertIn(moved["run_id"], {waiting["id"], queued["id"]})
+        self.queue.reserve_invocation(moved["id"], moved["lease_token"], "other-work")
+        # A run whose editor has a request in flight stays with that editor.
+        self.assertEqual(
+            self.queue.move_waiting_runs("other", "codex", "codex-v1", "codex-model")["moved"], 1
+        )
 
     def test_provider_waits_and_resume_are_independent(self) -> None:
         self.queue = JobQueue(self.db, runtime_provider=TEST_PROVIDERS.__getitem__)

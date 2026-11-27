@@ -14,7 +14,11 @@ from clip_factory.features.editorial import (
     EditorialFailure,
     EvidencePacket,
 )
-from clip_factory.features.editorial.runtime import run_editorial, subscription_environment
+from clip_factory.features.editorial.runtime import (
+    reported_reset,
+    run_editorial,
+    subscription_environment,
+)
 from clip_factory.features.jobs import (
     InvocationBudgetExhausted,
     InvocationSlotOccupied,
@@ -76,6 +80,37 @@ class EditorialTransportTests(unittest.TestCase):
                 self.assertFalse(failure.ambiguous)
         event = json.dumps({"type": "item.completed", "item": {"text": "quota_exceeded"}})
         self.assertTrue(self.execute(f"import sys; print({event!r}); sys.exit(1)").ambiguous)
+
+    def test_codex_spent_plan_sentence_is_a_usage_limit_with_its_reset_time(self) -> None:
+        # Codex 0.154 reports a spent ChatGPT plan only as a sentence; it used to block the account as ambiguous.
+        message = (
+            "You've hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro), "
+            "or try again at Nov 29th, 2026 12:39 PM."
+        )
+        events = "\n".join(
+            json.dumps(event)
+            for event in (
+                {"type": "error", "message": message},
+                {"type": "turn.failed", "error": {"message": message}},
+            )
+        )
+        failure = self.execute(f"import sys; print({events!r},flush=True); sys.exit(1)")
+        self.assertEqual(failure.state, "waiting_quota")
+        self.assertFalse(failure.ambiguous)
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "events-1.jsonl"
+            path.write_text(events, encoding="utf-8")
+            reset = reported_reset(path)
+            path.write_text(
+                json.dumps({"type": "error", "message": "try again later"}), encoding="utf-8"
+            )
+            unnamed = reported_reset(path)
+        assert reset is not None
+        self.assertEqual(
+            (reset.year, reset.month, reset.day, reset.hour, reset.minute), (2026, 11, 29, 12, 39)
+        )
+        self.assertIsNotNone(reset.tzinfo)
+        self.assertIsNone(unnamed)
 
     def test_failed_process_creation_is_not_a_launched_call(self) -> None:
         with tempfile.TemporaryDirectory() as root:

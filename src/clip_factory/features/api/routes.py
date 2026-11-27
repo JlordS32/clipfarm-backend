@@ -79,6 +79,7 @@ def register_routes(
     editorial_enabled: Callable[[], bool],
     editorial_runtime: Callable[[], str],
     default_editorial_provider: Callable[[], str],
+    default_editor: Callable[[], tuple[str, str, str]],
 ) -> None:
     @app.post("/v1/imports", status_code=202)
     def submit_import(
@@ -195,5 +196,18 @@ def register_routes(
         )
 
     @app.post("/v1/operations/resume-account")
-    def resume_account(provider: Annotated[str | None, Query(min_length=1, max_length=100)] = None) -> Any:
-        return public_data(queue.resume_account(provider or default_editorial_provider()))
+    def resume_account(
+        provider: Annotated[str | None, Query(min_length=1, max_length=100)] = None,
+        retry_unresolved: bool = False,
+    ) -> Any:
+        return public_data(
+            queue.resume_account(
+                provider or default_editorial_provider(), retry_unresolved=retry_unresolved
+            )
+        )
+
+    @app.post("/v1/operations/move-waiting-runs")
+    def move_waiting_runs(provider: Annotated[str, Query(min_length=1, max_length=100)]) -> Any:
+        # Waiting clip jobs follow the editor chosen in Settings: its model, runtime and provider.
+        model, runtime, target = default_editor()
+        return public_data(queue.move_waiting_runs(provider, target, runtime, model))

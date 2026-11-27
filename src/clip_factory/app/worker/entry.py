@@ -11,6 +11,7 @@ from clip_factory.features.editorial import (
     EditorialDisabled,
     EditorialFailure,
     reported_failure,
+    reported_reset,
 )
 from clip_factory.features.jobs import InvocationBudgetExhausted, JobQueue, ModelAccountUnavailable
 from clip_factory.infrastructure.database import Database
@@ -51,6 +52,11 @@ def main() -> None:
         outcome = StageActions(JobQueue(database), settings, claim, claim_file.parent).execute()
     except (ValueError, RuntimeError, OSError, subprocess.SubprocessError) as error:
         state = failure_state(error, claim["stage"], claim_file.parent)
+        resets = [
+            reset
+            for events in claim_file.parent.glob("events-*.jsonl")
+            if (reset := reported_reset(events))
+        ]
         message = scrub_error(error)
         if error.__cause__ is not None:
             message = f"{message}: {scrub_error(error.__cause__)}"
@@ -74,6 +80,7 @@ def main() -> None:
                     if isinstance(error, EditorialFailure)
                     else isinstance(error, subprocess.TimeoutExpired)
                     and claim["stage"] in MODEL_STAGES,
+                    "reset_at": max(resets).isoformat() if resets else None,
                 },
             }
         }

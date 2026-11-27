@@ -77,6 +77,7 @@ All successful responses are 200 unless specified.
 | DELETE | `/v1/scans/{scan_id}` | Remove a terminal recording scan and its exclusively linked production runs |
 | GET    | `/v1/agent/status`              | Account admission state and editorial switch                                          |
 | POST   | `/v1/operations/resume-account` | Updated account state                                                                 |
+| POST   | `/v1/operations/move-waiting-runs` | Count of waiting runs moved to the Settings editor |
 | GET    | `/v1/editorial/providers` | Editorial CLI versions, credential modes and subscription sign-in status |
 | POST   | `/v1/editorial/providers/{provider}/check` | Fresh status for one editorial provider |
 | POST   | `/v1/editorial/providers/{provider}/profile` | Switch the credential profile used by one provider |
@@ -366,9 +367,13 @@ Deletion returns `deleted`, the relevant ID, and `reclaimed_bytes`, `reclaimed_a
 
 `GET /v1/editorial/providers/{provider}/usage` accepts `codex` or `claude`. It takes the current `credential_mode` query parameter and echoes it alongside `windows`. Each window includes `used_percent`, nullable `window_minutes` and nullable `resets_at`. Claude windows include a display `label` for the session, weekly or model-scoped limit. A null `windows` means usage could not be read. A profile mismatch returns 409. The limits cover the signed-in subscription, including usage outside ClipFarm on that account.
 
-`GET /v1/agent/status` returns `default_provider`, `editorial_enabled` and a `providers` array. Each account entry contains `id`, `provider`, `state`, nullable `reason`/`reset_at`, `updated_at` and `active_invocations`. The response also includes the default provider's account fields at the top level for existing clients. Account states include `ready`, `waiting_quota`, `auth_required` and `blocked`. These describe queue admission.
+`GET /v1/agent/status` returns `default_provider`, `editorial_enabled` and a `providers` array. Each account entry contains `id`, `provider`, `state`, nullable `reason`/`reset_at`, `updated_at`, `active_invocations` (reserved or ambiguous) and `unresolved_invocations` (ambiguous only). The response also includes the default provider's account fields at the top level for existing clients. Account states include `ready`, `waiting_quota`, `auth_required` and `blocked`. These describe queue admission.
 
-`POST /v1/operations/resume-account` has no body and accepts an optional `provider` query parameter, which defaults to the workspace's editorial provider. It resets that provider's account to ready and requeues its quota/auth waits only when it has no reserved or ambiguous invocation. Ambiguous invocation reconciliation is a CLI operation documented in [service setup](service-setup.md).
+`POST /v1/operations/resume-account` has no body and accepts an optional `provider` query parameter, which defaults to the workspace's editorial provider. It resets that provider's account to ready and requeues its quota/auth waits only when it has no reserved or ambiguous invocation. With `retry_unresolved=true` the owner accepts that a request with an unknown outcome may run again: that provider's ambiguous invocations are recorded as failed and their blocked jobs are queued before the resume. A reserved (running) invocation still refuses the resume with 409. Reconciling one invocation with a stated outcome remains a CLI operation documented in [service setup](service-setup.md).
+
+A quota failure that names a reset time (Codex reports, for example, "try again at Nov 29th, 2026 12:39 PM") records it as the account's `reset_at`, in the machine's local time zone. Codex's "You've hit your usage limit" sentence is a quota wait, not an ambiguous failure.
+
+`POST /v1/operations/move-waiting-runs?provider=<from>` moves runs waiting on that provider to the editor chosen in Settings: the default model, its runtime and provider. A run moves only while it is `queued`, `waiting_quota`, `auth_required` or `blocked` and none of its editorial invocations is reserved, ambiguous or completed, so one clip is never judged by two editors. Each moved run's snapshot records the new `model` and `editorial_runtime`, and its waiting jobs are queued. Returns `{"moved": <count>, "provider": "<to>"}` and records a `runs_moved` event; 409 when the target is the same provider.
 
 ## Streamer profiles
 

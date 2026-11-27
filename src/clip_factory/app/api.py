@@ -32,6 +32,7 @@ from clip_factory.features.editorial import (
     ApiUsageLedger,
     anthropic_checker,
     compatible_checker,
+    editorial_runtime_for_model,
     openai_checker,
     openrouter_checker,
     register_api_editor_routes,
@@ -68,6 +69,12 @@ def _validation_summary(error: RequestValidationError) -> str:
     if extra > 0:
         shown = f"{shown}; {extra} more"
     return shown or _INVALID
+
+
+def default_editor(current: ServiceSettings) -> tuple[str, str, str]:
+    """The editor chosen in Settings as (model, runtime, provider); the runtime follows the default model."""
+    runtime = editorial_runtime_for_model(current.default_model, current.editorial_runtime)
+    return current.default_model, runtime, provider_for_runtime(runtime)
 
 
 def layout_preview_source(db: Database, store: FilesystemArtifactStore) -> PreviewSource:
@@ -201,6 +208,7 @@ def create_app(settings: ServiceSettings, database: Database | None = None) -> F
         lambda: effective_settings(db, settings).editorial_enabled,
         lambda: effective_settings(db, settings).editorial_runtime,
         lambda: provider_for_runtime(effective_settings(db, settings).editorial_runtime),
+        lambda: default_editor(effective_settings(db, settings)),
     )
 
     def publish_editorial_check(provider: str) -> None:

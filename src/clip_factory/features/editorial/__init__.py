@@ -40,6 +40,7 @@ from .runtime import (
     EditorialDisabled,
     EditorialFailure,
     reported_failure,
+    reported_reset,
 )
 
 __all__ = [
@@ -83,6 +84,7 @@ __all__ = [
     "register_api_editor_routes",
     "register_editorial_provider_routes",
     "reported_failure",
+    "reported_reset",
     "stored_api_models",
     "validate_decision",
     "with_recording_box",

@@ -1,12 +1,14 @@
 import json
 import logging
 import os
+import re
 import shutil
 import signal
 import subprocess
 import sys
 from collections.abc import Callable
 from contextlib import suppress
+from datetime import datetime
 from pathlib import Path
 from typing import Literal
 
@@ -19,6 +21,8 @@ FailureState = Literal["blocked", "waiting_quota", "auth_required"]
 KNOWN_FAILURE_CODES: dict[str, FailureState] = {
     "usage_limit_reached": "waiting_quota",
     "quota_exceeded": "waiting_quota",
+    # Codex reports a spent ChatGPT plan only as a sentence, with no code.
+    "hit your usage limit": "waiting_quota",
     "authentication_error": "auth_required",
     "unauthorized": "auth_required",
     "model_not_found": "blocked",
@@ -68,6 +72,29 @@ def reported_failure(events_path: Path) -> FailureState | None:
             if code in text:
                 return state
     return None
+
+
+# Codex names when a spent plan resets, as in "try again at Nov 29th, 2026 12:39 PM", in the machine's local time.
+RESET_TIME = re.compile(
+    r"try again at ([A-Za-z]{3,9}) (\d{1,2})(?:st|nd|rd|th)?,? (\d{4}),? (\d{1,2}:\d{2} ?[AaPp][Mm])"
+)
+
+
+def reported_reset(events_path: Path) -> datetime | None:
+    """When the provider said its usage limit resets, if a failure event names a time."""
+    try:
+        text = events_path.read_text(encoding="utf-8")
+    except (OSError, UnicodeError):
+        return None
+    match = RESET_TIME.search(text)
+    if match is None:
+        return None
+    month, day, year, clock = match.groups()
+    stamp = f"{month[:3].title()} {day} {year} {clock.replace(' ', '').upper()}"
+    try:
+        return datetime.strptime(stamp, "%b %d %Y %I:%M%p").astimezone()
+    except ValueError:
+        return None
 
 
 def execution_usage(events_path: Path) -> dict[str, object]:

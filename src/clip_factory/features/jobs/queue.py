@@ -4,7 +4,7 @@ from psycopg import Connection
 
 from clip_factory.infrastructure.database import Database
 
-from . import admission, leases, outcomes, queries, submission
+from . import admission, leases, outcomes, queries, reassignment, submission
 from .policy import LEGACY_EDITORIAL_PROVIDER, QueuePolicy
 from .records import Row, register_accounts
 
@@ -95,8 +95,15 @@ class JobQueue:
         with self.db.connection() as connection:
             register_accounts(connection, providers)
 
-    def resume_account(self, provider: str = LEGACY_EDITORIAL_PROVIDER) -> Row:
-        return admission.resume_account(self.db, provider)
+    def resume_account(
+        self, provider: str = LEGACY_EDITORIAL_PROVIDER, *, retry_unresolved: bool = False
+    ) -> Row:
+        return admission.resume_account(self.db, provider, retry_unresolved=retry_unresolved)
+
+    def move_waiting_runs(
+        self, from_provider: str, to_provider: str, runtime: str, model: str
+    ) -> Row:
+        return reassignment.move_waiting_runs(self.db, from_provider, to_provider, runtime, model)
 
     def reconcile_invocation(self, invocation_id: int, outcome: str) -> Row:
         return admission.reconcile_invocation(self.db, invocation_id, outcome)

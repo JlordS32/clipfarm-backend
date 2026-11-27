@@ -90,7 +90,9 @@ def account_statuses(db: Database) -> dict[str, Row]:
     with db.connection() as connection:
         rows = connection.execute(
             "SELECT a.*, (SELECT count(*) FROM invocations "
-            "WHERE provider=a.provider AND state IN ('reserved','ambiguous')) AS active_invocations "
+            "WHERE provider=a.provider AND state IN ('reserved','ambiguous')) AS active_invocations, "
+            "(SELECT count(*) FROM invocations "
+            "WHERE provider=a.provider AND state='ambiguous') AS unresolved_invocations "
             "FROM account_state a ORDER BY a.provider"
         ).fetchall()
         return {row["provider"]: row for row in rows}
@@ -128,9 +130,36 @@ def switch_credential_mode(db: Database, provider: str, mode: str) -> None:
         )
 
 
-def resume_account(db: Database, provider: str) -> Row:
+def resume_account(db: Database, provider: str, *, retry_unresolved: bool = False) -> Row:
+    """Let a paused provider admit work again. With `retry_unresolved` the owner accepts that requests whose
+    outcome is unknown may run again: they are recorded as failed and their jobs are queued to retry."""
     with db.connection() as connection:
         lock_admission(connection)
+        if retry_unresolved:
+            unresolved = connection.execute(
+                "UPDATE invocations SET state='failed',finished_at=now() "
+                "WHERE provider=%s AND state='ambiguous' RETURNING id,job_id",
+                (provider,),
+            ).fetchall()
+            job_ids = [invocation["job_id"] for invocation in unresolved]
+            if job_ids:
+                connection.execute(
+                    "UPDATE jobs SET status='queued',lease_token=NULL,lease_until=NULL,available_at=now() "
+                    "WHERE id=ANY(%s) AND status='blocked'",
+                    (job_ids,),
+                )
+                connection.execute(
+                    "UPDATE runs SET state='queued',updated_at=now() WHERE state='blocked' "
+                    "AND id IN (SELECT run_id FROM jobs WHERE id=ANY(%s))",
+                    (job_ids,),
+                )
+            for invocation in unresolved:
+                record_event(
+                    connection,
+                    None,
+                    "invocation_reconciled",
+                    {"invocation_id": invocation["id"], "outcome": "failed", "provider": provider},
+                )
         if connection.execute(
             "SELECT 1 FROM invocations WHERE provider=%s AND state IN ('reserved','ambiguous')",
             (provider,),

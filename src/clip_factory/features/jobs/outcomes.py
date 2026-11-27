@@ -49,11 +49,14 @@ def fail(
             "UPDATE runs SET state=%s,updated_at=now() WHERE id=%s", (status, job["run_id"])
         )
         if status in {"waiting_quota", "auth_required"} or ambiguous:
+            # A provider that names its reset time lets the owner see when waiting jobs can run again.
+            reset_at = error.get("reset_at") if status == "waiting_quota" else None
             connection.execute(
-                "UPDATE account_state SET state=%s,reason=%s,updated_at=now() WHERE provider=%s",
+                "UPDATE account_state SET state=%s,reason=%s,reset_at=%s,updated_at=now() WHERE provider=%s",
                 (
                     status,
                     "ambiguous_invocation" if ambiguous else status,
+                    reset_at,
                     job["editorial_provider"],
                 ),
             )
