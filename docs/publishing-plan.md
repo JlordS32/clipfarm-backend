@@ -50,7 +50,10 @@ Publisher (protocol)
 
 ### Connecting a channel
 
-- **OAuth client.** For now the owner creates a Google Cloud project with a Desktop OAuth client and pastes its client ID and secret once in Settings → Keys, as a new `youtube` secret group, checked by fetching Google's discovery document. If ClipFarm later becomes a hosted service, it ships its own audited client and this step disappears for users; the design keeps the client behind the same group.
+- **Two client modes (selected 27 November 2026).**
+  - *ClipFarm project (default).* Users click Connect YouTube and sign in through the OAuth client of the Google Cloud project ClipFarm owns. Until that project passes YouTube's compliance audit, every upload is locked private: it cannot be made public later, even in YouTube Studio, so Night Studio presents these as private previews and offers the file and metadata for a manual upload. The project's daily upload quota is shared by all users of this mode, and while the OAuth app is unverified it is limited to 100 users with Google's warning screen.
+  - *Own Google project (advanced).* A power user creates a Google Cloud project with a Desktop OAuth client and pastes its client ID and secret in Settings → Keys, as the `youtube` secret group, checked by fetching Google's discovery document. They get their own quota, and their uploads become public once their own project passes the audit; until then they are locked private too.
+  - The client in use is resolved per channel, so one install can hold channels connected through either mode.
 - **Flow.** Authorization code with PKCE and a single-use `state`, scopes `youtube.upload` (upload) and `youtube.readonly` (channel name, avatar and the privacy a video actually received). Night Studio starts the attempt, opens Google's page, and receives the redirect on its own loopback route (`/oauth/youtube/callback`), which forwards `code` and `state` to the backend. The backend exchanges them, reads the channel with `channels.list?mine=true` and stores the refresh token encrypted in the secret store as a managed value. Access tokens live only in memory.
 - **Several channels.** Each Connect adds one channel (a Brand Account channel is chosen on Google's page), with its own encrypted refresh token, so one install can publish to many channels. Each channel has its own defaults (visibility, description template, tags) and an optional routing rule by streamer profile, so a clip proposes the right channel. Disconnect calls Google's revoke endpoint for that channel only, then deletes its stored token.
 - **Shared limits.** Google's daily upload cap belongs to the Google Cloud project, so it is shared by every connected channel; ClipFarm counts it per project and also per channel for YouTube's own channel limits. While the OAuth app is in Testing, every connected Google account must be a listed test user and each sign-in expires after 7 days.
@@ -130,7 +133,7 @@ Each phase is its own verified commit, with API, schema and setup docs updated i
 
 ## Open questions
 
-1. Keep the owner's own Google project (each install audits its own) or move to one ClipFarm-owned, audited client before other users publish?
+1. When to apply for the ClipFarm project's audit and quota extension: the default mode publishes nothing publicly until it passes.
 2. Default description template and whether `#Shorts` is included by default.
 3. Should a published clip be locked against deletion in ClipFarm, or only warn that the YouTube video stays up?
 4. Daily cap default: Google's 100 uploads, or lower to stay inside YouTube's own per-channel upload limits.
