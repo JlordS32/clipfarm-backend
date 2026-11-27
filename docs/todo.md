@@ -13,6 +13,8 @@ Updated 24 November 2026. Implemented backend behavior is summarized in [status]
 
 - [ ] Editorial providers: Claude as a second editor and sign-in from Night Studio, per [the plan](editorial-providers-plan.md). Phase 0 CLI gates need the owner's approval for a few real calls.
 
+- [ ] Publishing: YouTube Shorts first, per [the plan](publishing-plan.md). Phase 0 needs the owner's Google Cloud project and approval for one private test upload.
+
 ## Deferred or optional
 
 - [ ] P6 Discord operations, deferred by owner.

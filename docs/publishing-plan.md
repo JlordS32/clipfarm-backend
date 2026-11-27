@@ -1,0 +1,134 @@
+# Publishing plan: YouTube Shorts from Night Studio
+
+Proposed 27 November 2026. Nothing here is implemented. The owner asked to start publishing work now, beginning with YouTube Shorts; other platforms use the same boundary later.
+
+## Goal
+
+- The owner connects a YouTube channel once from Settings by signing in with Google. No API key is pasted per upload, and the owner never handles tokens.
+- An approved clip revision can be published to that channel from the clip page or in bulk from the Gallery, with an editable title, description, tags and visibility. The upload is always the exact approved revision.
+- Uploads run in the background, survive restarts without creating duplicate videos, and report their state (queued, uploading, processing, published, failed) in Night Studio.
+- Every published video keeps the source creator and original stream link in its description.
+
+## Where it starts
+
+| Area | Today |
+|---|---|
+| Clips | Rendered revisions in `clip_revisions`; owner review is bound to an exact revision ID and artifact digest |
+| Credentials | Encrypted secret store with an allow-listed group per provider (`features/credentials`), write-only routes, provider checks before saving |
+| Background work | Separate scanner and worker processes with leases and heartbeats, supervised by `clipfarm start` |
+| Night Studio | Owner-session gateway with an allow-list of backend routes; clip review page, gallery with multi-select, Settings sections |
+| Provenance | Runs keep the source creator and original URL |
+
+## Verified facts
+
+From Google's documentation, 27 November 2026. No sign-in or upload was made.
+
+- Uploading uses `videos.insert` and always needs the channel owner's OAuth 2.0 consent; an API key cannot upload. There is no separate Shorts API: a vertical video of 60 seconds or less uploaded normally is classified as a Short, which every ClipFarm clip already is.
+- Uploads from unverified API projects created after 28 July 2020 are restricted to private viewing. Public uploads need the project to pass the YouTube API Services compliance audit. The audit belongs to the owner of the Google Cloud project, so one audit covers every user who signs in through that project.
+- Default quota is 10,000 units a day per project. Google's current quota page lists uploads in a separate bucket at 1 unit with a cap of 100 uploads a day; older material says 1,600 units. Phase 0 confirms the figure on the project.
+- `youtube.upload` is a sensitive scope: until Google verifies the OAuth app, other users see an "unverified app" warning and, while the app is in Testing, refresh tokens expire after 7 days.
+
+Sources: [videos.insert](https://developers.google.com/youtube/v3/docs/videos/insert), [quota and compliance audits](https://developers.google.com/youtube/data/guides/quota_and_compliance_audits), [quota costs](https://developers.google.com/youtube/v3/determine_quota_cost).
+
+## Design
+
+### Feature boundary
+
+A new `features/publishing` package owns connections, publications and the publisher contract. Other features import only its public API.
+
+```text
+Publisher (protocol)
+  connect_url(state, verifier) -> URL          # start of the provider's sign-in
+  complete(code, verifier) -> Connection        # exchange, plus the channel it signed in
+  start_upload(connection, file, metadata) -> UploadSession
+  resume(session) -> UploadProgress             # bytes the provider holds, or the finished video ID
+  status(connection, video_id) -> VideoStatus   # privacy actually applied, processing state
+  revoke(connection)
+```
+
+`YouTubePublisher` is the first implementation. It uses `httpx` (already a dependency) against the documented REST and resumable-upload protocols, not the Google client libraries, so the dependency surface stays small and every request is testable with a stub transport. TikTok or Instagram later add another `Publisher` without changing the queue or Night Studio.
+
+### Connecting a channel
+
+- **OAuth client.** For now the owner creates a Google Cloud project with a Desktop OAuth client and pastes its client ID and secret once in Settings → Keys, as a new `youtube` secret group, checked by fetching Google's discovery document. If ClipFarm later becomes a hosted service, it ships its own audited client and this step disappears for users; the design keeps the client behind the same group.
+- **Flow.** Authorization code with PKCE and a single-use `state`, scopes `youtube.upload` (upload) and `youtube.readonly` (channel name, avatar and the privacy a video actually received). Night Studio starts the attempt, opens Google's page, and receives the redirect on its own loopback route (`/oauth/youtube/callback`), which forwards `code` and `state` to the backend. The backend exchanges them, reads the channel with `channels.list?mine=true` and stores the refresh token encrypted in the secret store as a managed value. Access tokens live only in memory.
+- **One channel per install** to start; the `publishing_channels` table allows more later. Disconnect calls Google's revoke endpoint, then deletes the stored token.
+- A refused or expired refresh token marks the channel `reconnect_required`; queued uploads wait and Night Studio shows a reconnect banner, the same way an editor sign-in wait does.
+
+### Publications
+
+A publication is one approved revision sent to one channel. Migration adds:
+
+| Table | Holds |
+|---|---|
+| `publishing_channels` | Provider, channel ID, title, avatar URL, state (`connected`, `reconnect_required`, `disconnected`), connected and checked times |
+| `publications` | Run, exact `revision_id` and artifact digest, channel, metadata JSON (title, description, tags, category, visibility, `selfDeclaredMadeForKids: false`), state, attempt and lease fields, idempotency key, provider video ID, applied visibility, error code, timestamps |
+
+States: `queued` → `uploading` → `processing` → `published`, plus `failed`, `cancelled` and `unconfirmed`. Rules:
+
+- Only an approved revision can be queued, and the publication is bound to that revision's digest: a later edit never changes what was published. Publishing the same revision to the same channel twice is refused unless the owner removes the first record.
+- A separate `clipfarm publisher` process claims publications with a lease and heartbeat, supervised by `clipfarm start` beside the scanner and worker. It never runs inside clip production, so an upload cannot delay rendering.
+- **No duplicate videos.** The resumable session URL is saved (encrypted, it is a capability) before any byte is sent. After a crash the publisher asks the session how many bytes it holds and continues, or learns the finished video ID. If the session has expired and the outcome is unknown, the publication becomes `unconfirmed`: Night Studio asks the owner to check the channel and mark it published or retry, mirroring unresolved editor requests. ClipFarm never silently uploads a second copy.
+- **Quota.** A per-channel daily count is kept against the configured cap (default 100). `quotaExceeded` or `uploadLimitExceeded` pauses that channel until the quota resets at midnight Pacific time and shows when uploads resume.
+- **Visibility.** After processing, the publisher reads the video's applied privacy. A video requested as public that comes back private is recorded as `private_locked`, and Night Studio explains that public uploads need the Google project's audit.
+
+### Metadata
+
+- Title from the revision's title (at most 100 characters), description from a Settings template, tags from the clip and the streamer profile, category Gaming (20), visibility default `private` until the owner changes the default.
+- The description always ends with an attribution line naming the source creator and original stream link, built from the run's provenance; the owner can edit the rest. `#Shorts` is optional in the template.
+- Metadata is owner input to a third party: lengths and characters are validated before queueing, and nothing from transcripts or chat is ever placed in it unreviewed.
+
+### API
+
+All routes behind the owner token; no response contains a token, session URL or client secret.
+
+| Route | Purpose |
+|---|---|
+| `GET /v1/publishing/channels` | Connected channels and their state, quota used today and when it resets |
+| `POST /v1/publishing/youtube/connect` | Start a sign-in attempt; returns the Google URL |
+| `POST /v1/publishing/youtube/callback` | Complete it with `code` and `state` |
+| `DELETE /v1/publishing/channels/{id}` | Revoke and disconnect |
+| `GET /v1/clips/{run_id}/publications` | Publications of one clip with progress |
+| `POST /v1/publications` | Queue approved revisions (one or many) with metadata; idempotency key required |
+| `POST /v1/publications/{id}/retry`, `/cancel`, `/confirm` | Retry a failed upload, cancel a queued one, resolve an `unconfirmed` one |
+
+Dashboard events (`publication_queued`, `publication_published`, `publication_failed`, `channel_reconnect_required`) drive toasts and live updates.
+
+### Night Studio
+
+Built with the app-screen rules used elsewhere (one accent, quiet chrome, plain-language states), checked at desktop and phone width.
+
+- **Settings → Publishing:** connect YouTube, the connected channel as its avatar and name, daily uploads used, default visibility, description template with a live preview, and a plain note when uploads stay private because the Google project has not passed YouTube's audit.
+- **Clip page:** a Publish panel on approved revisions: the editable metadata, the attribution line shown read-only, Publish, then a progress line (Queued, Uploading 42%, Processing on YouTube, Published with a link to the Short).
+- **Gallery:** "Publish" in the multi-select bar for approved clips, one metadata template for all, and a small published mark on posters.
+- **Banners and toasts:** reconnect needed, daily limit reached with the reset time, an upload that needs the owner to confirm it.
+
+### Rights and responsibility
+
+ClipFarm clips other people's streams. Publishing them is the owner's decision and responsibility: Night Studio says so once on connect, every description credits the creator and links the stream, and nothing is published without an approved revision and an explicit Publish action. Automatic publishing is a separate later switch, not part of the first phases.
+
+### Security
+
+- PKCE and single-use `state` with a 10-minute expiry; the callback rejects a mismatched state.
+- Refresh tokens and upload session URLs are encrypted with the existing master key and never returned, logged or placed in a child process environment.
+- Minimal scopes; the client secret is write-only like other keys; revoke on disconnect.
+- The gateway allow-list adds only the routes above; its logs never record query strings of the callback.
+
+## Phases
+
+Each phase is its own verified commit, with API, schema and setup docs updated in the same unit.
+
+| Phase | Work | Acceptance |
+|---|---|---|
+| 0. Gates | Owner creates a Google Cloud project, enables the YouTube Data API, creates a Desktop OAuth client, adds the owner as a test user. Verify the loopback sign-in, `channels.list`, the upload quota figure and one private test upload with owner approval | A dated record in `docs/` of each answer |
+| 1. Connection | `youtube` secret group, sign-in attempts with PKCE, callback, channel record, revoke, reconnect state | Stub-transport tests for exchange, refresh, refusal and revoke; one real sign-in with approval |
+| 2. Publications | Migration, queue, `clipfarm publisher` with leases, resumable upload with resume and `unconfirmed`, quota pause, applied-visibility check, events | Tests with a stub transport for chunking, crash resume, expired session, quota and duplicate refusal; one private real upload with approval |
+| 3. Night Studio | Settings section, clip Publish panel, gallery bulk publish, banners | Browser tests against fixture publishing routes; screenshots at 1440 and 390 |
+| 4. Later | Scheduled publishing (`publishAt`), auto-publish on approval behind a switch, more channels, other platforms | Separate proposals |
+
+## Open questions
+
+1. Keep the owner's own Google project (each install audits its own) or move to one ClipFarm-owned, audited client before other users publish?
+2. Default description template and whether `#Shorts` is included by default.
+3. Should a published clip be locked against deletion in ClipFarm, or only warn that the YouTube video stays up?
+4. Daily cap default: Google's 100 uploads, or lower to stay inside YouTube's own per-channel upload limits.
