@@ -11,6 +11,7 @@ from support.postgres import IsolatedSchema, requires_postgres
 
 from clip_factory.features.credentials import SecretStore
 from clip_factory.features.publishing import (
+    ChannelDefaults,
     OAuthClient,
     PublicationRunner,
     PublishingService,
@@ -231,7 +232,7 @@ class PublishingTests(unittest.TestCase):
 
     # Queueing
 
-    def test_only_the_approved_revision_is_queued_with_the_credit_line(self) -> None:
+    def test_only_the_approved_revision_is_queued_as_the_owner_wrote_it(self) -> None:
         channel_id = self.connect()
         with self.assertRaisesRegex(ValueError, "approved version"):
             self.queue(channel_id, revision_id=self.revision + 1)
@@ -239,14 +240,52 @@ class PublishingTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Approve this clip"):
             self.queue(channel_id, run_id="run-2")
         publication = self.queue(channel_id)
-        self.assertTrue(
-            publication["metadata"]["description"].endswith(
-                "GTA RP\n\nClip from Behzinga's stream: https://twitch.tv/v/1"
-            )
-        )
+        # Nothing is added after the owner submits, as YouTube's policies require.
+        self.assertEqual(publication["metadata"]["description"], "GTA RP")
         self.assertEqual(self.queue(channel_id)["id"], publication["id"])
         with self.assertRaisesRegex(ValueError, "already published or queued"):
             self.queue(channel_id, idempotency_key="request-2")
+
+    def test_the_draft_uses_the_editors_caption_hashtags_and_tags_with_the_credit(self) -> None:
+        with self.db.connection() as connection:
+            connection.execute(
+                "INSERT INTO streamer_profiles(id,name,name_key) VALUES('p1','Behzinga','behzinga')"
+            )
+            connection.execute("UPDATE runs SET profile_id='p1' WHERE id='run-1'")
+            connection.execute(
+                "UPDATE clip_revisions SET decision=decision || %s WHERE id=%s",
+                (
+                    Jsonb(
+                        {
+                            "caption": "Kai mistimes the heist getaway <again>.",
+                            "tags": ["GTA RP", "#heist", "gta rp", "Behzinga", "x" * 120],
+                            "hashtags": ["#GTARP", "heist fail", "clips", "extra"],
+                        }
+                    ),
+                    self.revision,
+                ),
+            )
+        channel_id = self.connect()
+        self.service.update_channel(channel_id, ChannelDefaults(tags=("gaming",)), None)
+        metadata = self.service.draft("run-1")["drafts"][0]["metadata"]
+        self.assertEqual(
+            metadata["description"],
+            "Kai mistimes the heist getaway again.\n\n#GTARP #heistfail #clips\n\n"
+            "Clip from Behzinga's stream: https://twitch.tv/v/1",
+        )
+        # Owner defaults first, then the streamer, then the editor's, without repeats and within YouTube's limits.
+        self.assertEqual(metadata["tags"][:4], ["gaming", "Behzinga", "GTA RP", "heist"])
+        self.assertEqual(len(metadata["tags"][-1]), 100)
+        VideoMetadata.model_validate(metadata)
+
+    def test_a_clip_without_an_editor_caption_falls_back_to_its_title(self) -> None:
+        channel_id = self.connect()
+        description = self.service.draft("run-1")["drafts"][0]["metadata"]["description"]
+        self.assertEqual(
+            description,
+            "The heist goes wrong\n\nClip from Behzinga's stream: https://twitch.tv/v/1",
+        )
+        self.assertTrue(channel_id)
 
     def test_a_second_channel_needs_an_explicit_choice(self) -> None:
         first = self.connect()

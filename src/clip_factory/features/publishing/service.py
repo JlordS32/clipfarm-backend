@@ -1,6 +1,7 @@
 import base64
 import hashlib
 import logging
+import re
 import secrets
 from collections.abc import Callable
 from datetime import UTC, datetime, time, timedelta
@@ -15,6 +16,9 @@ from clip_factory.infrastructure.logging import log_event
 
 from .contracts import (
     DESCRIPTION_MAXIMUM,
+    TAG_COUNT_MAXIMUM,
+    TAG_MAXIMUM,
+    TAGS_TOTAL_MAXIMUM,
     TITLE_MAXIMUM,
     ChannelDefaults,
     ClientMode,
@@ -29,6 +33,8 @@ from .store import PublishingStore, Row
 QUOTA_ZONE = ZoneInfo("America/Los_Angeles")
 ATTEMPT_LIFETIME = timedelta(minutes=10)
 UNCONFIRMED_SHOWN = 20
+# YouTube ignores every hashtag in a description that has too many; three is its guidance.
+HASHTAGS_SHOWN = 3
 CALLBACK_PATH = "/oauth/youtube/callback"
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 ClientResolver = Callable[[ClientMode], OAuthClient | None]
@@ -62,6 +68,36 @@ def _digest(value: str) -> str:
 def _owner_text(value: str) -> str:
     """Provenance shown inside a description, without characters YouTube refuses."""
     return value.replace("<", "").replace(">", "").strip()
+
+
+def suggested_tags(candidates: list[object]) -> list[str]:
+    """Tags in order of trust (the owner's defaults, the streamer, then the editor's), cleaned, without repeats
+    and cut to YouTube's limits so the form never opens with tags it would refuse."""
+    tags: list[str] = []
+    seen: set[str] = set()
+    total = 0
+    for candidate in candidates:
+        tag = " ".join(_owner_text(str(candidate)).replace("#", "").split())[:TAG_MAXIMUM]
+        if not tag or tag.lower() in seen:
+            continue
+        # YouTube counts a tag with a space as if it were quoted.
+        cost = len(tag) + (2 if " " in tag else 0) + (1 if tags else 0)
+        if len(tags) == TAG_COUNT_MAXIMUM or total + cost > TAGS_TOTAL_MAXIMUM:
+            break
+        tags.append(tag)
+        seen.add(tag.lower())
+        total += cost
+    return tags
+
+
+def hashtag_line(hashtags: object) -> str:
+    """Up to three hashtags as YouTube reads them: one word each, after a #."""
+    words: list[str] = []
+    for item in hashtags if isinstance(hashtags, list) else []:
+        word = re.sub(r"[^\w]", "", str(item))
+        if word and word.lower() not in {existing.lower() for existing in words}:
+            words.append(word)
+    return " ".join(f"#{word}" for word in words[:HASHTAGS_SHOWN])
 
 
 def attribution(creator: str | None, original_url: str | None) -> str:
@@ -186,16 +222,21 @@ class PublishingService:
         ]
         routed = self.store.routed_channel(source["profile_id"])
         title = (source["title"] or "").strip()[:TITLE_MAXIMUM] or "Clip"
+        credit = attribution(source["creator"], source["original_url"])
         drafts = []
         for channel in channels:
             defaults = ChannelDefaults.model_validate(channel["defaults"] or {})
+            body = self._description(defaults.description_template, source)
             drafts.append(
                 {
                     "channel_id": channel["id"],
                     "metadata": {
                         "title": _owner_text(title),
-                        "description": self._description(defaults.description_template, source),
-                        "tags": list(defaults.tags),
+                        # The credit is part of the description the owner edits, never added after they submit.
+                        "description": f"{body}\n\n{credit}" if body else credit,
+                        "tags": suggested_tags(
+                            [*defaults.tags, source["streamer"] or "", *source["tags"]]
+                        ),
                         "visibility": defaults.visibility,
                     },
                 }
@@ -205,7 +246,7 @@ class PublishingService:
             "run_id": run_id,
             "revision_id": source["revision_id"],
             "suggested_channel_id": routed,
-            "attribution": attribution(source["creator"], source["original_url"]),
+            "attribution": credit,
             "drafts": drafts,
             "channel_ids_used": sorted(
                 {
@@ -234,14 +275,9 @@ class PublishingService:
             raise ValueError("Connect this channel again before publishing to it")
         if not allow_other_channel and self.store.other_channels(revision_id, channel_id):
             raise ValueError("This clip is already going to another channel")
-        line = attribution(source["creator"], source["original_url"])
         try:
-            owner = VideoMetadata.model_validate(metadata)
-            # The attribution is always last and cannot be edited away.
-            description = f"{owner.description}\n\n{line}" if owner.description else line
-            if len(description) > DESCRIPTION_MAXIMUM:
-                raise ValueError("The description is too long once the credit line is added")
-            final = owner.model_copy(update={"description": description})
+            # Sent exactly as the owner left it: YouTube's policies forbid adding text after they submit.
+            final = VideoMetadata.model_validate(metadata)
         except ValidationError as error:
             first = error.errors()[0]
             raise ValueError(
@@ -341,12 +377,18 @@ class PublishingService:
 
     @staticmethod
     def _description(template: str, source: Row) -> str:
+        title = _owner_text(source["title"] or "")
         values = {
-            "title": _owner_text(source["title"] or ""),
+            # A clip made without the editor has no caption, so its title stands in.
+            "caption": _owner_text(source["caption"] or "") or title,
+            "hashtags": hashtag_line(source["hashtags"]),
+            "title": title,
             "creator": _owner_text(source["creator"] or ""),
             "source_url": _owner_text(source["original_url"] or ""),
         }
         text = template
         for name, value in values.items():
             text = text.replace("{" + name + "}", value)
-        return _owner_text(text)[: DESCRIPTION_MAXIMUM // 2]
+        # Placeholders that came out empty leave no run of blank lines behind.
+        text = re.sub(r"\n{3,}", "\n\n", _owner_text(text))
+        return text.strip()[: DESCRIPTION_MAXIMUM // 2]

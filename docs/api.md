@@ -501,13 +501,15 @@ Approved clips are uploaded to connected YouTube channels by a separate `publish
 
 `POST /v1/publishing/youtube/callback` takes `{"code", "state"}` from Google's redirect. An unknown, used or expired state returns 409. The backend exchanges the code, requires the `youtube.upload` scope and a refresh token, reads the channel with `channels.list?mine=true`, and stores the refresh token encrypted. Connecting a channel again updates the same record.
 
-`POST /v1/publishing/channels/{id}` takes any of `defaults` (`{"visibility": "private" | "unlisted" | "public", "description_template", "tags"}`) and `profile_ids`. A streamer routes to one channel: listing it here moves it from any other. `{title}`, `{creator}` and `{source_url}` in the template are filled in.
+`POST /v1/publishing/channels/{id}` takes any of `defaults` (`{"visibility": "private" | "unlisted" | "public", "description_template", "tags"}`) and `profile_ids`. A streamer routes to one channel: listing it here moves it from any other. `{caption}` (the editor's description of the clip, or its title when the editor was off), `{hashtags}` (the editor's hashtags, at most three), `{title}`, `{creator}` and `{source_url}` in the template are filled in. The default template is `{caption}`, a blank line and `{hashtags}`.
 
 `DELETE /v1/publishing/channels/{id}` asks Google to revoke the token, deletes the stored copy whatever Google answers, cancels uploads that had not started and removes its routing. The channel stays listed as `disconnected`, because its publications refer to it.
 
 ### Publications
 
 `GET /v1/clips/{run_id}/publish-draft` returns `revision_id` (the approved revision), `suggested_channel_id` (from routing, or null), `attribution` (the credit line), `drafts` (per connected channel: `channel_id` and `metadata` built from its defaults) and `channel_ids_used` (channels that already have this revision). A clip without an approved revision returns 409.
+
+A draft's description is the channel's template followed by the credit line, all editable. Its tags are, in order and without repeats, the channel's default tags, the streamer profile's name and the tags the editor suggested, cleaned (no `#`, `<` or `>`) and cut to YouTube's limits. The editor suggests `tags` and `hashtags` in the same call that chooses the cut, as part of its decision; decisions made before that have none.
 
 `POST /v1/publications` takes:
 
@@ -521,7 +523,7 @@ It returns `{"queued": [...], "refused": [{"run_id", "reason"}]}`. With one item
 
 - Only the clip's approved revision can be queued, and the publication keeps that revision's artifact digest, so a later edit never changes what is uploaded.
 - Metadata follows YouTube's limits: title 1-100 characters, description up to 5000, at most 30 tags adding up to 500 characters, no `<` or `>`. Category is Gaming (20) and the video is declared not made for kids.
-- The credit line (`Clip from <creator>'s stream: <original URL>`) is always appended to the description.
+- The metadata is uploaded exactly as sent: nothing is added to the description after the owner submits it, as YouTube's developer policies require. The draft places the credit line (`Clip from <creator>'s stream: <original URL>`) in the description for the owner to keep.
 - The same revision goes to the same channel once (a cancelled publication does not count). Sending it to a second channel needs `allow_other_channel: true`, because YouTube's reused-content policy targets networks posting the same clips.
 - Each item's key is `<idempotency_key>:<run_id>:<channel_id>`; repeating a request returns the existing publication.
 

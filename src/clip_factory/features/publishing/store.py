@@ -194,8 +194,13 @@ class PublishingStore:
                 "SELECT r.id AS run_id,r.profile_id,r.approved_revision_id,"
                 "r.source_metadata->'credit'->>'creator' AS creator,"
                 "r.source_metadata->'credit'->>'original_url' AS original_url,"
-                "c.id AS revision_id,c.artifact_id,c.decision->>'title' AS title "
+                "c.id AS revision_id,c.artifact_id,c.decision->>'title' AS title,"
+                "c.decision->>'caption' AS caption,"
+                "COALESCE(c.decision->'tags','[]') AS tags,"
+                "COALESCE(c.decision->'hashtags','[]') AS hashtags,"
+                "p.name AS streamer "
                 "FROM runs r LEFT JOIN clip_revisions c ON c.id=r.approved_revision_id "
+                "LEFT JOIN streamer_profiles p ON p.id=r.profile_id "
                 "WHERE r.id=%s AND r.deleted_at IS NULL AND r.clip_deleted_at IS NULL",
                 (run_id,),
             ).fetchone()

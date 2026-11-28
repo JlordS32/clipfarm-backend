@@ -105,7 +105,7 @@ class ClaudeAgentTests(unittest.TestCase):
             patch.object(agent, "run_editorial", side_effect=cli_fixture),
         ):
             decision = execution.select(self.packet, str(self.root))
-            self.assertEqual(decision.model_dump(), DECISION)
+            self.assertEqual(decision.model_dump(), {**DECISION, "tags": [], "hashtags": []})
             self.assertEqual(
                 execution.assess(self.packet, decision, str(self.root)).model_dump(), assessment
             )

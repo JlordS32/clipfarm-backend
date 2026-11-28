@@ -70,8 +70,8 @@ class ChannelDefaults(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     visibility: Visibility = "private"
-    # {title}, {creator} and {source_url} are filled in; the attribution line is always added after it.
-    description_template: str = Field(default="{title}", max_length=2000)
+    # {caption}, {hashtags}, {title}, {creator} and {source_url} are filled in; the credit line follows it.
+    description_template: str = Field(default="{caption}\n\n{hashtags}", max_length=2000)
     tags: tuple[str, ...] = Field(default=(), max_length=TAG_COUNT_MAXIMUM)
 
 

@@ -1,6 +1,7 @@
 from typing import Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic.config import JsonDict
 
 from clip_factory.features.processing import FRAMED_LAYOUTS, ClipLayout, FramingPlan
 
@@ -42,8 +43,25 @@ class EvidencePacket(BaseModel):
         return self
 
 
+# Publishing suggestions the editor makes alongside its cut; the owner edits them before anything is uploaded.
+MAXIMUM_SUGGESTED_TAGS = 12
+MAXIMUM_SUGGESTED_HASHTAGS = 3
+SUGGESTION_LENGTH = 40
+
+
+def _every_field_required(schema: JsonDict) -> None:
+    """Structured output requires every property listed as required, so fields with defaults (for decisions
+    saved before they existed) are required in what the model is asked for, and carry no default there."""
+    properties = schema.get("properties")
+    if isinstance(properties, dict):
+        schema["required"] = list(properties)
+        for value in properties.values():
+            if isinstance(value, dict):
+                value.pop("default", None)
+
+
 class Decision(BaseModel):
-    model_config = ConfigDict(extra="forbid", strict=True)
+    model_config = ConfigDict(extra="forbid", strict=True, json_schema_extra=_every_field_required)
     packet_id: str
     disposition: Literal["keep", "reject", "needs_review"]
     reason: str = Field(min_length=1, max_length=1000)
@@ -54,6 +72,8 @@ class Decision(BaseModel):
     layout: ClipLayout
     evidence_ids: list[str]
     concerns: list[str]
+    tags: list[str] = Field(default_factory=list, max_length=MAXIMUM_SUGGESTED_TAGS)
+    hashtags: list[str] = Field(default_factory=list, max_length=MAXIMUM_SUGGESTED_HASHTAGS)
 
 
 class PreviewAssessment(BaseModel):
