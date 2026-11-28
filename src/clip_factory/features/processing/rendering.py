@@ -2,6 +2,8 @@ import subprocess
 from pathlib import Path
 from typing import Protocol
 
+from clip_factory.infrastructure.cpu import media_threads
+
 from .captions import build_captions
 from .custom_layouts import CUSTOM_LAYOUT, CustomLayoutSpec, Typography, custom_render_filter
 from .evidence import Transcript
@@ -86,6 +88,8 @@ class FFmpegRenderer:
                 "libx264",
                 "-preset",
                 "fast",
+                "-threads",
+                str(media_threads()),
                 "-crf",
                 "23",
                 "-r",

@@ -12,6 +12,8 @@ import numpy as np
 from filelock import FileLock
 from pydantic import BaseModel, ConfigDict, Field
 
+from clip_factory.infrastructure.cpu import media_threads
+
 FRAME_SAMPLER_ID = "ffmpeg-observed-pts-v1"
 WHISPER_TRANSCRIBER_ID = "whisper-small-cpu-int8-v1"
 FRAME_TIME_BASE = re.compile(r"\[Parsed_showinfo_\d+ @ [^]]+\] config in time_base: (\d+)/(\d+)")
@@ -54,7 +56,9 @@ class WhisperTranscriber:
             if saved.exists():
                 return Transcript.model_validate_json(saved.read_text(encoding="utf-8"))
         if self._model is None:
-            self._model = WhisperModel(self.model_name, device="cpu", compute_type="int8")
+            self._model = WhisperModel(
+                self.model_name, device="cpu", compute_type="int8", cpu_threads=media_threads()
+            )
         with tempfile.TemporaryDirectory(prefix=f"{key}-", dir=cache) as scratch:
             return self._transcribe_uncached(source, saved, Path(scratch), digest, producer)
 

@@ -4,6 +4,7 @@ import tempfile
 from pathlib import Path
 
 from clip_factory.features.processing import inspect_media
+from clip_factory.infrastructure.cpu import media_threads
 from clip_factory.infrastructure.logging import log_event
 from clip_factory.limits import SOURCE_WINDOW_MAX_MS
 
@@ -63,6 +64,8 @@ def materialize_window(
             "libx264",
             "-preset",
             "veryfast",
+            "-threads",
+            str(media_threads()),
             "-c:a",
             "aac",
             "-movflags",

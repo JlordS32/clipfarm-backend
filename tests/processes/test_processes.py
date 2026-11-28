@@ -106,7 +106,7 @@ class SupervisorTests(unittest.TestCase):
             [spec.command[-3:] for spec in specs],
             [
                 ["-m", "clip_factory.app.commands.service", role]
-                for role in ("scanner", "worker", "worker")
+                for role in ("scanner", "publisher", "worker", "worker")
             ],
         )
 

@@ -4,6 +4,8 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from clip_factory.infrastructure.cpu import background_priority
+
 POLL_SECONDS = 1.0
 RESTART_INITIAL_SECONDS = 2.0
 RESTART_MAXIMUM_SECONDS = 60.0
@@ -21,7 +23,9 @@ Containment = Callable[[int], None]
 
 
 def _launch(command: list[str], environment: dict[str, str] | None) -> subprocess.Popen[bytes]:
-    return subprocess.Popen(command, env=environment)
+    # Scanner, workers and publisher run below normal priority, and so does every encoder they start, so a long
+    # render never starves the desktop.
+    return subprocess.Popen(command, env=environment, **background_priority())
 
 
 @dataclass(frozen=True)

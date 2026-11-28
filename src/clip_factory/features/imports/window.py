@@ -4,6 +4,7 @@ from urllib.parse import urlsplit
 
 from clip_factory.features.processing import inspect_media
 from clip_factory.features.providers import resolve_recording
+from clip_factory.infrastructure.cpu import media_threads
 from clip_factory.limits import SOURCE_WINDOW_MAX_MS
 
 from .sources import SourceCredit
@@ -124,6 +125,8 @@ def transfer_window(
         "libx264",
         "-preset",
         "veryfast",
+        "-threads",
+        str(media_threads()),
         "-pix_fmt",
         "yuv420p",
         "-c:a",
