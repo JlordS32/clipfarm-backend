@@ -12,6 +12,7 @@ from .contracts import (
     FramingPlan,
     NormalizedRectangle,
 )
+from .opencv import opencv
 from .policy import DEFAULT_FRAMING_POLICY, FramingPolicy
 from .webcam_box import Box, Face, Image, border_strength, grow_box, snap_box, stable_face
 
@@ -176,7 +177,7 @@ class WebcamBoxFramingEstimator:
 
     @staticmethod
     def _read(path: Path, width: int, height: int) -> Image | None:
-        import cv2
+        cv2 = opencv()
 
         image = cv2.imread(str(path))
         if image is None:

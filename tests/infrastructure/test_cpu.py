@@ -3,7 +3,12 @@ import sys
 import unittest
 from unittest.mock import patch
 
-from clip_factory.infrastructure.cpu import MEDIA_THREADS_ENV, background_priority, media_threads
+from clip_factory.infrastructure.cpu import (
+    MEDIA_THREADS_ENV,
+    background_priority,
+    media_threads,
+    thread_limits,
+)
 
 
 class MediaThreadTests(unittest.TestCase):
@@ -17,6 +22,13 @@ class MediaThreadTests(unittest.TestCase):
             self.assertEqual(media_threads(), 2)
         with patch.dict(os.environ, {MEDIA_THREADS_ENV: "4"}):
             self.assertEqual(media_threads(), 4)
+
+    def test_numeric_libraries_share_the_budget_unless_already_set(self) -> None:
+        with patch.dict(os.environ, {MEDIA_THREADS_ENV: "6"}):
+            limits = thread_limits({"OMP_NUM_THREADS": "2", "PATH": "x"})
+        self.assertEqual(limits["OMP_NUM_THREADS"], "2")
+        self.assertEqual(limits["OPENBLAS_NUM_THREADS"], "6")
+        self.assertEqual(limits["PATH"], "x")
 
     def test_a_bad_setting_is_refused(self) -> None:
         for value in ("0", "65", "many"):

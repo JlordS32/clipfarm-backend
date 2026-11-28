@@ -40,6 +40,7 @@ from clip_factory.features.storage import (
     RetentionPolicy,
     cleanup_artifacts,
 )
+from clip_factory.infrastructure.cpu import thread_limits
 from clip_factory.infrastructure.database import Database
 from clip_factory.infrastructure.logging import configure_logging, log_event
 
@@ -74,7 +75,7 @@ INTERRUPTED_EXIT_CODE = 130
 
 
 def background_processes(workers: int) -> list[ChildSpec]:
-    environment = dict(os.environ)
+    environment = thread_limits(dict(os.environ))
     # Launch the base interpreter directly so stopping a child cannot orphan a venv redirector.
     python = stage_python(environment)
     module = "clip_factory.app.commands.service"

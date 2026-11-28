@@ -32,6 +32,21 @@ def media_threads() -> int:
     return threads
 
 
+# Numeric libraries (numpy's BLAS, OpenMP code) read these at start-up and otherwise use every core.
+LIBRARY_THREAD_VARIABLES = (
+    "OMP_NUM_THREADS",
+    "OPENBLAS_NUM_THREADS",
+    "MKL_NUM_THREADS",
+    "NUMEXPR_NUM_THREADS",
+)
+
+
+def thread_limits(environment: dict[str, str]) -> dict[str, str]:
+    """The environment with numeric libraries held to the media thread budget, unless the owner set them."""
+    threads = str(media_threads())
+    return {**{name: threads for name in LIBRARY_THREAD_VARIABLES}, **environment}
+
+
 def background_priority() -> dict[str, Any]:
     """Popen options that start a process below normal priority. Its children inherit the lower priority."""
     if sys.platform == "win32":

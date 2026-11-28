@@ -8,6 +8,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from .contracts import FaceDetectionUnavailable
+from .opencv import opencv
 
 # YuNet face detector from the OpenCV Model Zoo (MIT License; see THIRD_PARTY_NOTICES.md). It is downloaded once into
 # an ignored model cache and pinned by digest, never committed.
@@ -53,7 +54,7 @@ class YuNetFaces:
     """Faces in BGR frames as (x, y, width, height) in the frame's own pixels."""
 
     def __init__(self, score_threshold: float = 0.7, nms_threshold: float = 0.3) -> None:
-        import cv2
+        cv2 = opencv()
 
         self._detector = cv2.FaceDetectorYN.create(
             str(ensure_yunet_model()), "", (320, 320), score_threshold, nms_threshold, 5000

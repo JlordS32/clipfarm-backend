@@ -7,6 +7,8 @@ from dataclasses import dataclass
 import numpy as np
 from numpy.typing import NDArray
 
+from .opencv import opencv
+
 Image = NDArray[np.uint8]
 Box = tuple[int, int, int, int]  # left, top, right, bottom in analysis pixels
 Face = tuple[float, float, float, float]  # x, y, width, height in analysis pixels
@@ -55,7 +57,7 @@ def _static_gradients(
     grays: Sequence[NDArray[np.float32]],
 ) -> tuple[NDArray[np.float32], NDArray[np.float32]]:
     """Median over frames of each frame's gradient magnitude: only edges that never move survive."""
-    import cv2
+    cv2 = opencv()
 
     horizontal, vertical = [], []
     for gray in grays:
@@ -87,7 +89,7 @@ def _longest_run(mask: NDArray[np.bool_]) -> int:
 def grow_box(frames: Sequence[Image], face: Face) -> WebcamBox | None:
     """Expand from the face to the strongest long static straight line on each side; a side with no line but within
     reach of the frame edge is docked to it. Returns None unless all four sides are placed."""
-    import cv2
+    cv2 = opencv()
 
     height, width = frames[0].shape[:2]
     grays = [cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY).astype(np.float32) for frame in frames]
@@ -234,7 +236,7 @@ def _edge_profile(
 def snap_box(frames: Sequence[Image], box: Box, face: Face | None) -> Box:
     """Move each inner side onto the real border (centre of the strongest plateau nearest the face), then a couple of
     pixels inside so no sliver of gameplay remains. Sides docked to the frame edge stay put."""
-    import cv2
+    cv2 = opencv()
 
     height, width = frames[0].shape[:2]
     left, top, right, bottom = box

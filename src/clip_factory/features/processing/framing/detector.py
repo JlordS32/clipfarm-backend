@@ -1,6 +1,7 @@
 from pathlib import Path
 
 from .contracts import FaceDetections, FaceDetectionUnavailable, NormalizedRectangle, PixelRectangle
+from .opencv import opencv
 from .policy import DEFAULT_FRAMING_POLICY, HAAR_CLASSIFIER_FILENAME, FramingPolicy
 
 
@@ -9,7 +10,7 @@ class HaarFaceDetector:
         self.policy = policy
 
     def detect(self, image: Path) -> FaceDetections:
-        import cv2
+        cv2 = opencv()
         from cv2.data import haarcascades
 
         if image.stat().st_size > self.policy.maximum_image_bytes:
