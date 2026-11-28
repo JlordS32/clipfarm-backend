@@ -177,6 +177,8 @@ Every clip of a recording shares one webcam box unless a clip has its own (see o
 
 Model identifiers in every request match `^[A-Za-z0-9][A-Za-z0-9._:/-]{0,159}$`. API models carry the `api:<provider>/` namespace, so they are never mistaken for a subscription CLI model. Saving an API model as `default_model` returns 409 unless its key is saved and its last check listed that model. API models are billed per token to the owner's key and are never used as a fallback for a subscription.
 
+The model `as-picked` means no AI editor for that scan, time-range import or rescan, whatever the AI editor switch says: its picks render exactly as chosen, with no editor call at any stage (no selection, assessment or recording name). Such runs wait on no editor, so they are not counted in `waiting_runs` and are never moved by `move-waiting-runs`. When a pick has nothing sampled to cut from, it stops for the owner's review instead of asking an editor.
+
 | `operational` field | Meaning | Bounds |
 |---|---|---|
 | `editorial_enabled` | Whether select/assess stages may call the editorial model | boolean |

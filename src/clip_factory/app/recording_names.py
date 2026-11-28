@@ -16,6 +16,7 @@ from clip_factory.features.jobs import JobQueue
 from clip_factory.features.scans import ScanStore
 from clip_factory.infrastructure.database import Database
 from clip_factory.infrastructure.logging import log_event
+from clip_factory.limits import NO_EDITOR_MODEL
 
 from .components import provider_for_runtime
 
@@ -71,6 +72,8 @@ def name_finished_recording(database: Database, settings: ServiceSettings, scan_
         or scan["state"] not in NAMED_STATES
         or scan["name_origin"] not in (None, "stream")
         or not scan["candidates"]
+        # A recording scanned with no AI editor is never sent to one, not even for its name.
+        or scan["model"] == NO_EDITOR_MODEL
     ):
         return
     model, runtime, provider = default_editor(current)

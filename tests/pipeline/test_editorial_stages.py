@@ -43,7 +43,9 @@ class EditorialStageTests(unittest.TestCase):
             self.addCleanup(item.stop)
         self.addCleanup(self.folder.cleanup)
 
-    def actions(self, context: dict[str, Any], *, enabled: bool = True) -> StageActions:
+    def actions(
+        self, context: dict[str, Any], *, enabled: bool = True, model: str = "m"
+    ) -> StageActions:
         root = Path(self.folder.name)
         settings = SimpleNamespace(
             editorial_enabled=enabled, artifact_root=root / "artifacts", storage_limit_bytes=1 << 30
@@ -52,7 +54,7 @@ class EditorialStageTests(unittest.TestCase):
             "id": "run",
             "lease_token": "lease",
             "context": context,
-            "snapshot": {"model": "m"},
+            "snapshot": {"model": model},
             # A live capture run: with the editor off it waits instead of rendering as picked.
             "source_metadata": {"capture_context": {"session_id": "s"}},
         }
@@ -104,6 +106,19 @@ class EditorialStageTests(unittest.TestCase):
             ),
             (2_000, "needs_review", "Unclear."),
         )
+
+    def test_a_clip_made_with_no_editor_never_calls_one_even_when_the_editor_is_on(self) -> None:
+        actions = self.actions({"packet_artifact_id": "a"}, model="as-picked")
+        # A pick made from a recording, not live capture, so it can render as picked.
+        actions.claim["source_metadata"] = {}
+        picked = {"decision": decision("keep").model_dump(), "disposition": "keep"}
+        with patch.object(actions, "_as_picked", return_value=picked):
+            self.assertEqual(actions.select(), (picked, "render"))
+        with patch.object(actions, "_as_picked", return_value=None):
+            result, next_stage = actions.select()
+        self.assertEqual((result["disposition"], next_stage), ("needs_review", None))
+        self.create_agent.assert_not_called()
+        self.queue.reserve_invocation.assert_not_called()
 
     def test_an_exhausted_budget_asks_for_review_without_calling_the_model(self) -> None:
         self.queue.reserve_invocation.side_effect = InvocationBudgetExhausted("spent")

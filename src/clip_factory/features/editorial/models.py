@@ -1,6 +1,8 @@
 import re
 from dataclasses import dataclass
 
+from clip_factory.limits import NO_EDITOR_MODEL
+
 from .providers.codex.policy import RUNTIME_POLICY_VERSION
 
 # Shared by every request that names an editorial model. API models carry a provider namespace,
@@ -90,6 +92,9 @@ def anthropic_api_model(model: str) -> str | None:
 
 
 def editorial_runtime_for_model(model: str, configured_runtime: str) -> str:
+    # A run with no editor never reaches an editorial stage, so it simply belongs to the configured editor.
+    if model == NO_EDITOR_MODEL:
+        return configured_runtime
     found = api_model(model)
     if found is not None:
         return found[0].runtime

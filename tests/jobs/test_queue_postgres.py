@@ -179,19 +179,32 @@ class PostgresQueueTests(unittest.TestCase):
         self.queue.reserve_invocation(job["id"], job["lease_token"], "codex-work")
         self.queue.fail(job["id"], job["lease_token"], "waiting_quota", {})
         queued = self.submit(source="second", editorial_runtime="codex-v1", model="codex-model")
+        # A clip made with no AI editor waits on no editor: never counted or moved.
+        unedited = self.submit(source="third", editorial_runtime="codex-v1", model="as-picked")
         with self.assertRaises(ValueError):
             self.queue.move_waiting_runs("codex", "codex", "codex-v1", "codex-model")
 
         self.assertEqual(self.queue.account_statuses()["codex"]["waiting_runs"], 2)
         result = self.queue.move_waiting_runs("codex", "other", "other-v1", "other-model")
         self.assertEqual(result, {"moved": 2, "provider": "other"})
-        waiting_counts = {name: row["waiting_runs"] for name, row in self.queue.account_statuses().items()}
+        waiting_counts = {
+            name: row["waiting_runs"] for name, row in self.queue.account_statuses().items()
+        }
         self.assertEqual((waiting_counts["codex"], waiting_counts["other"]), (0, 2))
         for run_id in (waiting["id"], queued["id"]):
             run = self.queue.get_run(run_id)
             assert run is not None
             self.assertEqual(run["editorial_provider"], "other")
             self.assertEqual(run["state"], "queued")
+        kept = self.queue.get_run(unedited["id"])
+        assert kept is not None
+        self.assertEqual(
+            (kept["editorial_provider"], kept["snapshot"]["model"]), ("codex", "as-picked")
+        )
+        self.queue.cancel(unedited["id"])
+        for run_id in (waiting["id"], queued["id"]):
+            run = self.queue.get_run(run_id)
+            assert run is not None
             self.assertEqual(
                 (run["snapshot"]["editorial_runtime"], run["snapshot"]["model"]),
                 ("other-v1", "other-model"),

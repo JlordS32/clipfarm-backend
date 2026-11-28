@@ -1,6 +1,7 @@
 from psycopg.types.json import Jsonb
 
 from clip_factory.infrastructure.database import Database
+from clip_factory.limits import NO_EDITOR_MODEL
 
 from .records import Row, lock_admission, record_event
 
@@ -20,6 +21,8 @@ def move_waiting_runs(
         lock_admission(connection)
         runs = connection.execute(
             "SELECT r.id, r.snapshot FROM runs r WHERE r.editorial_provider=%s AND r.deleted_at IS NULL "
+            # Runs made without an editor wait on none, so they stay as they are.
+            f"AND r.snapshot->>'model' IS DISTINCT FROM '{NO_EDITOR_MODEL}' "
             "AND r.state=ANY(%s::text[]) AND NOT EXISTS (SELECT 1 FROM invocations i JOIN jobs j ON j.id=i.job_id "
             "WHERE j.run_id=r.id AND i.state IN ('reserved','ambiguous','completed')) FOR UPDATE",
             (from_provider, list(MOVABLE_RUN_STATES)),

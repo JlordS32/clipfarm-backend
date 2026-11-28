@@ -1,4 +1,5 @@
 from clip_factory.infrastructure.database import Database
+from clip_factory.limits import NO_EDITOR_MODEL
 
 from .errors import InvocationBudgetExhausted, InvocationSlotOccupied, ModelAccountUnavailable
 from .leases import owned
@@ -95,7 +96,8 @@ def account_statuses(db: Database) -> dict[str, Row]:
             "WHERE provider=a.provider AND state='ambiguous') AS unresolved_invocations, "
             # Clip jobs still bound to this editor, so a paused editor nobody chose can stay out of sight.
             "(SELECT count(*) FROM runs WHERE editorial_provider=a.provider AND deleted_at IS NULL "
-            "AND state IN ('queued','running','waiting_quota','auth_required','blocked')) AS waiting_runs "
+            "AND state IN ('queued','running','waiting_quota','auth_required','blocked') "
+            f"AND snapshot->>'model' IS DISTINCT FROM '{NO_EDITOR_MODEL}') AS waiting_runs "
             "FROM account_state a ORDER BY a.provider"
         ).fetchall()
         return {row["provider"]: row for row in rows}

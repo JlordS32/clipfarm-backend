@@ -13,6 +13,7 @@ SCAN = {
     "state": "ready",
     "name": "IM BACK!! 24hr GTA RP - day 3 !discord !merch",
     "name_origin": "stream",
+    "model": "gpt-5.6-sol",
     "creator": "Behzinga",
     "duration_ms": 9_000_000,
     "candidates": [
@@ -91,6 +92,9 @@ class RecordingNameTests(unittest.TestCase):
         self.store.get.return_value = {**SCAN, "name_origin": "owner"}
         self.run_naming()
         self.store.get.return_value = {**SCAN, "state": "scanning"}
+        self.run_naming()
+        # Scanned with no AI editor: not even the name goes to one.
+        self.store.get.return_value = {**SCAN, "model": "as-picked"}
         self.run_naming()
         self.agent.name_recording.assert_not_called()
 

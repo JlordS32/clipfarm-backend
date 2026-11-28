@@ -60,6 +60,7 @@ from clip_factory.features.processing import (
 from clip_factory.features.scans import recording_clip_layout, recording_display_name
 from clip_factory.features.storage import FilesystemArtifactStore
 from clip_factory.infrastructure.logging import log_event
+from clip_factory.limits import NO_EDITOR_MODEL
 
 logger = logging.getLogger(__name__)
 
@@ -92,7 +93,7 @@ class StageActions:
         result, next_stage = actions[self.claim["stage"]]()
         return {"result": result, "artifacts": self.artifacts.registered, "next_stage": next_stage}
 
-    def prepare(self) -> tuple[dict[str, Any], str]:
+    def prepare(self) -> tuple[dict[str, Any], str | None]:
         metadata = self.claim["source_metadata"]
         store = self.artifacts.store
         fetched: dict[str, Any] = {}
@@ -169,15 +170,23 @@ class StageActions:
         if self._renders_as_picked() and (picked := self._as_picked(prepared.packet)) is not None:
             result.update(picked)
             return result, "render"
+        if self._without_editor():
+            # Nothing was sampled to cut from, and the owner asked for no editor, so the owner decides.
+            result.update(disposition="needs_review", editorial_notice="as_picked_unavailable")
+            return result, None
         return result, "select"
 
+    def _without_editor(self) -> bool:
+        """The owner chose no AI editor for this clip, so no stage may call one."""
+        return bool(self.claim["snapshot"].get("model") == NO_EDITOR_MODEL)
+
     def _renders_as_picked(self) -> bool:
-        """With the AI editor off, a moment the owner chose renders as picked. Live capture has no owner pick, so its
-        moments keep waiting for the editor instead of becoming unjudged clips."""
+        """With the AI editor off, or no editor chosen for this clip, a moment the owner chose renders as picked.
+        Live capture has no owner pick, so its moments keep waiting for the editor instead of becoming unjudged
+        clips."""
         return (
-            not self.settings.editorial_enabled
-            and "capture_context" not in self.claim["source_metadata"]
-        )
+            not self.settings.editorial_enabled or self._without_editor()
+        ) and "capture_context" not in self.claim["source_metadata"]
 
     def _as_picked(self, packet: EvidencePacket) -> dict[str, Any] | None:
         metadata = self.claim["source_metadata"]
@@ -243,6 +252,11 @@ class StageActions:
         # Runs prepared before the editor was switched off render as picked instead of staying blocked.
         if self._renders_as_picked() and (picked := self._as_picked(packet)) is not None:
             return picked, "render"
+        if self._without_editor():
+            return {
+                "disposition": "needs_review",
+                "editorial_notice": "as_picked_unavailable",
+            }, None
         try:
             agent = self._agent()
         except InvocationBudgetExhausted:
