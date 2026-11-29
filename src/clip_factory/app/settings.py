@@ -36,6 +36,7 @@ class ServiceSettings:
     storage_limit_bytes: int = 5368709120
     editorial_enabled: bool = False
     editorial_naming: bool = True
+    live_enabled: bool = False
     heartbeat_seconds: float = 5.0
     stage_timeout_seconds: float = 600.0
     idle_seconds: float = 2.0
@@ -122,6 +123,7 @@ class ServiceSettings:
             .resolve(),
             editorial_enabled=os.getenv("CLIPFARM_EDITORIAL_ENABLED", "false").lower() == "true",
             editorial_naming=os.getenv("CLIPFARM_EDITORIAL_NAMING", "true").lower() == "true",
+            live_enabled=os.getenv("CLIPFARM_LIVE_ENABLED", "false").lower() == "true",
             detector_id=os.getenv("CLIPFARM_DETECTOR_ID", defaults.detector_id),
             ranker_id=os.getenv("CLIPFARM_RANKER_ID", defaults.ranker_id),
             max_running_prepare=int(

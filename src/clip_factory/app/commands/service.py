@@ -15,12 +15,13 @@ from clip_factory.app.api import create_app
 from clip_factory.app.commands import offline
 from clip_factory.app.commands import secrets as secrets_command
 from clip_factory.app.components import provider_for_runtime, registered_editorial_providers
+from clip_factory.app.live.supervised import run_live, run_supervised_recorder
 from clip_factory.app.local_env import load_local_environment
 from clip_factory.app.operational import effective_settings
 from clip_factory.app.publishing import build_publication_runner
 from clip_factory.app.scanning import scan_once
 from clip_factory.app.settings import ServiceSettings
-from clip_factory.app.worker.process_tree import ProcessTree
+from clip_factory.app.worker.process_tree import ProcessTree, ensure_worker_containment
 from clip_factory.app.worker.supervisor import stage_python, worker_once
 from clip_factory.features.editorial import EDITORIAL_ACCOUNTS
 from clip_factory.features.events import ChangeFeed, stop_event_streams
@@ -82,6 +83,9 @@ def background_processes(workers: int) -> list[ChildSpec]:
     specs = [
         ChildSpec("scanner", [python, "-m", module, "scanner"], environment),
         ChildSpec("publisher", [python, "-m", module, "publisher"], environment),
+        # Always running; they idle until live watching is switched on in Settings.
+        ChildSpec("live", [python, "-m", module, "live"], environment),
+        ChildSpec("recorder", [python, "-m", module, "recorder"], environment),
     ]
     specs += [
         ChildSpec(f"worker-{number}", [python, "-m", module, "worker"], environment)
@@ -132,8 +136,9 @@ def main() -> None:
     editorial_auth.add_argument("provider", choices=EDITORIAL_ACCOUNTS)
     editorial_auth.add_argument("operation", choices=("login", "status", "logout"))
     editorial_auth.add_argument("--profile", choices=("shared", "dedicated"))
-    for name in ["worker", "scanner", "publisher"]:
+    for name in ["worker", "scanner", "publisher", "live"]:
         commands.add_parser(name).add_argument("--once", action="store_true")
+    commands.add_parser("recorder", help="Record live sessions while live watching is on")
     submit = commands.add_parser("submit")
     submit.add_argument("source", type=Path)
     for option in ["creator", "source-url", "model", "key"]:
@@ -240,11 +245,17 @@ def main() -> None:
             )
             result["pruned_changes"] = ChangeFeed(database).prune(apply=args.apply)
             print(json.dumps(result))
-        elif args.action in {"worker", "scanner", "publisher"}:
+        elif args.action in {"worker", "scanner", "publisher", "live", "recorder"}:
             worker_id = str(uuid4())
             try:
                 with Heartbeat(HeartbeatStore(database), worker_id, args.action):
-                    run_loop(args, database, settings, worker_id)
+                    if args.action == "live":
+                        ensure_worker_containment()
+                        run_live(database, settings, worker_id, once=args.once)
+                    elif args.action == "recorder":
+                        run_supervised_recorder(database, settings)
+                    else:
+                        run_loop(args, database, settings, worker_id)
             except KeyboardInterrupt:
                 # Leases left behind expire and are reclaimed, so stopping mid-job loses no work.
                 raise SystemExit(INTERRUPTED_EXIT_CODE) from None

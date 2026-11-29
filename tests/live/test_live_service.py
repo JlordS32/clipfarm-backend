@@ -16,6 +16,7 @@ from clip_factory.app.live.materializer import materialize_session
 from clip_factory.app.live.moments import detect_session
 from clip_factory.app.live.service import live_status, process_live_once
 from clip_factory.app.live.settings import LiveSettings
+from clip_factory.app.live.supervised import live_tick
 from clip_factory.app.settings import ServiceSettings
 from clip_factory.app.worker.process_tree import ProcessTree
 from clip_factory.features.capture import (
@@ -29,6 +30,7 @@ from clip_factory.features.detection import LiveSignalRepository
 from clip_factory.features.imports import SourceRegistrar
 from clip_factory.features.jobs import JobQueue
 from clip_factory.features.processing import inspect_media
+from clip_factory.features.settings import SettingsPatch, SettingsStore
 from clip_factory.features.storage import FilesystemArtifactStore
 from clip_factory.features.streamers import (
     CaptureSessionLedger,
@@ -283,6 +285,31 @@ class LiveServiceIntegrationTests(unittest.TestCase):
             ).fetchone()["state"]
         self.assertEqual(state["last_issue"], "candidate_admission_paused")
         self.assertGreaterEqual(state["processed_end_ms"], 59000)
+
+    def test_the_supervised_live_loop_checks_channels_only_while_switched_on(self) -> None:
+        service = ServiceSettings(
+            database_url="unused-existing-test-connection",
+            artifact_root=self.artifacts.root,
+            work_root=self.root / "work",
+            storage_limit_bytes=64 * 1024**2,
+            upload_limit_bytes=32 * 1024**2,
+        )
+        settings = LiveSettings(
+            capture_root=self.capture.root, node_id="node", capture_policy=self.policy
+        )
+        checked: list[str] = []
+
+        def observe(streamers: object, owner: str) -> int:
+            checked.append(owner)
+            return 1
+
+        off = live_tick(self.db, service, settings, "owner", observe)
+        self.assertEqual((off["live_enabled"], checked), (False, []))
+        SettingsStore(self.db).update(service.operational(), SettingsPatch(live_enabled=True))
+        on = live_tick(self.db, service, settings, "owner", observe)
+        self.assertEqual(
+            (on["live_enabled"], on["observed_channels"], checked), (True, 1, ["owner"])
+        )
 
     def test_live_application_tick_and_status_use_same_durable_state(self) -> None:
         self.record()

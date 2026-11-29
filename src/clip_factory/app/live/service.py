@@ -1,5 +1,6 @@
 import logging
 import time
+from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor
 from threading import Event
 from typing import Any
@@ -100,7 +101,11 @@ def process_live_once(
 
 
 def run_recorders(
-    database: Database, settings: LiveSettings, *, duration_seconds: float | None = None
+    database: Database,
+    settings: LiveSettings,
+    *,
+    duration_seconds: float | None = None,
+    enabled: Callable[[], bool] | None = None,
 ) -> None:
     ensure_worker_containment()
     streamers = Streamers(database, settings.observer_policy)
@@ -118,7 +123,10 @@ def run_recorders(
                         if future.exception() is not None:
                             print("Recorder stopped; inspect persisted session/lease status")
                         del active[session_id]
-                if len(active) < settings.observer_policy.node_capacity:
+                # Switched off, sessions already recording run on until they drain; none new starts.
+                if len(active) < settings.observer_policy.node_capacity and (
+                    enabled is None or enabled()
+                ):
                     session = streamers.claim_session(settings.node_id)
                     if session is not None:
                         active[session["id"]] = workers.submit(runner.run, session, stop)

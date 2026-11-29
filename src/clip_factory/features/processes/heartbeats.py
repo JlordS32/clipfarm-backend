@@ -10,8 +10,8 @@ from psycopg_pool import PoolTimeout
 from clip_factory.infrastructure.database import Database
 from clip_factory.infrastructure.logging import log_event
 
-Role = Literal["scanner", "worker", "publisher"]
-ROLES: tuple[Role, ...] = ("scanner", "worker", "publisher")
+Role = Literal["scanner", "worker", "publisher", "live", "recorder"]
+ROLES: tuple[Role, ...] = ("scanner", "worker", "publisher", "live", "recorder")
 HEARTBEAT_SECONDS = 10
 # A process counts as online while its last beat is younger than this; rows older than the
 # retention window belong to processes that stopped and are pruned.

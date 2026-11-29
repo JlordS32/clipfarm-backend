@@ -176,7 +176,7 @@ Every clip of a recording shares one webcam box unless a clip has its own (see o
 
 ## Processes
 
-`GET /v1/processes` returns `{"processes": [...], "scanners_online": n, "workers_online": n, "publishers_online": n}`. Each process has `role` (`scanner`, `worker` or `publisher`), `host`, `pid`, `started_at`, `last_seen_at` and `online` (a heartbeat within the last 30 seconds). Processes beat every 10 seconds from a background thread, so a long scan or stage still counts as online; a process that stops cleanly removes its row, and rows silent for a day are pruned. With no scanner online, new scans stay `queued`; with no worker online, picks and imports stay queued.
+`GET /v1/processes` returns `{"processes": [...], "scanners_online": n, "workers_online": n, "publishers_online": n, "lives_online": n, "recorders_online": n}`. Each process has `role` (`scanner`, `worker`, `publisher`, `live` or `recorder`), `host`, `pid`, `started_at`, `last_seen_at` and `online` (a heartbeat within the last 30 seconds). Processes beat every 10 seconds from a background thread, so a long scan or stage still counts as online; a process that stops cleanly removes its row, and rows silent for a day are pruned. With no scanner online, new scans stay `queued`; with no worker online, picks and imports stay queued.
 
 ## Settings
 
@@ -190,6 +190,7 @@ The model `as-picked` means no AI editor for that scan, time-range import or res
 |---|---|---|
 | `editorial_enabled` | Whether select/assess stages may call the editorial model | boolean |
 | `editorial_naming` | Whether the AI editor names each recording when its scan finishes; default true | boolean |
+| `live_enabled` | Whether ClipFarm checks watched channels and records them when live; default false (`CLIPFARM_LIVE_ENABLED`). Off, no channel is checked and no new recording starts; recordings already running drain once their observations go stale (about 3 minutes), and moments already pinned still finish | boolean |
 | `default_model` | Model the UI preselects for new scans and time-range imports | model identifier |
 | `editorial_runtime` | Runtime of the default model | registered runtime ID |
 | `manual_max_clips` | Candidates kept per scan, and so clips producible from one scan | 1-200 |

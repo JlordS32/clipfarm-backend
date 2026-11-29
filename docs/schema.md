@@ -47,6 +47,7 @@ Current PostgreSQL schema after migrations 001-025. This document is a source of
 | 34 | `034_clip_archive.sql` | `runs.clip_archived_at`: deleted clips wait in an archive until restored or purged |
 | 35 | `035_scan_source_quality.sql` | `recording_scans.source_quality`: the tallest picture (720, 1080, 1440 or 2160) a scan's picks are fetched at; NULL is 1080 |
 | 36 | `036_more_platforms.sql` | TikTok, Facebook and Instagram channels (`tiktok`/`meta` sign-ins) and `publications.public_url` |
+| 37 | `037_live_processes.sql` | `process_heartbeats.role` also allows `live` and `recorder` |
 
 ## Ownership
 

@@ -49,7 +49,11 @@ clipfarm-live status
 
 Registration is idempotent for the same provider/channel. Provider/broadcast identity prevents aliases from producing two active recordings. Configuration starts with one recorder slot and one node slot; it has no three-stream maximum. Selection is a configured watchlist, not unrestricted streamer discovery.
 
-## Run the backend
+## Run under `clipfarm start`
+
+`clipfarm start` supervises two live processes next to the scanner, worker and publisher, restarting them if they stop: `live` (observer, coordinator and moment intake in one loop) and `recorder` (native capture, kept separate so slow analysis never stalls recording). Both report heartbeats in `GET /v1/processes`. They idle until live watching is switched on (`live_enabled` in Settings, or `CLIPFARM_LIVE_ENABLED=true`), and follow the switch without a restart. `clipfarm live --once` runs one pass by hand.
+
+## Run the backend by hand
 
 Run these in separate activated terminals with matching configuration:
 
