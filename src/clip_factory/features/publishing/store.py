@@ -14,8 +14,11 @@ Row = dict[str, Any]
 
 _CHANNEL_COLUMNS = (
     "c.id,c.provider,c.channel_id,c.title,c.avatar_url,c.client_mode,c.client_key,c.state,"
-    "c.paused_until,c.pause_reason,c.defaults,c.connected_at,c.checked_at"
+    "c.paused_until,c.pause_reason,c.defaults,c.connected_at,c.checked_at,c.sign_in_expires_at"
 )
+# What a disconnected channel keeps: no name, picture or YouTube ID, as YouTube's policies require once the
+# owner revokes access. Its uploads stay listed under this name.
+DISCONNECTED_TITLE = "Disconnected channel"
 _PUBLICATION_COLUMNS = (
     "p.id,p.run_id,p.revision_id,p.artifact_id,p.channel_id,p.metadata,p.state,p.attempts,"
     "p.available_at,p.size_bytes,p.bytes_sent,p.final_chunk_sent,p.video_id,p.applied_privacy,"
@@ -66,12 +69,20 @@ class PublishingStore:
         with self.db.connection() as connection:
             row = connection.execute(
                 "INSERT INTO publishing_channels(provider,channel_id,title,avatar_url,client_mode,client_key,"
-                "checked_at) VALUES('youtube',%s,%s,%s,%s,%s,now()) "
+                "sign_in_expires_at,checked_at) VALUES('youtube',%s,%s,%s,%s,%s,%s,now()) "
                 "ON CONFLICT(provider,channel_id) DO UPDATE SET title=EXCLUDED.title,"
                 "avatar_url=EXCLUDED.avatar_url,client_mode=EXCLUDED.client_mode,"
-                "client_key=EXCLUDED.client_key,state='connected',paused_until=NULL,pause_reason=NULL,"
+                "client_key=EXCLUDED.client_key,sign_in_expires_at=EXCLUDED.sign_in_expires_at,"
+                "state='connected',paused_until=NULL,pause_reason=NULL,"
                 "connected_at=now(),checked_at=now(),updated_at=now() RETURNING id",
-                (channel.channel_id, channel.title, channel.avatar_url, client.mode, client.key),
+                (
+                    channel.channel_id,
+                    channel.title,
+                    channel.avatar_url,
+                    client.mode,
+                    client.key,
+                    channel.sign_in_expires_at,
+                ),
             ).fetchone()
             assert row is not None
             record_event(connection, None, "channel_connected", {"channel_id": row["id"]})
@@ -147,17 +158,27 @@ class PublishingStore:
                 )
 
     def disconnect(self, channel_id: int) -> None:
-        """Queued uploads are cancelled; one already sending waits until the channel is connected again."""
+        """Forget the channel's YouTube data at once, cancel uploads that have not started, and hand ones in
+        flight to the owner, since nothing can finish them without the channel."""
         with self.db.connection() as connection:
+            # Reconnecting the same channel later makes a new record.
             connection.execute(
-                "UPDATE publishing_channels SET state='disconnected',paused_until=NULL,"
+                "UPDATE publishing_channels SET state='disconnected',title=%s,avatar_url=NULL,"
+                "channel_id='removed-' || id,sign_in_expires_at=NULL,paused_until=NULL,"
                 "pause_reason=NULL,updated_at=now() WHERE id=%s",
-                (channel_id,),
+                (DISCONNECTED_TITLE, channel_id),
             )
             connection.execute("DELETE FROM publishing_routes WHERE channel_id=%s", (channel_id,))
             connection.execute(
                 "UPDATE publications SET state='cancelled',updated_at=now() "
                 "WHERE channel_id=%s AND state='queued' AND upload_started_at IS NULL",
+                (channel_id,),
+            )
+            connection.execute(
+                "UPDATE publications SET state='unconfirmed',lease_token=NULL,lease_until=NULL,"
+                "error_code='channel_disconnected',"
+                "error_message='The channel was disconnected before this upload finished',"
+                "updated_at=now() WHERE channel_id=%s AND state IN ('queued','uploading','processing')",
                 (channel_id,),
             )
             record_event(connection, None, "channel_disconnected", {"channel_id": channel_id})

@@ -199,11 +199,15 @@ class YouTubePublisher:
             raise Refused("This Google account has no YouTube channel")
         snippet = items[0].get("snippet") or {}
         avatar = ((snippet.get("thumbnails") or {}).get("default") or {}).get("url")
+        lifetime = body.get("refresh_token_expires_in")
         return ConnectedChannel(
             str(items[0]["id"]),
             str(snippet.get("title") or "YouTube channel")[:200],
             str(avatar)[:1000] if avatar else None,
             str(refresh),
+            _expiry({"expires_in": lifetime})
+            if isinstance(lifetime, int) and lifetime > 0
+            else None,
         )
 
     def access_token(self, client: OAuthClient, refresh_token: str) -> AccessToken:

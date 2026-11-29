@@ -221,11 +221,48 @@ class PublishingTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "this computer"):
                 self.service.connect("clipfarm", redirect)
 
-    def test_disconnect_revokes_and_cancels_queued_uploads(self) -> None:
+    def test_a_testing_apps_sign_in_expiry_is_kept_for_a_reminder(self) -> None:
+        expires = datetime.now(UTC) + timedelta(days=7)
+        self.youtube.channel = ConnectedChannel(
+            "UC1", "Night Clips", "https://yt3.example/a", "r", expires
+        )
+        channel_id = self.connect()
+        channel = self.store.channel(channel_id)
+        assert channel is not None
+        self.assertEqual(channel["sign_in_expires_at"], expires)
+
+    def test_disconnect_forgets_the_channel_and_hands_unfinished_uploads_to_the_owner(self) -> None:
+        self.youtube.channel = ConnectedChannel(
+            "UC1", "Night Clips", "https://yt3.example/a", "refresh-1"
+        )
         channel_id = self.connect()
         publication = self.queue(channel_id)
+        self.make_clip("run-4")
+        with self.db.connection() as connection:
+            revision = connection.execute(
+                "SELECT approved_revision_id FROM runs WHERE id='run-4'"
+            ).fetchone()
+        assert revision is not None
+        sending = self.queue(
+            channel_id,
+            run_id="run-4",
+            revision_id=revision["approved_revision_id"],
+            idempotency_key="request-4",
+        )
+        with self.db.connection() as connection:
+            connection.execute(
+                "UPDATE publications SET state='uploading',upload_started_at=now() WHERE id=%s",
+                (sending["id"],),
+            )
         disconnected = self.service.disconnect(channel_id)
         self.assertEqual(disconnected["state"], "disconnected")
+        # YouTube's data about the channel is gone at once.
+        self.assertEqual(disconnected["title"], "Disconnected channel")
+        self.assertIsNone(disconnected["avatar_url"])
+        self.assertEqual(disconnected["channel_id"], f"removed-{channel_id}")
+        self.assertEqual(self.state(sending["id"])["state"], "unconfirmed")
+        # Connecting the same channel again makes a fresh record.
+        self.assertNotEqual(self.connect(), channel_id)
         self.assertEqual(self.youtube.revoked, ["refresh-1"])
         self.assertIsNone(self.secrets.get_value(f"publishing.channel_{channel_id}_refresh"))
         self.assertEqual(self.state(publication["id"])["state"], "cancelled")

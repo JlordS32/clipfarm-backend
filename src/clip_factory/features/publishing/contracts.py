@@ -92,6 +92,8 @@ class ConnectedChannel:
     title: str
     avatar_url: str | None
     refresh_token: str = field(repr=False)
+    # Google limits the sign-in to 7 days while the OAuth app is in Testing; None when it set no limit.
+    sign_in_expires_at: datetime | None = None
 
 
 @dataclass(frozen=True)

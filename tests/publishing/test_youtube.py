@@ -2,6 +2,7 @@ import json
 import tempfile
 import unittest
 from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
@@ -59,6 +60,7 @@ class YouTubePublisherTests(unittest.TestCase):
                         "access_token": "access",
                         "refresh_token": "refresh",
                         "expires_in": 3599,
+                        "refresh_token_expires_in": 604799,
                         "scope": "https://www.googleapis.com/auth/youtube.upload "
                         "https://www.googleapis.com/auth/youtube.readonly",
                     },
@@ -83,6 +85,11 @@ class YouTubePublisherTests(unittest.TestCase):
         self.assertEqual(
             (channel.channel_id, channel.title, channel.refresh_token),
             ("UC123", "Night Clips", "refresh"),
+        )
+        # A Testing app's sign-in lasts 7 days, and Google says so.
+        assert channel.sign_in_expires_at is not None
+        self.assertAlmostEqual(
+            (channel.sign_in_expires_at - datetime.now(UTC)).total_seconds(), 604799, delta=60
         )
 
     def test_a_sign_in_without_upload_permission_is_refused(self) -> None:

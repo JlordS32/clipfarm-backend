@@ -42,6 +42,7 @@ Current PostgreSQL schema after migrations 001-025. This document is a source of
 | 29 | `029_clip_webcam_box.sql` | A webcam box set for one clip, kept with the edit that rendered it |
 | 30 | `030_recording_name_origin.sql` | Who named a recording: the owner, the stream's title or the AI editor |
 | 31 | `031_publishing.sql` | YouTube channels, sign-in attempts, streamer routing and publications; numbered secret names; the `publisher` process role |
+| 32 | `032_channel_sign_in_expiry.sql` | When a channel's Google sign-in ends by itself (7 days for an OAuth app in Testing) |
 
 ## Ownership
 
@@ -557,6 +558,7 @@ One YouTube sign-in started from Night Studio. Rows a day past expiry are delete
 | `state` | text, check `connected`/`reconnect_required`/`disconnected` | |
 | `paused_until`, `pause_reason` | timestamptz, text | Set for every channel of a project when YouTube reports its daily limit |
 | `defaults` | jsonb | `visibility`, `description_template`, `tags` |
+| `sign_in_expires_at` | timestamptz, nullable | Migration 032. From Google's `refresh_token_expires_in`; null when the sign-in has no time limit |
 | `connected_at`, `checked_at`, `updated_at` | timestamptz | |
 
 ### `publishing_routes`
