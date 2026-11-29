@@ -44,7 +44,15 @@ from clip_factory.features.imports import (
     import_source,
     pipeline_snapshot,
 )
-from clip_factory.features.jobs import InvocationBudgetExhausted, JobQueue, verdict_history
+from clip_factory.features.jobs import (
+    ASK_AGAIN,
+    MAKE_CLIP,
+    PASS_CONTEXT,
+    InvocationBudgetExhausted,
+    JobQueue,
+    clip_duration_limit,
+    verdict_history,
+)
 from clip_factory.features.layouts import custom_layout_spec
 from clip_factory.features.processing import (
     FRAMED_LAYOUTS,
@@ -60,9 +68,10 @@ from clip_factory.features.processing import (
 from clip_factory.features.scans import recording_clip_layout, recording_display_name
 from clip_factory.features.storage import FilesystemArtifactStore
 from clip_factory.infrastructure.logging import log_event
-from clip_factory.limits import NO_EDITOR_MODEL
+from clip_factory.limits import NO_EDITOR_MODEL, SOURCE_WINDOW_MAX_MS
 
 logger = logging.getLogger(__name__)
+OWNER_PASS_REASON = "Made over the editor’s pass"
 
 
 class StageActions:
@@ -188,7 +197,9 @@ class StageActions:
             not self.settings.editorial_enabled or self._without_editor()
         ) and "capture_context" not in self.claim["source_metadata"]
 
-    def _as_picked(self, packet: EvidencePacket) -> dict[str, Any] | None:
+    def _as_picked(
+        self, packet: EvidencePacket, *, over_editor_pass: bool = False
+    ) -> dict[str, Any] | None:
         metadata = self.claim["source_metadata"]
         origin = metadata.get("origin") if isinstance(metadata.get("origin"), dict) else {}
         window = metadata.get("video_link") if isinstance(metadata.get("video_link"), dict) else {}
@@ -199,10 +210,12 @@ class StageActions:
                 title = recording_display_name(connection, origin["scan_id"])
         credit = metadata.get("credit") if isinstance(metadata.get("credit"), dict) else {}
         try:
+            window_limit = {"max_duration_ms": SOURCE_WINDOW_MAX_MS} if over_editor_pass else {}
             decision = as_picked_decision(
                 packet,
                 title or str(credit.get("creator") or ""),
                 anchor - int(window.get("start_ms") or 0) if isinstance(anchor, int) else None,
+                **window_limit,
             )
         except ValueError as error:
             # Nothing sampled to anchor the edit on; the run waits for the editor as it did before.
@@ -249,8 +262,14 @@ class StageActions:
 
     def select(self) -> tuple[dict[str, Any], str | None]:
         packet = self.artifacts.packet(self.context["packet_artifact_id"])
+        recovery = self.context.get(PASS_CONTEXT, {})
+        ask_again = recovery.get("action") == ASK_AGAIN
         # Runs prepared before the editor was switched off render as picked instead of staying blocked.
-        if self._renders_as_picked() and (picked := self._as_picked(packet)) is not None:
+        if (
+            not ask_again
+            and self._renders_as_picked()
+            and (picked := self._as_picked(packet)) is not None
+        ):
             return picked, "render"
         if self._without_editor():
             return {
@@ -261,10 +280,14 @@ class StageActions:
             agent = self._agent()
         except InvocationBudgetExhausted:
             return {
-                "disposition": "needs_review",
+                "disposition": "reject" if ask_again else "needs_review",
                 "editorial_notice": "invocation_budget_exhausted",
             }, None
-        decision = agent.select(packet, str(self.workspace))
+        decision = (
+            agent.select(packet, str(self.workspace), owner_note=recovery["note"])
+            if ask_again
+            else agent.select(packet, str(self.workspace))
+        )
         validate_decision(decision, packet)
         result: dict[str, Any] = {
             "decision": decision.model_dump(),
@@ -304,11 +327,20 @@ class StageActions:
     def render(self) -> tuple[dict[str, Any], str | None]:
         if self.claim.get("owner_edit_decision") is not None:
             return self.render_owner_edit(), None
-        packet = self.artifacts.packet(
-            self.context.get("preview_packet_artifact_id", self.context["packet_artifact_id"])
-        )
-        decision = Decision.model_validate(self.context["decision"])
-        validate_decision(decision, packet)
+        over_editor_pass = self.context.get(PASS_CONTEXT, {}).get("action") == MAKE_CLIP
+        packet_id = self.context["packet_artifact_id"]
+        if not over_editor_pass:
+            packet_id = self.context.get("preview_packet_artifact_id", packet_id)
+        packet = self.artifacts.packet(packet_id)
+        if over_editor_pass:
+            picked = self._as_picked(packet, over_editor_pass=True)
+            if picked is None:
+                raise ValueError("The recorded moment has no sampled evidence to render from")
+            decision = Decision.model_validate({**picked["decision"], "reason": OWNER_PASS_REASON})
+            validate_decision(decision, packet, max_duration_ms=SOURCE_WINDOW_MAX_MS)
+        else:
+            decision = Decision.model_validate(self.context["decision"])
+            validate_decision(decision, packet)
         preference = self.settings.default_clip_layout
         scan_id = (self.claim["source_metadata"].get("origin") or {}).get("scan_id")
         with self.queue.db.connection() as connection:
@@ -325,7 +357,13 @@ class StageActions:
             packet = with_recording_box(
                 packet, *(recording_box(self.queue.db, self.claim["run_id"]) or (None, None))
             )
-        decision, spec = choose_layout(decision, packet, preference, spec)
+        decision, spec = choose_layout(
+            decision,
+            packet,
+            preference,
+            spec,
+            max_duration_ms=clip_duration_limit(self.context),
+        )
         transcript = Transcript.model_validate(
             self.artifacts.load(self.context["transcript_artifact_id"])
         )
@@ -347,12 +385,15 @@ class StageActions:
             "decision": decision.model_dump(),
             "layout_spec": spec.model_dump() if spec is not None else None,
             "preview_packet_artifact_id": self.artifacts.persist_packet(preview, "preview.json"),
+            **({"verdicts": verdict_history(self.context, {})} if over_editor_pass else {}),
             **self._after_render(),
         }, self._stage_after_render()
 
     def _stage_after_render(self) -> str | None:
         # A clip rendered as picked has no editor to assess it; the owner reviews it directly.
-        return None if self.context.get("editorial_mode") == "off" else "assess"
+        if self.context.get("editorial_mode") == "off" or self.context.get(PASS_CONTEXT):
+            return None
+        return "assess"
 
     def _after_render(self) -> dict[str, Any]:
         return {"disposition": "ready_for_review"} if self._stage_after_render() is None else {}
@@ -368,7 +409,7 @@ class StageActions:
                 packet, NormalizedRectangle.model_validate(clip_box), "owner"
             )
         decision = Decision.model_validate(self.claim["owner_edit_decision"])
-        validate_decision(decision, packet)
+        validate_decision(decision, packet, clip_duration_limit(self.context))
         # An edit keeps the run's custom layout unless it chooses another layout.
         saved = self.context.get("layout_spec")
         previous = self.context.get("decision") or {}

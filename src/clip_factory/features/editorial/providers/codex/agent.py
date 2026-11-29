@@ -15,7 +15,7 @@ from clip_factory.features.editorial.contracts import (
     RecordingName,
 )
 from clip_factory.features.editorial.credentials import CredentialMode
-from clip_factory.features.editorial.instructions import EDITORIAL_INSTRUCTIONS
+from clip_factory.features.editorial.instructions import EDITORIAL_INSTRUCTIONS, selection_task
 from clip_factory.features.editorial.runtime import (
     EditorialBudgetExhausted,
     EditorialFailure,
@@ -47,8 +47,10 @@ class CodexAgent:
         self.calls = 0
         self.executions: list[dict[str, object]] = []
 
-    def select(self, packet: EvidencePacket, directory: str) -> Decision:
-        return self._invoke(packet, "Select a moment or reject/review.", Decision, Path(directory))
+    def select(
+        self, packet: EvidencePacket, directory: str, *, owner_note: str | None = None
+    ) -> Decision:
+        return self._invoke(packet, selection_task(owner_note), Decision, Path(directory))
 
     def assess(
         self, packet: EvidencePacket, decision: Decision, directory: str

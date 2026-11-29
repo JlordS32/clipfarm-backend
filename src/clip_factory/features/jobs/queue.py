@@ -4,7 +4,7 @@ from psycopg import Connection
 
 from clip_factory.infrastructure.database import Database
 
-from . import admission, leases, outcomes, queries, reassignment, submission
+from . import admission, leases, outcomes, passes, queries, reassignment, submission
 from .policy import LEGACY_EDITORIAL_PROVIDER, QueuePolicy
 from .records import Row, register_accounts
 
@@ -72,6 +72,9 @@ class JobQueue:
     def retry(self, run_id: str) -> Row:
         return outcomes.retry(self.db, self.policy, run_id)
 
+    def recover_pass(self, run_id: str, command: passes.PassRecovery) -> Row:
+        return passes.recover_pass(self.db, self.policy, run_id, command)
+
     def set_account_state(
         self,
         state: str,
@@ -115,9 +118,16 @@ class JobQueue:
         return queries.run_summaries(self.db, run_ids)
 
     def list_runs(
-        self, limit: int = 50, before: str | None = None, profile_id: str | None = None
+        self,
+        limit: int = 50,
+        before: str | None = None,
+        profile_id: str | None = None,
+        group: queries.JobGroup | None = None,
     ) -> list[Row]:
-        return queries.list_runs(self.db, limit, before, profile_id)
+        return queries.list_runs(self.db, limit, before, profile_id, group)
+
+    def run_counts(self, profile_id: str | None) -> dict[str, int]:
+        return queries.run_counts(self.db, profile_id)
 
     def events(self, limit: int = 50, before: int | None = None) -> list[Row]:
         return queries.events(self.db, limit, before)

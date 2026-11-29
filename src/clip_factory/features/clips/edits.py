@@ -6,6 +6,7 @@ from psycopg.types.json import Jsonb
 from clip_factory.features.editorial import Decision, EvidencePacket, with_recording_box
 from clip_factory.features.jobs import (
     QueuePolicy,
+    clip_duration_limit,
     ensure_submission_capacity,
     lock_admission,
     record_event,
@@ -57,6 +58,7 @@ class ClipEdits:
                 "current_revision_id": run["current_revision_id"],
                 "can_edit": run["state"] in EDITABLE_STATES,
                 "source_duration_ms": packet.duration_ms,
+                "max_duration_ms": clip_duration_limit(run["context"]),
                 "allowed_layouts": allowed_layouts(packet),
                 "current_decision": run["decision"],
                 # This clip's own box wins over its recording's, since a streamer can move the cam mid-stream.
@@ -96,7 +98,10 @@ class ClipEdits:
             clip_box = command.webcam_box or _revision_webcam_box(connection, run)
             packet, _ = self._inputs(connection, run, clip_box)
             decision = owner_edit_decision(
-                Decision.model_validate(run["decision"]), command, packet
+                Decision.model_validate(run["decision"]),
+                command,
+                packet,
+                max_duration_ms=clip_duration_limit(run["context"]),
             )
             captions = (
                 [cue.model_dump() for cue in command.captions]

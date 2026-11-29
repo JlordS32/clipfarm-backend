@@ -17,7 +17,7 @@ from ...contracts import (
     RecordingName,
 )
 from ...credentials import CredentialMode
-from ...instructions import EDITORIAL_INSTRUCTIONS
+from ...instructions import EDITORIAL_INSTRUCTIONS, selection_task
 from ...models import CLAUDE_MODELS, CLAUDE_RUNTIME
 from ...runtime import EditorialBudgetExhausted, EditorialFailure, FailureState, run_editorial
 from .cli import STRUCTURED_OUTPUT_TOOL, content_blocks, print_command, read_events, user_message
@@ -170,8 +170,10 @@ class ClaudeAgent:
         self.calls = 0
         self.executions: list[dict[str, object]] = []
 
-    def select(self, packet: EvidencePacket, directory: str) -> Decision:
-        return self._invoke(packet, "Select a moment or reject/review.", Decision, Path(directory))
+    def select(
+        self, packet: EvidencePacket, directory: str, *, owner_note: str | None = None
+    ) -> Decision:
+        return self._invoke(packet, selection_task(owner_note), Decision, Path(directory))
 
     def assess(
         self, packet: EvidencePacket, decision: Decision, directory: str

@@ -44,8 +44,9 @@ def recover(connection: Connection[Row], policy: QueuePolicy, observed_at: datet
         record_event(connection, job["run_id"], "lease_expired", {"state": state})
     aged = connection.execute(
         "UPDATE runs SET state='expired',updated_at=now() WHERE state IN ('queued','waiting_quota','auth_required','blocked') AND NOT EXISTS (SELECT 1 FROM invocations i JOIN jobs j ON j.id=i.job_id WHERE j.run_id=runs.id AND i.state IN ('reserved','ambiguous')) "
-        "AND COALESCE((SELECT max(e.created_at) FROM clip_edit_requests e WHERE e.run_id=runs.id), "
-        "created_at)<clock_timestamp()-(%s * interval '1 second') RETURNING id",
+        "AND GREATEST(created_at, (SELECT max(e.created_at) FROM clip_edit_requests e WHERE e.run_id=runs.id), "
+        "(context->'pass_recovery'->>'requested_at')::timestamptz) "
+        "<clock_timestamp()-(%s * interval '1 second') RETURNING id",
         (policy.max_age_seconds,),
     ).fetchall()
     for run in aged:
@@ -116,7 +117,7 @@ def owned(connection: Connection[Row], job_id: int, token: str) -> Row | None:
     if job is None:
         return None
     run = connection.execute(
-        "SELECT source_id,editorial_provider FROM runs WHERE id=%s AND state='running' FOR UPDATE",
+        "SELECT source_id,editorial_provider,context FROM runs WHERE id=%s AND state='running' FOR UPDATE",
         (job["run_id"],),
     ).fetchone()
     return {**job, **run} if run else None

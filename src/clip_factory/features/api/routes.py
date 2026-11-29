@@ -11,7 +11,7 @@ from starlette.responses import FileResponse
 
 from clip_factory.features.clips import ClipGalleryFilters, ClipReviews
 from clip_factory.features.imports import VideoLinkImport, submit_video_link
-from clip_factory.features.jobs import JobQueue
+from clip_factory.features.jobs import ASK_AGAIN, JobGroup, JobQueue, PassRecovery
 from clip_factory.features.providers import DEFAULT_SOURCE_QUALITY, SourceQuality
 from clip_factory.features.storage import FilesystemArtifactStore
 
@@ -109,14 +109,22 @@ def register_routes(
         limit: Annotated[int, Query(ge=1, le=MAXIMUM_PAGE_SIZE)] = DEFAULT_PAGE_SIZE,
         before: datetime | None = None,
         profile_id: Annotated[str | None, Query(min_length=1, max_length=200)] = None,
+        group: JobGroup | None = None,
     ) -> Any:
         return public_data(
             queue.list_runs(
                 limit=limit,
                 before=before.isoformat() if before else None,
                 profile_id=profile_id,
+                group=group,
             )
         )
+
+    @app.get("/v1/jobs/counts")
+    def job_counts(
+        profile_id: Annotated[str | None, Query(min_length=1, max_length=200)] = None,
+    ) -> Any:
+        return queue.run_counts(profile_id)
 
     @app.get("/v1/jobs/{run_id}")
     def get_job(run_id: str) -> Any:
@@ -132,6 +140,12 @@ def register_routes(
     @app.post("/v1/jobs/{run_id}/retry")
     def retry_job(run_id: str) -> Any:
         return public_data(queue.retry(run_id))
+
+    @app.post("/v1/jobs/{run_id}/recover-pass", status_code=202)
+    def recover_pass(run_id: str, command: PassRecovery) -> Any:
+        if command.action == ASK_AGAIN and not editorial_enabled():
+            raise HTTPException(status_code=409, detail="Turn on the AI editor in Settings first")
+        return public_data(queue.recover_pass(run_id, command))
 
     @app.get("/v1/clips")
     def list_clips(
@@ -171,12 +185,14 @@ def register_routes(
             raise HTTPException(status_code=404, detail="Artifact not found") from None
         if not path.is_file() or path.resolve().parent != store.root:
             raise HTTPException(status_code=404, detail="Artifact not found")
-        media_type = "video/mp4" if artifact["kind"] == "video" else "application/octet-stream"
+        media_type = (
+            "video/mp4" if artifact["kind"] in {"source", "video"} else "application/octet-stream"
+        )
         return FileResponse(
             path,
             media_type=media_type,
             filename=artifact_id,
-            content_disposition_type="inline" if artifact["kind"] == "video" else "attachment",
+            content_disposition_type="inline" if media_type == "video/mp4" else "attachment",
         )
 
     @app.get("/v1/events")

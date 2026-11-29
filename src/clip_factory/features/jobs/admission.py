@@ -3,6 +3,7 @@ from clip_factory.limits import NO_EDITOR_MODEL
 
 from .errors import InvocationBudgetExhausted, InvocationSlotOccupied, ModelAccountUnavailable
 from .leases import owned
+from .passes import ASK_AGAIN, PASS_CONTEXT
 from .policy import MODEL_STAGES, WAIT_STATES, QueuePolicy
 from .records import Row, lock_admission, record_event, register_accounts
 
@@ -27,9 +28,14 @@ def reserve_invocation(
         ).fetchone():
             raise InvocationSlotOccupied("Model account invocation slot is occupied")
         count = connection.execute(
-            "SELECT count(*) AS count FROM invocations WHERE source_id=%s", (job["source_id"],)
+            "SELECT count(*) AS count, "
+            "count(*) FILTER(WHERE job_id=%s AND state<>'not_started') AS used_by_job "
+            "FROM invocations WHERE source_id=%s",
+            (job_id, job["source_id"]),
         ).fetchone()
         assert count is not None
+        if job["context"].get(PASS_CONTEXT, {}).get("action") == ASK_AGAIN and count["used_by_job"]:
+            raise InvocationBudgetExhausted("This request already used its editor call")
         if count["count"] >= policy.max_invocations_per_source:
             raise InvocationBudgetExhausted("Source invocation budget exhausted")
         row = connection.execute(

@@ -18,7 +18,7 @@ from ...contracts import (
     PreviewAssessment,
     RecordingName,
 )
-from ...instructions import EDITORIAL_INSTRUCTIONS
+from ...instructions import EDITORIAL_INSTRUCTIONS, selection_task
 from ...models import ApiFamily, api_model
 from ...runtime import EditorialBudgetExhausted, EditorialFailure
 from ..claude.agent import packet_content
@@ -139,8 +139,10 @@ class OpenAiApiAgent:
         self.calls = 0
         self.executions: list[dict[str, object]] = []
 
-    def select(self, packet: EvidencePacket, directory: str) -> Decision:
-        return self._invoke(packet, "Select a moment or reject/review.", Decision, Path(directory))
+    def select(
+        self, packet: EvidencePacket, directory: str, *, owner_note: str | None = None
+    ) -> Decision:
+        return self._invoke(packet, selection_task(owner_note), Decision, Path(directory))
 
     def assess(
         self, packet: EvidencePacket, decision: Decision, directory: str

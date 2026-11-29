@@ -4,7 +4,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from clip_factory.features.editorial import Decision, EvidencePacket, validate_decision
 from clip_factory.features.processing import SMALLEST_WEBCAM_SIDE, ClipLayout, NormalizedRectangle
-from clip_factory.limits import SOURCE_WINDOW_MAX_MS
+from clip_factory.limits import EDITOR_CLIP_MAX_MS, SOURCE_WINDOW_MAX_MS
 
 MAX_CAPTION_CUES = 500
 MAX_CUE_CHARACTERS = 200
@@ -84,7 +84,11 @@ def allowed_layouts(packet: EvidencePacket) -> tuple[ClipLayout, ...]:
 
 
 def owner_edit_decision(
-    base: Decision, command: ClipEditCommand, packet: EvidencePacket
+    base: Decision,
+    command: ClipEditCommand,
+    packet: EvidencePacket,
+    *,
+    max_duration_ms: int = EDITOR_CLIP_MAX_MS,
 ) -> Decision:
     valid_ids = {str(item["id"]) for item in [*packet.transcript, *packet.frames]}
     retained_ids = [item for item in base.evidence_ids if item in valid_ids]
@@ -100,7 +104,7 @@ def owner_edit_decision(
             "evidence_ids": retained_ids,
         }
     )
-    validate_decision(decision, packet)
+    validate_decision(decision, packet, max_duration_ms)
     for cue in command.captions or []:
         if cue.end_ms > packet.duration_ms:
             raise ValueError("Caption cue extends beyond the source")

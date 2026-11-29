@@ -4,6 +4,7 @@ from clip_factory.features.streamers import bind_run_profile, lock_profiles
 from clip_factory.infrastructure.database import Database
 
 from .leases import owned
+from .passes import PASS_CONTEXT
 from .policy import STAGES, WAIT_STATES, QueuePolicy
 from .records import Row, lock_admission, record_event
 from .submission import register_artifacts
@@ -91,8 +92,20 @@ def cancel(db: Database, run_id: str) -> Row:
             "UPDATE jobs SET status='cancelled',lease_token=NULL,lease_until=NULL WHERE run_id=%s AND status<>'succeeded'",
             (run_id,),
         )
+        original_pass = (
+            run["context"].get(PASS_CONTEXT)
+            and run["current_revision_id"] is None
+            and not connection.execute(
+                "SELECT 1 FROM invocations i JOIN jobs j ON j.id=i.job_id "
+                "WHERE j.run_id=%s AND i.state IN ('reserved','ambiguous')",
+                (run_id,),
+            ).fetchone()
+        )
         row = connection.execute(
-            "UPDATE runs SET state='cancelled',updated_at=now() WHERE id=%s RETURNING *", (run_id,)
+            "UPDATE runs SET state=%s,disposition=%s,updated_at=now() WHERE id=%s RETURNING *",
+            ("succeeded", "reject", run_id)
+            if original_pass
+            else ("cancelled", run["disposition"], run_id),
         ).fetchone()
         assert row is not None
         record_event(connection, run_id, "cancelled")

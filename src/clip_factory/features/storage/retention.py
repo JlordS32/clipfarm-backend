@@ -2,7 +2,7 @@ import time
 from dataclasses import asdict, dataclass
 from typing import Any
 
-from clip_factory.features.jobs import lock_admission, record_event
+from clip_factory.features.jobs import PASS_PREDICATE, lock_admission, record_event
 from clip_factory.infrastructure.database import Database
 
 from .artifacts import ARTIFACT_ID, FilesystemArtifactStore
@@ -40,6 +40,7 @@ def cleanup_artifacts(
             eligible = connection.execute(
                 "SELECT id FROM runs WHERE state IN ('succeeded','failed','cancelled','expired') "
                 "AND deleted_at IS NULL AND approved_revision_id IS NULL "
+                f"AND ({PASS_PREDICATE}) IS NOT TRUE "
                 "AND updated_at<clock_timestamp()-(%s*interval '1 second') "
                 "AND NOT EXISTS(SELECT 1 FROM jobs j JOIN invocations i ON i.job_id=j.id "
                 "WHERE j.run_id=runs.id AND i.state IN ('reserved','ambiguous')) ORDER BY updated_at LIMIT %s",

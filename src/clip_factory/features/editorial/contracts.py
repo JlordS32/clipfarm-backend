@@ -4,6 +4,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.config import JsonDict
 
 from clip_factory.features.processing import FRAMED_LAYOUTS, ClipLayout, FramingPlan
+from clip_factory.limits import EDITOR_CLIP_MAX_MS
 
 
 class SourceFrameReference(BaseModel):
@@ -85,7 +86,7 @@ class PreviewAssessment(BaseModel):
 
 
 def validate_decision(
-    decision: Decision, packet: EvidencePacket, max_duration_ms: int = 60000
+    decision: Decision, packet: EvidencePacket, max_duration_ms: int = EDITOR_CLIP_MAX_MS
 ) -> None:
     if decision.packet_id != packet.packet_id:
         raise ValueError("Decision belongs to a different packet")
@@ -126,7 +127,9 @@ class RecordingName(BaseModel):
 class EditorialAgent(Protocol):
     calls: int
 
-    def select(self, packet: EvidencePacket, directory: str) -> Decision: ...
+    def select(
+        self, packet: EvidencePacket, directory: str, *, owner_note: str | None = None
+    ) -> Decision: ...
     def assess(
         self, packet: EvidencePacket, decision: Decision, directory: str
     ) -> PreviewAssessment: ...

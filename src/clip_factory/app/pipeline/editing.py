@@ -26,10 +26,15 @@ from clip_factory.features.processing import (
     validate_render,
 )
 from clip_factory.features.storage import ArtifactStore
+from clip_factory.limits import EDITOR_CLIP_MAX_MS
 
 
 def apply_clip_layout(
-    decision: Decision, packet: EvidencePacket, preference: ClipLayoutPreference
+    decision: Decision,
+    packet: EvidencePacket,
+    preference: ClipLayoutPreference,
+    *,
+    max_duration_ms: int = EDITOR_CLIP_MAX_MS,
 ) -> Decision:
     if preference == DEFAULT_CLIP_LAYOUT or custom_layout_id(preference) is not None:
         return decision
@@ -39,7 +44,7 @@ def apply_clip_layout(
         else preference
     )
     updated = decision.model_copy(update={"layout": layout})
-    validate_decision(updated, packet)
+    validate_decision(updated, packet, max_duration_ms)
     return updated
 
 
@@ -48,14 +53,20 @@ def choose_layout(
     packet: EvidencePacket,
     preference: ClipLayoutPreference,
     spec: CustomLayoutSpec | None,
+    *,
+    max_duration_ms: int = EDITOR_CLIP_MAX_MS,
 ) -> tuple[Decision, CustomLayoutSpec | None]:
     """The decision and custom layout a render uses. A custom layout keeps the editor's own layout in the
     decision as its fallback; one that needs the webcam falls back to the unframed layout without usable framing,
     as the built-in facecam layouts do. A preference naming a deleted layout leaves the editor's choice."""
     if spec is None:
-        return apply_clip_layout(decision, packet, preference), None
+        return apply_clip_layout(
+            decision, packet, preference, max_duration_ms=max_duration_ms
+        ), None
     if spec.uses_webcam and not (packet.framing and packet.framing.supported):
-        return apply_clip_layout(decision, packet, UNFRAMED_LAYOUT_FALLBACK), None
+        return apply_clip_layout(
+            decision, packet, UNFRAMED_LAYOUT_FALLBACK, max_duration_ms=max_duration_ms
+        ), None
     return decision, spec
 
 

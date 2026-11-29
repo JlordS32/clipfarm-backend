@@ -56,10 +56,12 @@ All successful responses are 200 unless specified.
 | GET    | `/v1/editorial/api-usage`       | Calls, tokens, reported cost and monthly token limit per API editor provider, this calendar month (UTC) |
 | POST   | `/v1/editorial/api-usage/{group}/limit` | Set (`{"monthly_tokens": 500000}`) or clear (`null`) a provider's monthly token limit |
 | POST   | `/v1/editorial/probe`           | Paid: one editorial select on a tiny fixed sample moment with `{"model": "api:..."}` |
-| GET    | `/v1/jobs`                      | Run array; optional `profile_id`                                                      |
+| GET    | `/v1/jobs`                      | Run array with editorial outcomes; optional `profile_id` and `group`                   |
+| GET    | `/v1/jobs/counts`               | Counts by job group across all pages, optionally scoped to a streamer                 |
 | GET    | `/v1/jobs/{run_id}`             | Run with stage jobs and invocation records                                            |
 | POST   | `/v1/jobs/{run_id}/cancel`      | Updated run                                                                           |
 | POST   | `/v1/jobs/{run_id}/retry`       | Requeued run, subject to policy                                                       |
+| POST   | `/v1/jobs/{run_id}/recover-pass` | Queue an as-found render or another editorial selection for a passed moment           |
 | GET    | `/v1/clips`                     | Current rendered revision summaries; optional `profile_id`                            |
 | GET    | `/v1/clips/gallery`             | Filtered render summaries ordered by render time                                      |
 | GET    | `/v1/clips/{run_id}`            | Current revision pointers, all revisions and reviews                                  |
@@ -282,18 +284,41 @@ The preference applies to the next automated render, including previously queued
 
 ## Jobs
 
-A run contains `id`, `source_id`, `source_metadata`, `stream_key`, `state`, `disposition`, `revision`, `rerenders`, nullable `current_revision_id`/`approved_revision_id`, command identity and timestamps. Source metadata preserves creator/original URL and registered artifact descriptors. Live sources additionally retain bounded `capture_context`.
+A run contains `id`, `source_id`, `source_metadata`, `stream_key`, `state`, `disposition`, `revision`, `rerenders`, nullable `current_revision_id`/`approved_revision_id`, command identity and timestamps. Source metadata preserves creator/original URL and registered artifact descriptors. Live sources additionally retain bounded `capture_context`. The jobs list and detail include the latest `editorial` verdict.
+
+`GET /v1/jobs` accepts an optional `group` filter before pagination:
+
+| Group | Runs |
+|-------|------|
+| `active` | Queued or running |
+| `waiting` | Waiting for quota or authentication, or blocked |
+| `failed` | Failed or expired |
+| `passed` | Succeeded with disposition `reject` and no rendered revision |
+| `done` | All other succeeded runs, plus cancelled runs |
+
+`GET /v1/jobs/counts` returns an object keyed by these groups, with counts across all pages. A missing group has a count of zero. Both endpoints accept `profile_id` to scope the results to one streamer.
 
 `GET /v1/jobs/{run_id}` also returns:
 
 - `jobs`: stage `id`, `stage`, `revision`, `status`, `attempts`, `available_at`, `lease_until`, `created_at`.
 - `invocations`: `id`, `job_id`, `state`, `created_at`, `finished_at`.
-- `editorial`: the editor's latest verdict, or null before selection: `stage` (`select`, `assess` once the preview was assessed, or `as_picked` when the AI editor was off and the owner's pick was rendered as is), `outcome` (`keep`, `reject` or `needs_review` from selection; `accept`, `reject`, `revise` or `needs_review` from assessment), `reason` and `concerns` (a list, from the selection decision). A selection `needs_review` (the editor is unsure) still renders a clip for the owner to review: the editor's own cut when it would pass as a keep, otherwise the moment as picked, keeping the editor's reason; the select result carries `editorial_notice: "editor_unsure"`. This is model-written text: show it as plain text, never as markup or instructions.
+- `editorial`: the editor's latest verdict, or null before selection. `stage` is `select`, `assess` once the preview was assessed, or `as_picked` when the AI editor was off and the owner's pick was rendered as is. `outcome` is `keep`, `reject` or `needs_review` from selection, or `accept`, `reject`, `revise` or `needs_review` from assessment. `reason` is the editor's explanation and `concerns` lists concerns from selection. Display both as plain text. A selection of `needs_review` can still render a clip for owner review, preserving the verdict and its reason.
 - `editorial_history`: every verdict the run has had, oldest first, in the same shape. `editorial` is its last entry, so a retry or a recut shows its new verdict while earlier reasons stay available.
+- `passed_moment`: null outside the Passed group. `source_artifact_id` identifies the retained recording for playback through `GET /v1/artifacts/{id}`. `pass_job_id` identifies the pass to recover and is null if required material is unavailable.
+- `pass_recovery`: the latest recovery request when present, including `action`, `pass_job_id`, `note` and `requested_at`.
 
 Stages are `prepare`, `select`, `render`, `assess`. Run states include `queued`, `running`, `succeeded`, `failed`, `cancelled`, `expired`, `waiting_quota`, `auth_required`, `blocked`. A successful rejected candidate may have no rendered clip. Processing success, editorial assessment and owner approval are separate concepts.
 
 Cancel/retry POSTs have no body. Cancel is harmless for already cancelled or succeeded runs; a successful run is left successful. Retry accepts failed/blocked/quota/auth states only, requires a retryable stage within its attempt budget and refuses unresolved invocations. It does not reset model-call accounting. Capture is controlled separately through watches.
+
+### Recover a passed moment
+
+`POST /v1/jobs/{run_id}/recover-pass` takes the current `pass_job_id` from job detail and one of these actions:
+
+- `{"pass_job_id": 123, "action": "make_clip"}` queues a render of the saved moment as found with zero editor calls. The clip goes to Review marked “Made over the editor's pass.”
+- `{"pass_job_id": 123, "action": "ask_again", "note": "The joke at 0:42 is the clip"}` queues a single editorial selection with the owner's note. The note must contain text and can be up to 1,000 characters. This action uses the existing editor and source invocation budget. If it produces a clip, it goes straight to owner Review.
+
+Either action returns HTTP 202 and the existing run. Repeat requests for the same recovery reuse it. A changed pass, unavailable source evidence, or no available editor call returns 409. The last condition applies to `ask_again`, which also requires the AI editor to be enabled. A missing run returns 404.
 
 ## Clips, artifact playback and review
 
@@ -323,13 +348,13 @@ Cancel/retry POSTs have no body. Cancel is harmless for already cancelled or suc
 
 Allowed actions are `approve`, `reject`, `changes_requested`; extra request fields are rejected. Review requires a succeeded run and the exact current revision. A stale revision returns 409. The response is the review row: `id`, `run_id`, `revision_id`, `action`, `created_at`. Approval sets `approved_revision_id`; rejection/change requests clear it. A change request updates feedback state. Use the edit endpoint below to produce a revision. Review POSTs do not accept an idempotency key and repeated submissions append review records. There is no publishing endpoint.
 
-`GET /v1/artifacts/{artifact_id}` serves only registered, nondeleted artifacts still present in storage. Video artifacts use `video/mp4` with inline disposition; other kinds use `application/octet-stream` as attachments. HTTP Range requests can return 206 with `Content-Range`; invalid ranges can return 416.
+`GET /v1/artifacts/{artifact_id}` serves only registered, nondeleted artifacts still present in storage. Rendered clips and recorded source windows use `video/mp4` with inline disposition. Other kinds use `application/octet-stream` as attachments. HTTP Range requests can return 206 with `Content-Range`. Invalid ranges can return 416.
 
 Playback also requires the bearer header. A plain `<video src>` cannot add that header: the frontend needs an authenticated fetch/blob or a same-origin authenticated proxy, with Range handling appropriate for playback. Do not append the bearer token to the URL.
 
 ### Request changes and render a new version
 
-Use `GET /v1/clips/{run_id}/edits` to populate the edit form. It returns `current_revision_id`, `can_edit`, `source_duration_ms`, `allowed_layouts`, `current_decision`, `webcam_box` (normalized `{x, y, width, height}` or null) with `webcam_box_scope` (`clip`, `recording` or null), timed `captions`, and up to 25 recent requests. When prepared source files are unavailable, it returns `can_edit: false`, `reason: "source_unavailable"` and the request history. The existing `changes_requested` review continues to record a decision. Use the edit endpoint to produce a revision.
+Use `GET /v1/clips/{run_id}/edits` to populate the edit form. It returns `current_revision_id`, `can_edit`, `source_duration_ms`, `max_duration_ms`, `allowed_layouts`, `current_decision`, `webcam_box` (normalized `{x, y, width, height}` or null) with `webcam_box_scope` (`clip`, `recording` or null), timed `captions`, and up to 25 recent requests. The edit duration limit is 60 seconds for ordinary clips and 120 seconds for clips made over an editor pass, within the recorded source. When prepared source files are unavailable, it returns `can_edit: false`, `reason: "source_unavailable"` and the request history. The existing `changes_requested` review continues to record a decision. Use the edit endpoint to produce a revision.
 
 Send `POST /v1/clips/{run_id}/edits` with an `Idempotency-Key` of 1-200 characters and the opened `expected_revision_id`. Supply at least one of the following fields.
 
@@ -400,6 +425,8 @@ The SSE cursor is separate from the activity event ID. Committed job, review, se
 ## Storage and deletion
 
 `GET /v1/storage` returns `used_bytes`, `limit_bytes` and `available_bytes` for the artifact store. The usage includes physically retained artifacts and excludes database files, raw capture, model caches and work directories.
+
+Routine completed-run cleanup retains passed moments and their referenced artifacts so the owner can inspect or recover them. Deleting the job releases those references. Jobs whose source was already cleaned up before this policy took effect may lack playback and recovery material.
 
 **Archive.** Deleting a clip in Night Studio archives it: `runs.clip_archived_at` is set, and the clip leaves Review, the gallery, publishing, auto-publish and streamer clip counts, but keeps its files and history. `GET /v1/clips/{run_id}` still opens it, with `archived_at`, and reviews and edits are refused until it is restored. Only `DELETE /v1/clips/{run_id}` on an archived clip removes it for good and frees its space. Clearing rendered clips by date below still deletes for good.
 
