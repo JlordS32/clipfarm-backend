@@ -81,6 +81,7 @@ From the code and docs on 29 November 2026, then checked in L0 on 29-30 November
 - When a session ends and the platform offers a replay, a **sweep** queues a recording scan of it. YouTube replays bring the "Most replayed" graph and chat replay; Twitch VODs bring audio.
 - Moments the scan finds that overlap a live clip are merged into it rather than clipped twice; new strong ones become proposals in the recording, as with any scan.
 - Live clips get their replay link and timestamp, so "Original source" opens the replay at the moment.
+- **Catching up during the stream (maybe).** Recording starts from the live edge, so whatever came before it is missed: the time before the observer saw the stream go live, a stream waiting for a recorder slot, and reconnect or restart gaps. While the stream is still live, ClipFarm could scan just those missed spans: Twitch usually publishes a live broadcast's VOD as it runs, and YouTube live streams can usually be rewound for up to about 12 hours. Proposed as an optional part of L6, after the end-of-stream sweep works; to be checked against real streams first.
 
 ### Running for days
 
@@ -101,7 +102,7 @@ Each phase is its own verified commit with API, schema and setup docs in the sam
 | L3. Signals | Live chat sources (as L0 allows), rank fusion over a rolling window, top-k per interval, hourly clip limits | Replayed recorded segments and chat produce the same proposals deterministically; unavailable signals stay labelled |
 | L4. Budgets and fallback | Editor caps per day, stream and hour; the deterministic cut; proposals-only; usage shown in Settings | Queue tests for each budget path; no live moment is lost silently |
 | L5. Automated review and publishing | AI review against the rubric with a score threshold, editor approvals recorded as such, publishing to the rule's channels with per-day caps, owner undo | Tests for approve, reject, below-threshold and over-budget paths; nothing publishes without an approval |
-| L6. Sweep | Replay scan after a session, merge with live clips, replay links and timestamps | Tests with a recorded replay fixture; one real replay with approval |
+| L6. Sweep | Replay scan after a session, merge with live clips, replay links and timestamps; maybe a catch-up scan of missed spans while the stream is still live | Tests with a recorded replay fixture; one real replay with approval |
 | L7. Endurance | Disk and archive budgets, stall restarts, quiet hours; then a 24-hour and a 72-hour pilot on the owner's laptop (the P7 pilots, which the owner will schedule) | Pilot records: uptime, clips per hour, editor calls, disk and temperature, every restart explained |
 
 ## Decisions
