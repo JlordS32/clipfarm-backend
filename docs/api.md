@@ -544,7 +544,7 @@ It returns `{"queued": [...], "refused": [{"run_id", "reason"}]}`. With one item
 - TikTok, Facebook and Instagram take the description as the caption, up to 2,200 characters; their tags are dropped. The visibility must be one the platform offers: Facebook and Instagram are public only; TikTok maps `private` to "Only me", `unlisted` to friends (or followers) and `public` to everyone, among the options its `creator_info` returns for the account.
 - The same revision goes to the same channel once (a cancelled publication does not count). Sending it to a second channel on the same platform needs `allow_other_channel: true`, because reused-content policies target networks posting the same clips; one channel on each platform needs nothing extra.
 - Each item's key is `<idempotency_key>:<run_id>:<channel_id>`; repeating a request returns the existing publication.
-- An item's optional `publish_at` (from now up to six months ahead) holds the upload in `queued` until then; it is kept in `scheduled_for`. ClipFarm does the waiting, so it works for unaudited projects too (the upload then still arrives private).
+- An item's optional `publish_at` (from now up to six months ahead) holds the upload in `queued` until then; it is kept in `scheduled_for`. ClipFarm does the waiting, so it works for any project.
 
 **Auto-publish.** With `auto_publish` on, a channel's publisher queues every clip whose approval came after it was switched on, for streamers routed to that channel, with that channel's draft metadata and the key `auto:<revision_id>`. A revision already sent anywhere, or cancelled by the owner, is never queued again. Switching it off and on again starts from the new time.
 
@@ -555,7 +555,7 @@ A publication has `id`, `run_id`, `revision_id`, `artifact_id`, `channel_id`, `m
 | `queued` | Waiting for the publisher, a connected channel and quota |
 | `uploading` | Sending over a resumable session (YouTube 8 MiB chunks; TikTok 10 MB chunks or the whole file up to 64 MB; Meta the whole file); `bytes_sent` shows progress |
 | `processing` | Uploaded; the platform is processing it. Checked every 30 seconds for up to 2 hours. Facebook Reels are published when the upload finishes; Instagram's container is published from here once it is ready |
-| `published` | Done. `applied_privacy` is what YouTube applied; `private_locked` is true when public or unlisted was asked for and YouTube kept it private, which happens until the Google project passes YouTube's audit |
+| `published` | Done. `applied_privacy` is what YouTube applied; `private_locked` is true when public or unlisted was asked for and YouTube kept it private. Before 2 November 2026 YouTube did this to every upload from an unaudited project; it now keeps the chosen visibility, so this happens only when the channel's own settings hold a video private |
 | `failed` | Refused for good (metadata, a rejected or duplicate video, a missing file) or unreachable after 10 tries; `error_message` says why |
 | `cancelled` | Called off by the owner, or by disconnecting the channel before the upload started |
 | `unconfirmed` | ClipFarm cannot prove whether a video was made: the session was lost, or the upload failed, after the last bytes were sent, or the platform still lists no such video (or has not published it) after 2 hours. It never uploads a second copy by itself |
