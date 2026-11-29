@@ -14,6 +14,7 @@ from clip_factory.infrastructure.logging import log_event
 
 from .contracts import (
     AccessToken,
+    ChannelLimitReached,
     ConnectedChannel,
     OAuthClient,
     QuotaExceeded,
@@ -50,7 +51,8 @@ _REFUSALS = {
     "forbidden": "YouTube does not allow this account to upload",
     "mediaBodyRequired": "The clip file was empty",
 }
-_QUOTA_REASONS = {"quotaExceeded", "uploadLimitExceeded", "dailyLimitExceeded"}
+# The project's daily quota, shared by every channel signed in through it.
+_QUOTA_REASONS = {"quotaExceeded", "dailyLimitExceeded"}
 _RATE_REASONS = {"rateLimitExceeded", "userRateLimitExceeded", "backendError"}
 
 
@@ -87,8 +89,12 @@ def _raise_for(response: httpx.Response, action: str) -> None:
         status=response.status_code,
         reason=reason or "none",
     )
+    if reason == "uploadLimitExceeded":
+        raise ChannelLimitReached(
+            "This channel reached YouTube's own upload limit, which is lower for new or unverified channels"
+        )
     if reason in _QUOTA_REASONS:
-        raise QuotaExceeded("YouTube's daily upload limit has been reached")
+        raise QuotaExceeded("The Google project's daily YouTube quota has been used up")
     if response.status_code == 429 or response.status_code >= 500 or reason in _RATE_REASONS:
         raise Unavailable("YouTube is busy right now")
     if response.status_code == 401:

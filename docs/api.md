@@ -564,7 +564,7 @@ A publication has `id`, `run_id`, `revision_id`, `artifact_id`, `channel_id`, `m
 
 The upload session URL is saved encrypted before any byte is sent. After a crash the publisher asks the session how many bytes it holds and continues. If the session expired before the last chunk was sent, no video exists and a new session starts; if it expired afterwards, the publication becomes `unconfirmed`.
 
-YouTube's daily limit (`quotaExceeded`, `uploadLimitExceeded`) pauses every channel of that Google project until the next Pacific midnight; TikTok's `spam_risk_too_many_posts` and Instagram's publishing limit pause that one account. A new upload also waits while its quota key's posts today reach its platform's entry in `daily_caps`. A refused or expired sign-in marks the channel `reconnect_required` and its uploads wait.
+YouTube's project quota (`quotaExceeded`, `dailyLimitExceeded`) pauses every channel of that Google project until the next Pacific midnight. YouTube's own per-channel upload limit (`uploadLimitExceeded`, lower for new or unverified channels) pauses only that channel, with `pause_reason` `channel_upload_limit`, and it tries again after 6 hours; TikTok's `spam_risk_too_many_posts` and Instagram's publishing limit pause that one account. A new upload also waits while its quota key's posts today reach its platform's entry in `daily_caps`. A refused or expired sign-in marks the channel `reconnect_required` and its uploads wait.
 
 Dashboard events: `channel_connected`, `channel_disconnected`, `channel_reconnect_required`, `publishing_quota_reached` (with `resets_at`), `publication_queued`, `publication_published`, `publication_failed` and `publication_unconfirmed`.
 

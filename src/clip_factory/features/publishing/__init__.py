@@ -1,5 +1,6 @@
 from .contracts import (
     ChannelDefaults,
+    ChannelLimitReached,
     ClientMode,
     OAuthClient,
     OutcomeUnknown,
@@ -24,6 +25,7 @@ from .youtube import CLIENT_ID_SUFFIX, YouTubePublisher
 __all__ = [
     "CLIENT_ID_SUFFIX",
     "ChannelDefaults",
+    "ChannelLimitReached",
     "ClientMode",
     "FacebookPublisher",
     "InstagramPublisher",

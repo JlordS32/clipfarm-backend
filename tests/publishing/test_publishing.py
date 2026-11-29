@@ -12,6 +12,7 @@ from support.postgres import IsolatedSchema, requires_postgres
 from clip_factory.features.credentials import SecretStore
 from clip_factory.features.publishing import (
     ChannelDefaults,
+    ChannelLimitReached,
     OAuthClient,
     PublicationRunner,
     PublishingService,
@@ -518,6 +519,19 @@ class PublishingTests(unittest.TestCase):
             )
         self.runner().run_once("w")
         self.assertEqual(self.state(publication["id"])["state"], "unconfirmed")
+
+    def test_a_channels_own_upload_limit_pauses_only_that_channel_for_hours(self) -> None:
+        channel_id = self.connect()
+        publication = self.queue(channel_id)
+        self.youtube.start_error = ChannelLimitReached("limit")
+        self.runner().run_once("w")
+        channel = self.store.channel(channel_id)
+        assert channel is not None
+        self.assertEqual(channel["pause_reason"], "channel_upload_limit")
+        waited = channel["paused_until"] - datetime.now(UTC)
+        self.assertAlmostEqual(waited.total_seconds(), 6 * 3600, delta=120)
+        found = self.state(publication["id"])
+        self.assertEqual((found["state"], found["upload_started_at"]), ("queued", None))
 
     def test_a_spent_quota_pauses_every_channel_of_the_project(self) -> None:
         channel_id = self.connect()

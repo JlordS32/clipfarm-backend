@@ -9,6 +9,7 @@ from urllib.parse import parse_qs, urlsplit
 import httpx2
 
 from clip_factory.features.publishing import (
+    ChannelLimitReached,
     OAuthClient,
     QuotaExceeded,
     ReconnectRequired,
@@ -177,7 +178,12 @@ class YouTubePublisherTests(unittest.TestCase):
     def test_provider_errors_become_queue_decisions(self) -> None:
         metadata = VideoMetadata(title="Heist")
         with self.assertRaises(QuotaExceeded):
-            self.publisher(lambda request: error(403, "uploadLimitExceeded")).start_upload(
+            self.publisher(lambda request: error(403, "quotaExceeded")).start_upload(
+                "t", 1, metadata
+            )
+        # The channel's own upload limit is not the project's quota.
+        with self.assertRaises(ChannelLimitReached):
+            self.publisher(lambda request: error(400, "uploadLimitExceeded")).start_upload(
                 "t", 1, metadata
             )
         with self.assertRaises(Unavailable):

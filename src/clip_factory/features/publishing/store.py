@@ -201,6 +201,19 @@ class PublishingStore:
             )
             record_event(connection, None, "channel_disconnected", {"channel_id": channel_id})
 
+    def pause_channel(self, channel_id: int, until: datetime, reason: str) -> None:
+        with self.db.connection() as connection:
+            connection.execute(
+                "UPDATE publishing_channels SET paused_until=%s,pause_reason=%s,updated_at=now() WHERE id=%s",
+                (until, reason, channel_id),
+            )
+            record_event(
+                connection,
+                None,
+                "publishing_quota_reached",
+                {"resets_at": until.isoformat(), "channel_id": channel_id, "reason": reason},
+            )
+
     def pause_project(self, client_key: str, until: datetime, reason: str) -> None:
         """A Google project's daily quota is shared, so every channel spending it pauses together."""
         with self.db.connection() as connection:

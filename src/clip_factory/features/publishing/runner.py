@@ -8,6 +8,7 @@ from clip_factory.infrastructure.logging import log_event
 
 from .contracts import (
     AccessToken,
+    ChannelLimitReached,
     OAuthClient,
     OutcomeUnknown,
     Publisher,
@@ -25,6 +26,8 @@ from .store import LeaseLost, PublishingStore, Row
 CHUNK_BYTES = 32 * 256 * 1024
 LEASE_SECONDS = 600.0
 PROCESSING_POLL = timedelta(seconds=30)
+# YouTube does not say when a channel's own upload limit lifts; the channel tries again after this.
+CHANNEL_LIMIT_RETRY = timedelta(hours=6)
 # YouTube may sit on a video for a long time; after this the publication is settled with what it reports.
 PROCESSING_PATIENCE = timedelta(hours=2)
 RETRY_BASE_SECONDS = 30
@@ -103,6 +106,11 @@ class PublicationRunner:
             self._tokens.pop(int(channel["id"]), None)
             self.store.set_channel_state(int(channel["id"]), "reconnect_required")
             self.store.release(claim, self.clock())
+        except ChannelLimitReached:
+            # Only this channel is held back; other channels on the same project keep uploading.
+            retry_at = now + CHANNEL_LIMIT_RETRY
+            self.store.pause_channel(int(channel["id"]), retry_at, "channel_upload_limit")
+            self.store.release(claim, retry_at)
         except QuotaExceeded:
             self.store.pause_project(channel["client_key"], next_day, "quota_exceeded")
             self.store.release(claim, next_day)

@@ -168,6 +168,13 @@ class QuotaExceeded(PublishingError):
     code = "quota_exceeded"
 
 
+class ChannelLimitReached(PublishingError):
+    """The platform's own limit on how much one channel may upload, separate from the app's quota. It belongs to
+    that channel alone and YouTube does not say when it resets."""
+
+    code = "channel_upload_limit"
+
+
 class SessionExpired(PublishingError):
     code = "session_expired"
 
