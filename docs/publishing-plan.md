@@ -176,7 +176,7 @@ Deferred by the scaling decision above; kept here for when ClipFarm launches pub
 Selected 28 November 2026; these are the remaining items before the ClipFarm project can serve many users:
 
 - [x] Uploads carry exactly what the owner submitted; the credit line is pre-filled in the editable description instead of appended afterwards (YouTube Developer Policies III.C).
-- [ ] Delete or anonymise a disconnected channel's stored YouTube data (title, avatar) within 7 days of revocation (III.D.2). The token is already revoked and deleted at once.
+- [x] A disconnected channel's stored YouTube data (title, avatar, channel ID) is removed at once, along with the token (III.D.2).
 - [ ] Public privacy policy and terms pages: name YouTube API Services, link Google's Privacy Policy and https://security.google.com/settings/security/permissions, link YouTube's Terms of Service, and give a contact. Owner task: needs a domain.
 - [ ] OAuth app verification in Google Cloud (homepage, privacy policy, authorised domain), then publish the app out of Testing.
 - [ ] Submit the Audit and Quota Extension Form with the expected upload volume, asking explicitly for more than 100 `videos.insert` calls a day.
