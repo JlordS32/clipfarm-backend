@@ -3,7 +3,7 @@ import subprocess
 import tempfile
 import time
 import unittest
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import uuid4
 
@@ -57,6 +57,47 @@ class CaptureContractsTests(unittest.TestCase):
             ):
                 with self.assertRaises(WindowUnavailable):
                     contiguous_window([initial, following], 10000, 20000)
+
+    def test_a_source_timestamp_jump_does_not_leap_the_timeline(self) -> None:
+        with tempfile.TemporaryDirectory() as scratch:
+            anchor = datetime(2026, 11, 30, 9, 32, tzinfo=UTC)
+            source = Path(scratch) / "source.mp4"
+            source.write_bytes(b"x")
+            recorder = FFmpegRecorder(
+                Path(scratch),
+                str(uuid4()),
+                0,
+                MediaInputs(source),
+                CapturePolicy(),
+                timeline_start_ms=5000,
+                anchor_utc=anchor,
+            )
+            recorder.directory.mkdir(parents=True)
+            # As Twitch showed it: two minutes in, an ad break restarts the clock about 2 h 14 min ahead.
+            rows = [
+                (0, 0.0, 16.067),
+                (1, 16.067, 30.067),
+                (2, 8085.933, 8087.933),
+                (3, 8087.933, 8089.5),
+            ]
+            for sequence, _, _ in rows:
+                (recorder.directory / f"segment-{sequence:09d}.mkv").write_bytes(b"x")
+            recorder.list_path.write_text(
+                "".join(
+                    f"segment-{sequence:09d}.mkv,{start},{end}\n"
+                    for sequence, start, end in rows[:3]
+                )
+            )
+            first = recorder._closed()
+            recorder.list_path.write_text(
+                "".join(
+                    f"segment-{sequence:09d}.mkv,{start},{end}\n" for sequence, start, end in rows
+                )
+            )
+            later = recorder._closed()
+        timeline = [(segment.start_ms, segment.end_ms) for segment in first + later]
+        self.assertEqual(timeline, [(5000, 21067), (21067, 35067), (35067, 37067), (37067, 38634)])
+        self.assertEqual(later[0].anchor_utc, anchor + timedelta(milliseconds=32067))
 
 
 @unittest.skipUnless(

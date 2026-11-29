@@ -22,6 +22,9 @@ logger = logging.getLogger(__name__)
 SEGMENT_LIST_SIZE = 100
 MAXIMUM_LIST_BYTES = 128 * 1024
 INPUT_TIMEOUT_MICROSECONDS = 10_000_000
+# Consecutive segments share a boundary; a larger jump is the source's timestamps leaping (Twitch splices ad breaks
+# with their own clock), not time passing, so the timeline carries on from the previous segment instead.
+TIMESTAMP_JUMP_TOLERANCE_MS = 1000
 
 
 class FFmpegRecorder:
@@ -62,6 +65,8 @@ class FFmpegRecorder:
         self._handle: ProcessHandle | None = None
         self._last_sequence = -1
         self._stopped = False
+        self._source_end_ms: int | None = None
+        self._jump_correction_ms = 0
 
     @property
     def running(self) -> bool:
@@ -179,7 +184,15 @@ class FFmpegRecorder:
                 start_seconds, end_seconds = float(start), float(end)
                 if not math.isfinite(start_seconds) or not math.isfinite(end_seconds):
                     raise ValueError("Invalid media timestamp")
-                start_ms, end_ms = round(start_seconds * 1000), round(end_seconds * 1000)
+                source_start, source_end = round(start_seconds * 1000), round(end_seconds * 1000)
+                if (
+                    self._source_end_ms is not None
+                    and abs(source_start - self._source_end_ms) > TIMESTAMP_JUMP_TOLERANCE_MS
+                ):
+                    self._jump_correction_ms += self._source_end_ms - source_start
+                self._source_end_ms = source_end
+                start_ms = source_start + self._jump_correction_ms
+                end_ms = source_end + self._jump_correction_ms
                 result.append(
                     ClosedSegment(
                         self.session_id,
