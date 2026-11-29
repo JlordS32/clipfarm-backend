@@ -547,6 +547,18 @@ class PublishingTests(unittest.TestCase):
         self.make_due(publication["id"])
         self.assertFalse(self.runner().run_once("w"))
 
+    def test_every_upload_is_listed_in_one_place_with_counts(self) -> None:
+        channel_id = self.connect()
+        first = self.queue(channel_id)
+        with self.db.connection() as connection:
+            connection.execute("UPDATE publications SET state='failed' WHERE id=%s", (first["id"],))
+        listed = self.service.all_publications()
+        self.assertEqual([row["id"] for row in listed], [first["id"]])
+        self.assertEqual(listed[0]["clip_title"], "The heist goes wrong")
+        self.assertEqual(listed[0]["channel_provider"], "youtube")
+        self.assertEqual(self.service.all_publications(states=["published"]), [])
+        self.assertEqual(self.service.publication_counts(), {"failed": 1})
+
     def test_a_channels_24_hour_cap_holds_back_its_new_uploads(self) -> None:
         channel_id = self.connect()
         first = self.queue(channel_id)

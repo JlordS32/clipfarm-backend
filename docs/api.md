@@ -107,6 +107,8 @@ All successful responses are 200 unless specified.
 | DELETE | `/v1/publishing/channels/{channel_id}` | Revoke and disconnect a channel |
 | GET    | `/v1/clips/{run_id}/publish-draft` | Approved revision, proposed channel, metadata per channel and the credit line |
 | GET    | `/v1/clips/{run_id}/publications` | A clip's publications with progress |
+| GET    | `/v1/publications`              | Every upload across clips, newest first; filter by `state` (repeatable), `provider`, `channel_id`; page with `limit` (1-100) and `before` (an ID) |
+| GET    | `/v1/publications/counts`       | Uploads per state, such as `{"published": 12, "queued": 2}` |
 | POST   | `/v1/publications`              | Queue approved clips for upload, one or many |
 | POST   | `/v1/publications/{id}/retry`, `/cancel`, `/confirm` | Retry a failed upload, cancel a queued one, resolve an unconfirmed one |
 | POST   | `/v1/publications/{id}/schedule` | Move a queued upload to another time (`{"publish_at": "..."}`) or to now (`null`) |
@@ -550,7 +552,7 @@ It returns `{"queued": [...], "refused": [{"run_id", "reason"}]}`. With one item
 
 **Auto-publish.** With `auto_publish` on, a channel's publisher queues every clip whose approval came after it was switched on, for streamers routed to that channel, with that channel's draft metadata and the key `auto:<revision_id>`. A revision already sent anywhere, or cancelled by the owner, is never queued again. Switching it off and on again starts from the new time.
 
-A publication has `id`, `run_id`, `revision_id`, `artifact_id`, `channel_id`, `metadata`, `state`, `attempts`, `available_at`, `size_bytes`, `bytes_sent`, `final_chunk_sent`, `video_id`, `applied_privacy`, `private_locked`, `error_code`, `error_message`, `upload_started_at`, `processing_since`, `published_at`, `scheduled_for`, `public_url` (the post's own link on TikTok, Facebook or Instagram; TikTok gives one only for public posts once moderation passes), `created_at` and `updated_at`; a clip's list adds `channel_title`, `channel_avatar_url` and `channel_provider`. For an Instagram post, `video_id` becomes the published media's ID. `GET /v1/clips` and the gallery add `published` to each clip, `published_on` (the platforms it is published on, such as `["tiktok", "youtube"]`) and `publishing` (an upload is queued, uploading or processing).
+A publication has `id`, `run_id`, `revision_id`, `artifact_id`, `channel_id`, `metadata`, `state`, `attempts`, `available_at`, `size_bytes`, `bytes_sent`, `final_chunk_sent`, `video_id`, `applied_privacy`, `private_locked`, `error_code`, `error_message`, `upload_started_at`, `processing_since`, `published_at`, `scheduled_for`, `public_url` (the post's own link on TikTok, Facebook or Instagram; TikTok gives one only for public posts once moderation passes), `created_at` and `updated_at`; a clip's list and `GET /v1/publications` add `channel_title`, `channel_avatar_url` and `channel_provider`; `GET /v1/publications` also adds `clip_title`. For an Instagram post, `video_id` becomes the published media's ID. `GET /v1/clips` and the gallery add `published` to each clip, `published_on` (the platforms it is published on, such as `["tiktok", "youtube"]`) and `publishing` (an upload is queued, uploading or processing).
 
 | State | Meaning |
 |---|---|

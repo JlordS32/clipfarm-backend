@@ -39,6 +39,7 @@ UNCONFIRMED_SHOWN = 20
 # How far ahead an upload may be scheduled, and how many approved clips auto-publish queues per pass.
 SCHEDULE_HORIZON = timedelta(days=183)
 AUTOMATIC_BATCH = 20
+PUBLICATION_PAGE = 50
 # YouTube ignores every hashtag in a description that has too many; three is its guidance.
 HASHTAGS_SHOWN = 3
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
@@ -451,6 +452,19 @@ class PublishingService:
 
     def publications(self, run_id: str) -> list[Row]:
         return self.store.publications_for_run(run_id)
+
+    def all_publications(
+        self,
+        states: list[str] | None = None,
+        provider: str | None = None,
+        channel_id: int | None = None,
+        limit: int = PUBLICATION_PAGE,
+        before_id: int | None = None,
+    ) -> list[Row]:
+        return self.store.all_publications(states, provider, channel_id, limit, before_id)
+
+    def publication_counts(self) -> dict[str, int]:
+        return self.store.publication_counts()
 
     def retry(self, publication_id: int) -> Row:
         # A failed upload made no usable video, so a retry is a fresh upload on a new session.

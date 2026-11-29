@@ -1,13 +1,14 @@
 from collections.abc import Callable
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Query
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
-from .contracts import ChannelDefaults, ClientMode, SignInProvider
+from .contracts import ChannelDefaults, ClientMode, Provider, PublicationState, SignInProvider
 from .service import PublishingService
 
 MAXIMUM_BATCH = 100
+MAXIMUM_PAGE = 100
 
 
 class ConnectRequest(BaseModel):
@@ -93,6 +94,24 @@ def register_publishing_routes(
     @app.get("/v1/clips/{run_id}/publications")
     def publications(run_id: str) -> Any:
         return sanitize(service.publications(run_id))
+
+    @app.get("/v1/publications")
+    def all_publications(
+        state: Annotated[list[PublicationState] | None, Query()] = None,
+        provider: Provider | None = None,
+        channel_id: Annotated[int | None, Query(gt=0)] = None,
+        limit: Annotated[int, Query(ge=1, le=MAXIMUM_PAGE)] = 50,
+        before: Annotated[int | None, Query(gt=0)] = None,
+    ) -> Any:
+        return sanitize(
+            service.all_publications(
+                list(state) if state else None, provider, channel_id, limit, before
+            )
+        )
+
+    @app.get("/v1/publications/counts")
+    def publication_counts() -> Any:
+        return service.publication_counts()
 
     @app.post("/v1/publications")
     def queue(request: PublicationRequest) -> Any:

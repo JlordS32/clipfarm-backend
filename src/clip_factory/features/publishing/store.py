@@ -349,6 +349,42 @@ class PublishingStore:
                 (run_id,),
             ).fetchall()
 
+    def all_publications(
+        self,
+        states: list[str] | None,
+        provider: str | None,
+        channel_id: int | None,
+        limit: int,
+        before_id: int | None,
+    ) -> list[Row]:
+        """Every upload across clips, newest first, with its clip and channel, for the Publishing page."""
+        with self.db.connection() as connection:
+            return connection.execute(
+                f"SELECT {_PUBLICATION_COLUMNS},c.title AS channel_title,c.avatar_url AS channel_avatar_url,"
+                "c.provider AS channel_provider,cr.decision->>'title' AS clip_title "
+                "FROM publications p JOIN publishing_channels c ON c.id=p.channel_id "
+                "JOIN clip_revisions cr ON cr.id=p.revision_id "
+                "WHERE (%(states)s::text[] IS NULL OR p.state = ANY(%(states)s)) "
+                "AND (%(provider)s::text IS NULL OR c.provider=%(provider)s) "
+                "AND (%(channel)s::bigint IS NULL OR p.channel_id=%(channel)s) "
+                "AND (%(before)s::bigint IS NULL OR p.id < %(before)s) "
+                "ORDER BY p.id DESC LIMIT %(limit)s",
+                {
+                    "states": states,
+                    "provider": provider,
+                    "channel": channel_id,
+                    "before": before_id,
+                    "limit": limit,
+                },
+            ).fetchall()
+
+    def publication_counts(self) -> dict[str, int]:
+        with self.db.connection() as connection:
+            rows = connection.execute(
+                "SELECT state,count(*) AS total FROM publications GROUP BY state"
+            ).fetchall()
+        return {row["state"]: int(row["total"]) for row in rows}
+
     def unconfirmed(self, limit: int) -> list[Row]:
         """Uploads waiting for the owner to say whether a video was made, newest first."""
         with self.db.connection() as connection:
