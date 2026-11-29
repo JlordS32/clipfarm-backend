@@ -246,11 +246,16 @@ class PublishingStore:
             ).fetchone()
 
     def other_channels(self, revision_id: int, channel_id: int) -> list[int]:
+        """Other channels on the same platform that already have this revision. Posting one clip to YouTube and
+        TikTok is ordinary; several channels of one platform is what reused-content rules are about."""
         with self.db.connection() as connection:
             rows = connection.execute(
-                "SELECT DISTINCT channel_id FROM publications WHERE revision_id=%s "
-                "AND channel_id<>%s AND state<>'cancelled'",
-                (revision_id, channel_id),
+                "SELECT DISTINCT p.channel_id FROM publications p "
+                "JOIN publishing_channels c ON c.id=p.channel_id "
+                "JOIN publishing_channels target ON target.id=%s "
+                "WHERE p.revision_id=%s AND p.channel_id<>target.id AND p.state<>'cancelled' "
+                "AND c.provider=target.provider",
+                (channel_id, revision_id),
             ).fetchall()
         return [int(row["channel_id"]) for row in rows]
 

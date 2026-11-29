@@ -119,6 +119,16 @@ class PlatformTests(base.PublishingTests):
         )
         self.assertEqual(queued["metadata"]["tags"], [])
 
+    def test_one_clip_can_go_to_each_platform_without_the_second_channel_check(self) -> None:
+        youtube = self.connect()
+        channels = self.connect_meta()
+        self.queue(youtube)
+        queued = self.queue(
+            channels["facebook"],
+            metadata={"title": "Heist", "description": "C", "visibility": "public"},
+        )
+        self.assertEqual(queued["state"], "queued")
+
     def test_a_platforms_own_post_id_and_link_are_kept(self) -> None:
         channels = self.connect_meta()
         publication = self.queue(
