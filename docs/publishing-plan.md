@@ -156,7 +156,19 @@ Defaults chosen for the open questions below, until the owner decides otherwise:
 - Sign-in with PKCE and the loopback callback worked for two channels. A third Google account was refused with "This Google account has no YouTube channel": that account had no channel of its own.
 - `channels.list?mine=true` returned the channel name and avatar.
 - An approved clip uploaded, processed and published. Requested public, it came back private (`private_locked`), as expected before the audit. The owner then made it public by hand in YouTube Studio.
-- Still to record: the upload quota figure shown in the Cloud console.
+- The Cloud console shows 100 video uploads a day for the project, shared by every connected channel (both channels showed the same count). This matches the default upload bucket, separate from the 10,000 daily units.
+
+Phase 0 is complete.
+
+### Before applying for the audit and quota extension
+
+Selected 28 November 2026; these are the remaining items before the ClipFarm project can serve many users:
+
+- [x] Uploads carry exactly what the owner submitted; the credit line is pre-filled in the editable description instead of appended afterwards (YouTube Developer Policies III.C).
+- [ ] Delete or anonymise a disconnected channel's stored YouTube data (title, avatar) within 7 days of revocation (III.D.2). The token is already revoked and deleted at once.
+- [ ] Public privacy policy and terms pages: name YouTube API Services, link Google's Privacy Policy and https://security.google.com/settings/security/permissions, link YouTube's Terms of Service, and give a contact. Owner task: needs a domain.
+- [ ] OAuth app verification in Google Cloud (homepage, privacy policy, authorised domain), then publish the app out of Testing.
+- [ ] Submit the Audit and Quota Extension Form with the expected upload volume, asking explicitly for more than 100 `videos.insert` calls a day.
 
 ## Open questions
 
