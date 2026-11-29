@@ -59,7 +59,9 @@ class AdmissionPathTests(unittest.TestCase):
             self.queue.reserve_invocation(select["id"], select["lease_token"], "w")
         # Finishing the call frees the account slot; the source has still used its one allowed call.
         with self.queue.db.connection() as connection:
-            connection.execute("UPDATE invocations SET state='completed' WHERE id=%s", (invocation,))
+            connection.execute(
+                "UPDATE invocations SET state='completed' WHERE id=%s", (invocation,)
+            )
         with self.assertRaises(InvocationBudgetExhausted):
             self.queue.reserve_invocation(select["id"], select["lease_token"], "w")
 

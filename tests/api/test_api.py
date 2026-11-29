@@ -105,7 +105,7 @@ class ApiTests(unittest.TestCase):
         status = self.client.get("/v1/live/status", headers=self.headers)
         self.assertEqual(status.status_code, 200, status.text)
         self.assertTrue(status.json()["watches"][0]["stale"])
-        self.assertEqual(status.json()["chat_capability"], "unavailable")
+        self.assertEqual(status.json()["chat_capability"], "anonymous_live_chat")
         self.assertEqual(status.json()["sessions"], [])
         self.assertNotIn("lease_token", status.text)
         self.assertNotIn(str(self.settings.work_root), status.text)

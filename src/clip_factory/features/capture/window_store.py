@@ -109,6 +109,17 @@ class WindowStore:
             return rows
         return [row for row in rows if kind.owns(row["candidate_key"])]
 
+    def selected_since(self, session_id: str, since_ms: int) -> int:
+        """Moments kept for clipping whose peak is at or after `since_ms`, whether or not still pinned."""
+        with self.db.connection() as connection:
+            row = connection.execute(
+                "SELECT count(*) AS count FROM capture_windows WHERE session_id=%s "
+                "AND evidence->>'selection'='selected' AND (evidence->>'anchor_ms')::bigint>=%s",
+                (session_key(session_id), since_ms),
+            ).fetchone()
+        assert row is not None
+        return int(row["count"])
+
     def extend(
         self,
         session_id: str,

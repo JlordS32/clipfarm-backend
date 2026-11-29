@@ -28,6 +28,8 @@ from .fusion import (
     percentile_ranks,
 )
 from .live import (
+    LIVE_SCORE_MEANING,
+    LIVE_SCORE_PRODUCER,
     LIVE_SIGNAL_PRODUCER,
     LiveMomentDetector,
     LiveSignalPolicy,
@@ -35,6 +37,7 @@ from .live import (
     RollingMomentDetector,
     SignalProposal,
 )
+from .live_chat import ChatterWindow, LiveChatMessage, LiveChatRepository, whole_second
 from .moments import HeuristicDetector, ScoreRanker
 from .signals import (
     AUDIO_RISE_PRODUCER,
@@ -54,14 +57,19 @@ __all__ = [
     "FUSION_PRODUCER",
     "HEATMAP_PRODUCER",
     "KEPT_MOMENT_CLEARANCE_MS",
+    "LIVE_SCORE_MEANING",
+    "LIVE_SCORE_PRODUCER",
     "LIVE_SIGNAL_PRODUCER",
     "SIGNAL_STEP_MS",
     "Candidate",
     "CandidateRanker",
     "ChatMessage",
+    "ChatterWindow",
     "FusedCandidate",
     "FusionPolicy",
     "HeuristicDetector",
+    "LiveChatMessage",
+    "LiveChatRepository",
     "LiveMomentDetector",
     "LiveSignalPolicy",
     "LiveSignalRepository",
@@ -83,4 +91,5 @@ __all__ = [
     "reaction_delay_ms",
     "validate_proposals",
     "validate_ranking",
+    "whole_second",
 ]

@@ -57,36 +57,10 @@ class ResolvedMedia:
                 raise ValueError("Invalid runtime playback URL")
 
 
-@dataclass(frozen=True)
-class ChatEvent:
-    event_id: str
-    timestamp_ms: int
-
-    def __post_init__(self) -> None:
-        if not self.event_id or self.timestamp_ms < 0:
-            raise ValueError("Chat events need identity and a nonnegative source timestamp")
-
-
-@dataclass(frozen=True)
-class ChatBatch:
-    availability: ChatAvailability
-    events: tuple[ChatEvent, ...] = ()
-    reason: str = "observed"
-
-
 class StreamProvider(Protocol):
     def observe(self, channel_id: str) -> ProviderObservation: ...
 
     def resolve(self, channel_id: str, broadcast_id: str) -> ResolvedMedia: ...
-
-
-class ChatSource(Protocol):
-    def poll(self) -> ChatBatch: ...
-
-
-class UnavailableChatSource:
-    def poll(self) -> ChatBatch:
-        return ChatBatch("unavailable", reason="anonymous_live_chat_not_configured")
 
 
 class ProviderError(RuntimeError):

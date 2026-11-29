@@ -10,7 +10,6 @@ from clip_factory.features.providers import (
     ResolvedMedia,
     TwitchCredentials,
     TwitchProvider,
-    UnavailableChatSource,
     YouTubeProvider,
     twitch_channel_url,
     youtube_channel_url,
@@ -134,8 +133,6 @@ class LiveProviderTests(unittest.TestCase):
         ]:
             with self.assertRaises(ValueError):
                 ResolvedMedia(VIDEO, "https://www.youtube.com/watch?v=" + VIDEO, url)
-        self.assertEqual(UnavailableChatSource().poll().availability, "unavailable")
-        self.assertEqual(UnavailableChatSource().poll().events, ())
 
     def test_twitch_live_offline_unknown_and_credentials_are_distinct(self) -> None:
         credentials = TwitchCredentials("private-client", "private-token")

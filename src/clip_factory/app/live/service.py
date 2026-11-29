@@ -9,11 +9,16 @@ from clip_factory.app.components import provider_for_runtime
 from clip_factory.app.live.materializer import materialize_session, prune_materialized_sources
 from clip_factory.app.live.moments import detect_session
 from clip_factory.app.live.recorder import RecorderRunner
+from clip_factory.app.live.selection import select_moments
 from clip_factory.app.live.settings import LiveSettings
 from clip_factory.app.settings import ServiceSettings
 from clip_factory.app.worker.process_tree import ensure_worker_containment
 from clip_factory.features.capture import CaptureError, CaptureStore
-from clip_factory.features.detection import LiveSignalRepository
+from clip_factory.features.detection import (
+    LiveChatRepository,
+    LiveSignalPolicy,
+    LiveSignalRepository,
+)
 from clip_factory.features.imports import SourceRegistrar
 from clip_factory.features.jobs import JobQueue
 from clip_factory.features.storage import FilesystemArtifactStore
@@ -60,14 +65,22 @@ def process_live_once(
     registrar = build_registrar(database, service)
     repository = LiveSignalRepository(database)
     detected = submitted = 0
+    policy = LiveSignalPolicy()
     for session in streamers.local_sessions(settings.node_id):
         try:
             detected += detect_session(
-                repository, capture, session, service.work_root / "live-analysis"
+                repository, capture, session, service.work_root / "live-analysis", policy=policy
             )
-            # Serialize proposal extension and extraction while the recorder keeps appending.
+            # Serialize proposal extension, ranking and extraction while the recorder keeps appending.
             with repository.locked(session["id"]) as state:
                 if state is not None:
+                    select_moments(
+                        capture,
+                        session,
+                        state,
+                        policy,
+                        capture.segments.latest_end_ms(session["id"]),
+                    )
                     submitted += materialize_session(capture, registrar, session, service.work_root)
                     prune_materialized_sources(
                         service.work_root,
@@ -110,7 +123,9 @@ def run_recorders(
     ensure_worker_containment()
     streamers = Streamers(database, settings.observer_policy)
     capture = build_capture(database, settings)
-    runner = RecorderRunner(streamers, capture, LiveSignalRepository(database), settings)
+    runner = RecorderRunner(
+        streamers, capture, LiveSignalRepository(database), settings, read_chat=True
+    )
     stop = Event()
     started = time.monotonic()
     active: dict[str, Future[None]] = {}
@@ -145,6 +160,7 @@ def live_status(database: Database, settings: LiveSettings) -> dict[str, Any]:
     session_ids = [session["id"] for session in sessions]
     capture_status = capture.retention.status_many(session_ids)
     detector_states = repository.get_many(session_ids)
+    chat_states = LiveChatRepository(database).states(session_ids)
     return {
         "capacity": {
             "recorder_slots": settings.observer_policy.recorder_capacity,
@@ -162,9 +178,19 @@ def live_status(database: Database, settings: LiveSettings) -> dict[str, Any]:
                     if (state := detector_states.get(session["id"]))
                     else None
                 ),
+                "chat": _chat_status(chat_states.get(session["id"])),
             }
             for session in sessions
         ],
-        "chat_capability": "unavailable",
-        "chat_reason": "anonymous_live_chat_not_configured",
+        "chat_capability": "anonymous_live_chat",
+        "chat_reason": "read_per_session",
+    }
+
+
+def _chat_status(state: dict[str, Any] | None) -> dict[str, Any]:
+    if state is None:
+        return {"availability": "unknown", "reason": "chat_not_started"}
+    return {
+        name: state[name]
+        for name in ("availability", "reason", "source", "observed_through", "late_messages")
     }

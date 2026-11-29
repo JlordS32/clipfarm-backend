@@ -32,15 +32,6 @@ class LiveDetectionTests(unittest.TestCase):
             detector.consume_audio(state, 1, 31000 + index * 100000, [-40.0] * 100)
         self.assertLessEqual(len(state.audio_baseline), 300)
 
-    def test_chat_requires_absolute_and_relative_burst(self) -> None:
-        detector = RollingMomentDetector()
-        self.assertIsNone(detector.propose_chat(20000, 3, 0))
-        self.assertIsNone(detector.propose_chat(20000, 20, 2))
-        proposal = detector.propose_chat(20000, 30, 1)
-        assert proposal is not None
-        self.assertEqual(proposal.kind, "chat")
-        self.assertEqual(proposal.strength, 3)
-
     def test_invalid_signals_and_policy_are_rejected(self) -> None:
         detector = RollingMomentDetector()
         for value in [float("nan"), float("inf"), -300.0]:
@@ -49,4 +40,6 @@ class LiveDetectionTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             LiveSignalPolicy(preroll_ms=120000, postroll_ms=1000)
         with self.assertRaises(ValueError):
-            detector.propose_chat(0, 5, float("nan"))
+            detector.consume(LiveSignalState(), 0, 0, [-40.0], [float("nan")])
+        with self.assertRaises(ValueError):
+            detector.consume(LiveSignalState(), 0, 0, [-40.0, -40.0], [None])

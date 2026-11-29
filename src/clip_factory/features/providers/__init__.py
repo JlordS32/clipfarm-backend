@@ -9,14 +9,17 @@ from .chat_replay import ChatReplay, ChatReplayFetcher, ReplayProgress, fetch_ch
 from .contracts import (
     ChannelIdentity,
     ChatAvailability,
-    ChatBatch,
-    ChatEvent,
-    ChatSource,
     ProviderError,
     ProviderObservation,
     ResolvedMedia,
     StreamProvider,
-    UnavailableChatSource,
+)
+from .live_chat import (
+    ChatEmit,
+    ChatTransport,
+    TwitchChatTransport,
+    YouTubeChatTransport,
+    youtube_live_messages,
 )
 from .probe import DEFAULT_SOURCE_QUALITY, ProbeResult, SourceQuality, probe_metadata
 from .recorded import RecordedMedia, canonical_recording_url, resolve_recording, stream_title
@@ -28,11 +31,10 @@ __all__ = [
     "DEFAULT_SOURCE_QUALITY",
     "ChannelIdentity",
     "ChatAvailability",
-    "ChatBatch",
-    "ChatEvent",
+    "ChatEmit",
     "ChatReplay",
     "ChatReplayFetcher",
-    "ChatSource",
+    "ChatTransport",
     "ProbeResult",
     "ProviderError",
     "ProviderObservation",
@@ -42,9 +44,10 @@ __all__ = [
     "SourceQuality",
     "StoredTwitchCredentials",
     "StreamProvider",
+    "TwitchChatTransport",
     "TwitchCredentials",
     "TwitchProvider",
-    "UnavailableChatSource",
+    "YouTubeChatTransport",
     "YouTubeProvider",
     "canonical_recording_url",
     "channel_page_url",
@@ -59,4 +62,5 @@ __all__ = [
     "twitch_channel_url",
     "twitch_checker",
     "youtube_channel_url",
+    "youtube_live_messages",
 ]

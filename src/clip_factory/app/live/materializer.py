@@ -70,6 +70,9 @@ def materialize_session(
         key = candidate["candidate_key"]
         if not CandidateKind.SIGNAL.is_generated_key(key):
             continue
+        # Held moments wait for ranking; windows pinned before ranking existed count as kept.
+        if candidate["evidence"].get("selection", "selected") != "selected":
+            continue
         if latest < candidate["end_ms"]:
             continue
         try:
@@ -142,8 +145,13 @@ def materialize_session(
             # Queue/storage pressure retains the pinned source for a bounded retry.
             evidence = {**candidate["evidence"], "admission_state": "waiting_capacity"}
             capture.windows.extend(session_id, key, candidate["end_ms"], token, evidence)
+            # Time spent held for ranking does not count against the queue's admission budget.
+            selected_at = candidate["evidence"].get("selected_at")
+            waiting_since = (
+                datetime.fromisoformat(selected_at) if selected_at else candidate["created_at"]
+            )
             if (
-                datetime.now(UTC) - candidate["created_at"]
+                datetime.now(UTC) - waiting_since
             ).total_seconds() > capture.policy.window_max_age_seconds:
                 capture.windows.release(
                     session_id, key, token, state="expired", reason="admission_timeout"

@@ -1,6 +1,6 @@
 # Live clipping plan: an automated clip factory from live streams
 
-Proposed 29 November 2026; the owner's decisions are recorded [below](#decisions). L1 (supervision) and L2 (automations) are implemented; the L0 checks are recorded in [the L0 log](logs/2026-11-29-live-l0-checks.md), with moment finding on a real streamer still to measure. L3 onward is proposed. ClipFarm is now a general automated clipper, not limited to GTA VI. It builds on the P5 live intake ([live setup](live-service.md)), which already watches channels, records rolling segments, proposes moments from audio and queues them for the editor, but has only run in bounded development checks.
+Proposed 29 November 2026; the owner's decisions are recorded [below](#decisions). L1 (supervision), L2 (automations) and L3 (chat, ranking and the hourly limit) are implemented; the L0 checks are recorded in [the L0 log](logs/2026-11-29-live-l0-checks.md), with moment finding on a real streamer still to measure. L4 onward is proposed. ClipFarm is now a general automated clipper, not limited to GTA VI. It builds on the P5 live intake ([live setup](live-service.md)), which already watches channels, records rolling segments, proposes moments from audio and queues them for the editor, but has only run in bounded development checks.
 
 ## Goal
 

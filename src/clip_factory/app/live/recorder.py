@@ -6,6 +6,7 @@ from datetime import UTC, datetime, timedelta
 from threading import Event
 from typing import Any
 
+from clip_factory.app.live.chat import start_chat
 from clip_factory.app.live.observer import stream_providers
 from clip_factory.app.live.settings import LiveSettings
 from clip_factory.app.worker.process_tree import ProcessTree
@@ -18,7 +19,7 @@ from clip_factory.features.capture import (
     FFmpegRecorder,
     MediaInputs,
 )
-from clip_factory.features.detection import LiveSignalRepository
+from clip_factory.features.detection import LiveChatRepository, LiveSignalRepository
 from clip_factory.features.providers import StreamProvider
 from clip_factory.features.streamers import Streamers, WatchConfig
 from clip_factory.infrastructure.logging import log_event
@@ -26,6 +27,7 @@ from clip_factory.infrastructure.logging import log_event
 logger = logging.getLogger(__name__)
 RECONNECT_INITIAL_SECONDS = 5
 RECONNECT_MAXIMUM_SECONDS = 60
+CHAT_JOIN_SECONDS = 15
 
 
 def _timeline(capture: CaptureStore, session_id: str) -> int:
@@ -61,12 +63,14 @@ class RecorderRunner:
         signals: LiveSignalRepository,
         settings: LiveSettings,
         provider_factory: Callable[[str], StreamProvider] | None = None,
+        read_chat: bool = False,
     ) -> None:
         self.streamers = streamers
         self.capture = capture
         self.signals = signals
         self.settings = settings
         self.provider_factory = provider_factory or stream_providers(streamers.db)
+        self.read_chat = read_chat
 
     def run(self, session: dict[str, Any], stop: Event) -> None:
         run = _RecorderRun(
@@ -75,6 +79,20 @@ class RecorderRunner:
             broadcast_id=session["broadcast_id"],
             config=WatchConfig.model_validate(session["config"]),
             epoch=int(session["epoch"]),
+        )
+        # Chat is read for the whole session, across capture reconnects, and stops with it.
+        chat_stop = Event()
+        chat = (
+            start_chat(
+                LiveChatRepository(self.streamers.db),
+                run.session_id,
+                run.config,
+                run.broadcast_id,
+                self.settings.capture_root,
+                chat_stop,
+            )
+            if self.read_chat
+            else None
         )
         try:
             self.capture.retention.cleanup_orphans(run.session_id, run.epoch, run.token)
@@ -101,6 +119,9 @@ class RecorderRunner:
         finally:
             if run.recorder is not None:
                 self._stop(run.recorder, run.token)
+            chat_stop.set()
+            if chat is not None:
+                chat.join(timeout=CHAT_JOIN_SECONDS)
 
     def _renew_lease(self, run: _RecorderRun) -> bool:
         if not self.streamers.heartbeat_session(run.session_id, self.settings.node_id, run.token):
@@ -138,9 +159,7 @@ class RecorderRunner:
                 contain=ProcessTree,
             )
             run.recorder.start()
-            self.streamers.record_session_status(
-                run.session_id, run.token, "recording_chat_unavailable"
-            )
+            self.streamers.record_session_status(run.session_id, run.token, "recording")
         except CaptureLeaseLost:
             raise
         except (OSError, ValueError, RuntimeError) as error:

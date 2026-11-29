@@ -48,6 +48,7 @@ Current PostgreSQL schema after migrations 001-025. This document is a source of
 | 35 | `035_scan_source_quality.sql` | `recording_scans.source_quality`: the tallest picture (720, 1080, 1440 or 2160) a scan's picks are fetched at; NULL is 1080 |
 | 36 | `036_more_platforms.sql` | TikTok, Facebook and Instagram channels (`tiktok`/`meta` sign-ins) and `publications.public_url` |
 | 37 | `037_live_processes.sql` | `process_heartbeats.role` also allows `live` and `recorder` |
+| 39 | `039_live_chat.sql` | `live_chat_state` and `live_chat_activity`: whether a session's live chat is read, and distinct chatters per second |
 | 38 | `038_automations.sql` | `streamer_automation`, `automation_rules`, and `automation` on `watched_channels` and `capture_sessions` |
 
 ## Ownership
@@ -62,7 +63,7 @@ Each table has one owning feature that writes it. Other features go through the 
 | `automations`    | `streamer_automation`, `automation_rules`; decides capture intent through the `CaptureGate` the observer passes to `streamers` |
 | `streamers`      | `streamer_profiles`, `watched_channels`, `observer_leadership`, `capture_sessions`                                                                                                  |
 | `capture`        | `capture_segments`, `capture_windows`; reads/marks `capture_sessions` only through the injected `SessionLedger` that streamers provides                      |
-| `detection`      | `live_signal_state`                                                                                                                                                |
+| `detection`      | `live_signal_state`, `live_chat_state`, `live_chat_activity`                                                                                                                                                |
 | `scans`          | `recording_scans`, `scan_candidates`; queues production only through the `imports` manual video-link submission and reads run summaries through `JobQueue`        |
 | `settings`       | `app_settings`; records `settings_updated` events through `jobs.record_event`                                                                                     |
 | `processes`      | `process_heartbeats`                                                                                                                                                |
@@ -88,6 +89,8 @@ erDiagram
     capture_sessions ||--o{ capture_segments : "session_id"
     capture_sessions ||--o{ capture_windows : "session_id"
     capture_sessions ||--o| live_signal_state : "session_id"
+    capture_sessions ||--o| live_chat_state : "session_id"
+    capture_sessions ||--o{ live_chat_activity : "session_id"
     recording_scans ||--o{ scan_candidates : "scan_id"
     recording_scans ||--o{ scan_audio_levels : "scan_id"
     streamer_profiles ||--o{ watched_channels : "profile_id"
@@ -317,7 +320,7 @@ One recorder session per broadcast.
 | `provider`, `broadcast_id`                | text                                                         | Unique together, so aliases cannot duplicate a broadcast                                                                                                                             |
 | `original_url`, `creator`, `model`      | text                                                         | Attribution and editorial model copied from the watch                                                                                                                                |
 | `state`                                     | text, check `pending`/`recording`/`draining`/`ended` |                                                                                                                                                                                      |
-| `reason`                                    | text                                                         | Public status code, e.g. `awaiting_recorder`, `recording_chat_unavailable`, `transport_reconnect`, `storage_pressure`, `awaiting_materialization`, `capture_policy_stop` |
+| `reason`                                    | text                                                         | Public status code, e.g. `awaiting_recorder`, `recording`, `transport_reconnect`, `storage_pressure`, `awaiting_materialization`, `capture_policy_stop` |
 | `node_id`, `lease_token`, `lease_until` | null                                                         | Recorder ownership; capture and queue writes are fenced on this lease                                                                                                                |
 | `epoch`                                     | integer, default -1                                          | Incremented on every recorder (re)start; media never concatenates across epochs                                                                                                      |
 | `created_at`, `updated_at`, `ended_at`  | timestamptz                                                  |                                                                                                                                                                                      |
@@ -378,7 +381,7 @@ Pinned source windows that protect segments until materialized or released.
 | `state`                      | text, check `pending`/`materialized`/`missed`/`expired`/`discarded` | Only `pending` pins segments                                                                                                                       |
 | `reason`                     | text, null                                                                    | e.g. `source_gap_or_expired`, `incomplete_postroll_at_end`, `admission_timeout`, `postroll_or_materializer_timeout`                          |
 | `source_id`, `run_id`      | text, null                                                                    | Set when materialized into the queue                                                                                                                 |
-| `evidence`                   | jsonb, default `{}`                                                         | Bounded signal evidence, at most `SIGNAL_EVIDENCE_MAX_BYTES` (16 KiB); `admission_state` marks a window waiting for queue capacity               |
+| `evidence`                   | jsonb, default `{}`                                                         | Bounded signal evidence, at most `SIGNAL_EVIDENCE_MAX_BYTES` (16 KiB); `admission_state` marks a window waiting for queue capacity. Live moments carry `score`, `anchor_ms`, `chat` (`observed`/`unavailable`) and `selection`: `held` until ranked, then `selected` for materialization; windows without it count as selected |
 | `created_at`, `updated_at` | timestamptz                                                                   | Pending windows expire after `CapturePolicy.window_max_age_seconds` without renewal                                                                |
 
 Index: `(session_id, state)`.
@@ -387,7 +390,15 @@ Index: `(session_id, state)`.
 
 ### `live_signal_state`
 
-One row per capture session holding the serialized `LiveSignalState` (rolling audio baseline, processed position, active candidate). Updated under a per-session advisory lock so detection and materialization do not interleave.
+One row per capture session holding the serialized `LiveSignalState` (rolling audio and chat baselines, processed position, active candidate, and `selection_through_ms`, the session time up to which held moments have been ranked). Updated under a per-session advisory lock so detection, ranking and materialization do not interleave.
+
+### `live_chat_state`
+
+One row per session whose chat reader has started: `availability` (`available`, `unavailable`, `unknown`), public `reason` (`chat_connecting` while `unknown`; `chat_connected` once the first message arrives; `chat_closed`, `chat_stalled`, `chat_ended`, `chat_unreachable`, `chat_unsupported`, `chat_failed`, `chat_storage_unavailable` or `chat_stopped` when unavailable), `source` (`twitch_irc`, `youtube_live_chat`), `producer`, `observed_through` (every second before it is closed), `late_messages` and `updated_at`. Cascades with its session.
+
+### `live_chat_activity`
+
+`(session_id, at_second)` primary key and `chatters` (real, at least 0): distinct chatters in the trailing 10 seconds, a reacting chatter counted twice. A missing second was not observed. Rows older than 30 minutes are pruned while the session records; the table cascades with its session.
 
 ## Manual recording scans (`scans` feature)
 

@@ -14,6 +14,7 @@ from support.postgres import IsolatedSchema
 
 from clip_factory.app.live.materializer import materialize_session
 from clip_factory.app.live.moments import detect_session
+from clip_factory.app.live.selection import select_moments
 from clip_factory.app.live.service import live_status, process_live_once
 from clip_factory.app.live.settings import LiveSettings
 from clip_factory.app.live.supervised import live_tick
@@ -26,7 +27,7 @@ from clip_factory.features.capture import (
     FFmpegRecorder,
     MediaInputs,
 )
-from clip_factory.features.detection import LiveSignalRepository
+from clip_factory.features.detection import LiveSignalPolicy, LiveSignalRepository
 from clip_factory.features.imports import SourceRegistrar
 from clip_factory.features.jobs import JobQueue
 from clip_factory.features.processing import inspect_media
@@ -183,7 +184,23 @@ class LiveServiceIntegrationTests(unittest.TestCase):
                 break
         pending = self.capture.windows.pending(session_id)
         self.assertEqual(len(pending), 1)
-        candidate = pending[0]
+        self.assertEqual(pending[0]["evidence"]["selection"], "held")
+        # Held until ranked; a stream that has ended ranks what it holds straight away.
+        self.assertEqual(
+            materialize_session(self.capture, self.registrar, self.session, self.root / "work"), 0
+        )
+        with self.signals.locked(session_id) as state:
+            assert state is not None
+            kept = select_moments(
+                self.capture,
+                {**self.session, "state": "draining"},
+                state,
+                LiveSignalPolicy(),
+                self.capture.segments.latest_end_ms(session_id),
+            )
+        self.assertEqual(kept, 1)
+        candidate = self.capture.windows.pending(session_id)[0]
+        self.assertEqual(candidate["evidence"]["chat"], "unavailable")
         signal = candidate["evidence"]["latest_signal"]
         self.assertEqual(signal["kind"], "audio")
         self.assertTrue(19000 <= signal["at_ms"] <= 24000)
@@ -313,6 +330,11 @@ class LiveServiceIntegrationTests(unittest.TestCase):
 
     def test_live_application_tick_and_status_use_same_durable_state(self) -> None:
         self.record()
+        # The stream has ended, so its held moment is ranked as soon as analysis has caught up.
+        with self.db.connection() as connection:
+            connection.execute(
+                "UPDATE capture_sessions SET state='draining' WHERE id=%s", (self.session["id"],)
+            )
         service = ServiceSettings(
             database_url="unused-existing-test-connection",
             artifact_root=self.artifacts.root,
@@ -332,7 +354,10 @@ class LiveServiceIntegrationTests(unittest.TestCase):
         self.assertEqual(submitted, 1)
         self.assertEqual(len(self.queue.list_runs()), 1)
         status = live_status(self.db, settings)
-        self.assertEqual(status["chat_capability"], "unavailable")
+        self.assertEqual(status["chat_capability"], "anonymous_live_chat")
+        self.assertEqual(
+            status["sessions"][0]["chat"], {"availability": "unknown", "reason": "chat_not_started"}
+        )
         self.assertEqual(status["watches"][0]["observed_state"], "live")
         self.assertEqual(status["sessions"][0]["id"], self.session["id"])
         self.assertGreaterEqual(status["sessions"][0]["capture"]["segments"]["latest_ms"], 59000)

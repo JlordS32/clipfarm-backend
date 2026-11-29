@@ -93,11 +93,26 @@ Queue/storage pressure retains bounded pins for retry and exposes a reason. Defa
 
 ## Detection and provider capabilities
 
-The initial live detector uses a rolling median audio baseline, a minimum absolute energy and relative rise, ten-second warmup, 20-second pre-roll, 25-second post-roll and a 45-second cooldown. Overlapping pending proposals merge within the 120-second source limit. State is persisted per session, with duplicate segments skipped and baselines reset across gaps/epochs. Its score means relative audio change in this source, not highlight quality or probability. Cheap proposals still go through the existing editorial judgment/review pipeline.
+**Live chat.** The recorder reads each session's chat beside its capture, for the whole session and across capture reconnects, without signing in:
 
-`LiveMomentDetector`, `StreamProvider`, `ChatSource` and the capture/media contracts are replaceable. Chat burst scoring is available as a detector component, but the current anonymous YouTube adapter reports chat unavailable and uses audio proposals. It does not pretend missing chat is zero messages. Continuous authenticated chat ingestion and quiet-moment semantic detection are not claimed by this initial adapter.
+- **Twitch:** IRC as an anonymous read-only `justinfan` user, timed when each message arrives.
+- **YouTube:** chat followed by yt-dlp, timed by YouTube's own send time.
 
-YouTube observation/resolution uses the locked yt-dlp version with bounded subprocess output/time, disabled external configuration/plugins, and no browser cookies. Twitch observation uses an optional app client ID/token from process environment; missing/expired authentication is visible as unknown. Token refresh and user-authorized chat are not implemented. Playback URLs are short-lived runtime values and are excluded from status, database records, evidence and logs. External access can change; failures remain visible instead of silently swapping accounts or providers. Adapter references: [yt-dlp documentation](https://github.com/yt-dlp/yt-dlp), [Twitch streams API](https://dev.twitch.tv/docs/api/reference/#get-streams).
+Chat is untrusted viewer text: it is filtered and counted, never stored or acted on. Each second keeps the distinct chatters in the trailing 10 seconds, as replays count them: a chatter counts once, twice when the message is a reaction, and giveaways, raids, links and promotion are dropped.
+
+Chat counts as available from its first message, so a reader that never hears anything leaves the stream on audio alone; the first 10 seconds after each connect are not saved, since they cannot yet see a full window. A second is closed once its messages can no longer arrive: 2 seconds on Twitch, and 25 seconds on YouTube, whose batches arrived 16 s after sending at the median and 22 s at most when measured on 30 November 2026. A message for a closed second counts as late. A disconnect leaves its seconds unobserved rather than quiet, and the reader reconnects with backoff from 5 to 60 seconds. Activity older than 30 minutes is dropped.
+
+**Moment finding.** Each second of audio is compared with its rolling median, needing a 9 dB rise over at least -25 dBFS. Each second's chatters are compared with their own rolling median, needing at least 5 and three times the median. Chat is lined up 6 seconds after the audio it reacts to. Analysis waits up to 45 seconds for chat to catch up, then goes on without it.
+
+Either signal over its threshold proposes the second, with a 20-second pre-roll and a 25-second post-roll. The score is the number of signals over their threshold plus their mean percentile in the stream's rolling baseline (`live-rolling-rank-v1`). It ranks moments within one stream; it is not a highlight probability. Overlapping proposals merge within the 120-second source limit and keep their strongest second. Unobserved chat is labelled `unavailable` in the evidence and never counts as quiet.
+
+**Ranking and the hourly limit.** Moments are pinned as soon as they are found, so their media survives the rolling buffer, and held. Once analysis has passed a 5-minute interval plus its post-roll, the interval's best moments are kept. The interval keeps the clips-per-hour limit's share of the hour, rounded up, and the hour never exceeds the limit. The limit comes from the automation rule that started the recording, else 6. A tie goes to the earlier moment.
+
+Kept moments are materialized and queued as before. The rest are released as `discarded` with reason `outranked`, or `hourly_limit` when the hour was full, and their media expires with the buffer. Up to 20 moments can be held or waiting at once, and a kept moment's time in the queue counts from when it was kept. When a stream ends, whatever it still holds is ranked once analysis has caught up. State is persisted per session, so a restart resumes the same ranking.
+
+`LiveMomentDetector`, `StreamProvider`, `ChatTransport` and the capture/media contracts are replaceable. Original-broadcast time alignment and quiet-moment semantic detection are not claimed.
+
+YouTube observation/resolution uses the locked yt-dlp version with bounded subprocess output/time, disabled external configuration/plugins, and no browser cookies. Twitch observation uses an optional app client ID/token from process environment; missing/expired authentication is visible as unknown. Token refresh and signed-in chat are not implemented. Playback URLs are short-lived runtime values and are excluded from status, database records, evidence and logs. External access can change; failures remain visible instead of silently swapping accounts or providers. Adapter references: [yt-dlp documentation](https://github.com/yt-dlp/yt-dlp), [Twitch streams API](https://dev.twitch.tv/docs/api/reference/#get-streams).
 
 ## Configuration
 
