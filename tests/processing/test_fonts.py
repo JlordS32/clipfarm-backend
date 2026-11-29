@@ -186,7 +186,7 @@ class TextStyleTests(unittest.TestCase):
     def test_a_layout_without_styling_keeps_todays_look(self) -> None:
         captions = build_captions([], 0, 1000, "Title", "custom", spec())
         self.assertIn(
-            "Style: Spoken,Archivo Black,84,&H00FFFFFF,&H00FFFFFF,&H00000000,&H63000000,-1,0,0,0,100,100,0,0,1,7,3,5,60,60,0,1",
+            "Style: Spoken,Archivo Black,84,&H00FFFFFF,&H00FFFFFF,&H00000000,&H63000000,-1,0,0,0,100,100,0,0,1,7,3,5,130,130,0,1",
             captions,
         )
         # The dark band of the sample spec gets white text, as before.

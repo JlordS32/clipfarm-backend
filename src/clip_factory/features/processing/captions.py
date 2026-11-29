@@ -45,6 +45,8 @@ TRAILING_HOLD_MS = 400
 MAXIMUM_HOLD_MS = 800
 # Band and caption text keeps this much canvas free at each side (the styles' 60 px margins).
 TEXT_SIDE_MARGIN = 60
+# Spoken captions stay clear of the like/comment column the Shorts player draws over the right 12%.
+CAPTION_SIDE_MARGIN = 130
 BAND_LINES = 3
 # Lines sit this far apart as a share of the font size; the band keeps a little air above and below.
 LINE_HEIGHT = 1.15
@@ -152,7 +154,7 @@ def caption_header(
             stroke=spoken.stroke_width,
             shadow=spoken.shadow_offset,
             alignment=5,
-            margins=(TEXT_SIDE_MARGIN, TEXT_SIDE_MARGIN, 0),
+            margins=(CAPTION_SIDE_MARGIN, CAPTION_SIDE_MARGIN, 0),
         )
         + _style(
             "Title",
@@ -218,7 +220,7 @@ def _group_size(text: str, typography: Typography, fonts: FontLibrary) -> int | 
     """A smaller size when a caption group would run off the canvas at the chosen one, else None."""
     spoken = typography.captions
     font = fonts.get(spoken.font)
-    usable_width = TARGET_WIDTH - 2 * TEXT_SIDE_MARGIN
+    usable_width = TARGET_WIDTH - 2 * CAPTION_SIDE_MARGIN
     share = font.upper_width if spoken.case == "upper" else font.mixed_width
     width = (
         len(text)

@@ -1,3 +1,5 @@
+import json
+import math
 import subprocess
 from pathlib import Path
 from typing import Protocol
@@ -5,6 +7,7 @@ from typing import Protocol
 from clip_factory.infrastructure.cpu import media_threads
 
 from .captions import build_captions
+from .conform import conform_source, delivery_steps
 from .custom_layouts import CUSTOM_LAYOUT, CustomLayoutSpec, Typography, custom_render_filter
 from .evidence import Transcript
 from .fonts import BUNDLED_FONTS, FontLibrary
@@ -12,7 +15,9 @@ from .framing import FramingPlan
 from .inspection import MediaInfo, inspect_media
 from .layouts import LAYOUTS, TARGET_HEIGHT, TARGET_WIDTH, render_filter
 
-FFMPEG_RENDERER_ID = "ffmpeg-v1"
+FFMPEG_RENDERER_ID = "ffmpeg-v2"
+LOUDNESS_TARGET = "I=-16:TP=-1.5:LRA=11"
+OUTPUT_SAMPLE_RATE = 48000
 
 
 class ClipRenderer(Protocol):
@@ -61,14 +66,16 @@ class FFmpegRenderer:
         typography = layout_spec.typography if layout_spec is not None else Typography()
         fonts.install(directory, typography.font_ids)
         output = directory / "clip.mp4"
-        filters = (
+        graph = (
             custom_render_filter(layout_spec, source, framing)
             if layout_spec is not None
             else render_filter(layout, source, framing)
         )
+        filters = conform_source(graph, delivery_steps(inspect_media(source)))
         subprocess.run(
             [
                 "ffmpeg",
+                "-nostdin",
                 "-v",
                 "error",
                 "-y",
@@ -92,12 +99,12 @@ class FFmpegRenderer:
                 str(media_threads()),
                 "-crf",
                 "23",
-                "-r",
-                "30",
                 "-c:a",
                 "aac",
                 "-af",
-                "loudnorm=I=-16:TP=-1.5:LRA=11",
+                _loudness_filter(source, start_ms, duration),
+                "-ar",
+                str(OUTPUT_SAMPLE_RATE),
                 "-movflags",
                 "+faststart",
                 str(output.resolve()),
@@ -119,9 +126,65 @@ def validate_render(path: Path, expected_duration_ms: int) -> MediaInfo:
     if abs(media.duration_ms - expected_duration_ms) > tolerance_ms:
         raise ValueError("Output duration failed validation")
     subprocess.run(
-        ["ffmpeg", "-v", "error", "-xerror", "-i", str(path.resolve()), "-f", "null", "-"],
+        [
+            "ffmpeg",
+            "-nostdin",
+            "-v",
+            "error",
+            "-xerror",
+            "-i",
+            str(path.resolve()),
+            "-f",
+            "null",
+            "-",
+        ],
         capture_output=True,
         check=True,
         timeout=120,
     )
     return media
+
+
+def _loudness_filter(source: Path, start_ms: int, duration_ms: int) -> str:
+    """Two-pass loudness: the clip's own audio is measured first, so the render lands on the target instead of
+    single-pass loudnorm's running estimate. Near-silence keeps its level rather than having its noise raised."""
+    near_silence_lufs = -40.0
+    resample = f"aresample={OUTPUT_SAMPLE_RATE}"
+    measurement = subprocess.run(
+        [
+            "ffmpeg",
+            "-nostdin",
+            "-hide_banner",
+            "-ss",
+            str(start_ms / 1000),
+            "-i",
+            str(source.resolve()),
+            "-t",
+            str(duration_ms / 1000),
+            "-vn",
+            "-af",
+            f"loudnorm={LOUDNESS_TARGET}:print_format=json",
+            "-f",
+            "null",
+            "-",
+        ],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=True,
+        timeout=120,
+    )
+    report = measurement.stderr
+    if "{" not in report:
+        return resample
+    start = report.rindex("{")
+    measured = json.loads(report[start : report.index("}", start) + 1])
+    loudness = float(measured["input_i"])
+    if not math.isfinite(loudness) or loudness <= near_silence_lufs:
+        return resample
+    return (
+        f"loudnorm={LOUDNESS_TARGET}:measured_I={measured['input_i']}:measured_TP={measured['input_tp']}"
+        f":measured_LRA={measured['input_lra']}:measured_thresh={measured['input_thresh']}"
+        f":offset={measured['target_offset']}:linear=true,{resample}"
+    )

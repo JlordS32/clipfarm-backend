@@ -3,6 +3,7 @@ import subprocess
 from pathlib import Path
 
 from .captions import build_captions
+from .conform import conform_source, sdr_steps
 from .custom_layouts import CUSTOM_LAYOUT, CustomLayoutSpec, custom_preview_filter
 from .evidence import Word
 from .fonts import BUNDLED_FONTS, FontLibrary
@@ -47,6 +48,8 @@ def render_layout_still(
         inputs = ["-ss", f"{seconds:.3f}", "-i", str(source.resolve())]
         width, height = media.width, media.height
     graph = custom_preview_filter(spec, width, height, webcam)
+    if source is not None:
+        graph = conform_source(graph, sdr_steps(media))
     folder = destination.parent
     (folder / "captions.ass").write_text(
         build_captions(
@@ -58,6 +61,7 @@ def render_layout_still(
     subprocess.run(
         [
             "ffmpeg",
+            "-nostdin",
             "-v",
             "error",
             "-y",
@@ -89,6 +93,7 @@ def extract_source_frame(destination: Path, *, source: Path | None = None, at_ms
     subprocess.run(
         [
             "ffmpeg",
+            "-nostdin",
             "-v",
             "error",
             "-y",

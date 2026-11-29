@@ -13,6 +13,8 @@ from .segments import contiguous_window
 
 logger = logging.getLogger(__name__)
 OUTPUT_DURATION_TOLERANCE_MS = 250
+# The render encodes again, so the window it reads is kept near-lossless.
+INTERMEDIATE_CRF = 18
 
 
 def materialize_window(
@@ -64,6 +66,8 @@ def materialize_window(
             "libx264",
             "-preset",
             "veryfast",
+            "-crf",
+            str(INTERMEDIATE_CRF),
             "-threads",
             str(media_threads()),
             "-c:a",

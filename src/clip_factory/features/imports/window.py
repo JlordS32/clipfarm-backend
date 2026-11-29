@@ -125,6 +125,9 @@ def transfer_window(
         "libx264",
         "-preset",
         "veryfast",
+        # The render encodes again, so the window it reads is kept near-lossless.
+        "-crf",
+        "18",
         "-threads",
         str(media_threads()),
         "-pix_fmt",

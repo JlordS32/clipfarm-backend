@@ -31,7 +31,7 @@ class CaptionTests(unittest.TestCase):
         self.assertEqual(len(spoken), 3)
         self.assertNotIn("GO", spoken[0])
         self.assertNotIn("NOW", spoken[1])
-        self.assertIn("pos(540,1500)", spoken[0])
+        self.assertIn("pos(540,1480)", spoken[0])
 
     def test_stack_title_sits_in_the_band_and_escapes_override_braces(self) -> None:
         script = build_captions([], 0, 1000, "This job needs a {special} ride", "stack")

@@ -69,6 +69,7 @@ class WhisperTranscriber:
         subprocess.run(
             [
                 "ffmpeg",
+                "-nostdin",
                 "-v",
                 "error",
                 "-y",
@@ -163,6 +164,7 @@ def _extract_frame(source: Path, output: Path, seek: str, origin: Fraction) -> F
     result = subprocess.run(
         [
             "ffmpeg",
+            "-nostdin",
             "-v",
             "info",
             "-y",

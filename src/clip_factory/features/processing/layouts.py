@@ -20,9 +20,9 @@ STACK_CAMERA_HEIGHT = 700
 STACK_BAND_HEIGHT = 180
 STACK_GAMEPLAY_HEIGHT = TARGET_HEIGHT - STACK_CAMERA_HEIGHT - STACK_BAND_HEIGHT
 
-# Where each layout's spoken captions sit (ASS centre y). They avoid the facecam, the title band and the
-# blurred layout's centred gameplay.
-CAPTION_CENTRE_Y = {"fill": 1380, "blur": 1500, "react": 1560, "stack": 1600}
+# Where each layout's spoken captions sit (ASS centre y). They avoid the facecam, the title band, the
+# blurred layout's centred gameplay and the bottom 18% that YouTube's Shorts player covers with its own text.
+CAPTION_CENTRE_Y = {"fill": 1380, "blur": 1480, "react": 1480, "stack": 1480}
 ClipLayout = Literal["blur", "fill", "react", "stack"]
 # An owner-designed layout is chosen as `custom:<layout id>`; the ID is a UUID from the layouts store.
 CustomLayoutPreference = Annotated[

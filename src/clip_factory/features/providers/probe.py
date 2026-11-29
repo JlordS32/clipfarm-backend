@@ -14,7 +14,11 @@ MAXIMUM_METADATA_BYTES = 8 * 1024 * 1024
 MAXIMUM_ERROR_BYTES = 64 * 1024
 READ_CHUNK_BYTES = 16 * 1024
 PROBE_TERMINATION_SECONDS = 5
-MEDIA_FORMAT = "bestvideo[height<=1080]+bestaudio/best[height<=1080]/best"
+# HDR streams are passed over when an SDR one exists; `=?` also keeps formats that do not say (Twitch).
+MEDIA_FORMAT = (
+    "bestvideo[height<=1080][dynamic_range=?SDR]+bestaudio/best[height<=1080][dynamic_range=?SDR]"
+    "/bestvideo[height<=1080]+bestaudio/best[height<=1080]/best"
+)
 
 
 @dataclass(frozen=True)

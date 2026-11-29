@@ -11,6 +11,7 @@ def audio_energy(source: Path, scratch: Path) -> list[float]:
     subprocess.run(
         [
             "ffmpeg",
+            "-nostdin",
             "-v",
             "error",
             "-y",

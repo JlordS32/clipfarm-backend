@@ -5,6 +5,7 @@ from pathlib import Path
 
 PROBE_TIMEOUT_SECONDS = 30
 MILLISECONDS_PER_SECOND = 1000
+HDR_TRANSFERS = frozenset({"smpte2084", "arib-std-b67"})
 
 
 @dataclass(frozen=True)
@@ -13,6 +14,7 @@ class MediaInfo:
     width: int
     height: int
     has_audio: bool
+    hdr: bool = False
 
 
 def inspect_media(source: Path, executable: str = "ffprobe") -> MediaInfo:
@@ -35,4 +37,5 @@ def inspect_media(source: Path, executable: str = "ffprobe") -> MediaInfo:
         width=int(video["width"]),
         height=int(video["height"]),
         has_audio=any(s["codec_type"] == "audio" for s in info["streams"]),
+        hdr=video.get("color_transfer") in HDR_TRANSFERS,
     )
