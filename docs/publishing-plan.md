@@ -1,6 +1,6 @@
 # Publishing plan: YouTube Shorts from Night Studio
 
-Proposed 27 November 2026; phases 1-3 implemented the same day and verified against stubbed Google endpoints only. Phase 0 (a real Google Cloud project, sign-in and private test upload) is still open and needs the owner. Other platforms use the same boundary later. See [implementation record](#implementation-record).
+Proposed 27 November 2026; phases 0-4 done for YouTube. Phase 5 (TikTok, Instagram and Facebook on the owner's own apps) implemented 29 November 2026 against stubbed endpoints; its real sign-ins and uploads need the owner. See [implementation record](#implementation-record).
 
 ## Goal
 
@@ -234,6 +234,15 @@ From TikTok's and Meta's developer documentation, 29 November 2026. No sign-in o
 | 5.3 | Meta connector, Facebook and Instagram publishers, `meta` keys | Stub-transport tests for sign-in to Pages and Instagram accounts, Reels start/upload/finish, container publish, refusals |
 | 5.4 | Night Studio: Settings sections, platform-aware Publish dialog, callback route, links | Browser tests against fixture routes for each platform |
 | 5.5 | Docs: API, schema, setup guide for each platform | Links checked |
+
+### Phase 5 record
+
+29 November 2026, steps 5.1-5.5:
+
+- Backend (`70ee46e`, `ea77752`): the provider-aware boundary, `TikTokPublisher`, `MetaSignIn`, `FacebookPublisher` and `InstagramPublisher`, the `tiktok` and `meta` key groups, per-platform daily caps, caption and visibility rules, migration 036 (`public_url`), and the second-channel check limited to one platform.
+- Night Studio (`0a6d4e8`): TikTok and Instagram and Facebook sections in Settings → Publishing with setup guides and keys, `/oauth/{provider}/callback`, and a Publish dialog, rows, banners and bulk dialog that follow each channel's platform.
+- Verification: 61 backend publishing tests (stub transports for every TikTok and Meta request; PostgreSQL for the Meta two-channel sign-in, per-platform drafts and refusals, refresh-token rotation, a post never published becoming `unconfirmed`, pasted links, and one clip on two platforms). Night Studio: 66 unit and 19 browser tests, including a Meta sign-in and an Instagram publish against the fixture.
+- Not verified: any real request to TikTok or Meta. Whether Meta accepts `http://localhost` redirects for a Development-mode app is still open.
 
 ### For the owner, after it ships
 
