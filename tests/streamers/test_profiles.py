@@ -203,6 +203,45 @@ class StreamerProfileTests(unittest.TestCase):
                 target,
             )
 
+    def test_owner_adds_a_streamer_from_a_channel_link(self) -> None:
+        identity = ChannelIdentity("youtube", CHANNEL_ID, "@creator", "Creator", CHANNEL_AVATAR)
+        with patch(
+            "clip_factory.features.streamers.routes.resolve_channel_link", return_value=identity
+        ):
+            created = self.client.post(
+                "/v1/streamers", headers=self.headers, json={"url": RECORDING_URL}
+            )
+            renamed = self.client.post(
+                "/v1/streamers",
+                headers=self.headers,
+                json={"url": RECORDING_URL, "name": "  Someone else "},
+            )
+        self.assertEqual(created.status_code, 201, created.text)
+        self.assertEqual(
+            (created.json()["name"], created.json()["avatar_url"]), ("Creator", CHANNEL_AVATAR)
+        )
+        # The same channel cannot start a second streamer.
+        self.assertEqual(renamed.status_code, 409)
+        self.assertIn("already belongs to Creator", renamed.json()["detail"])
+        details = self.client.get(
+            f"/v1/streamers/{created.json()['id']}", headers=self.headers
+        ).json()
+        self.assertEqual([channel["channel_id"] for channel in details["channels"]], [CHANNEL_ID])
+        with patch(
+            "clip_factory.features.streamers.routes.resolve_channel_link",
+            return_value=ChannelIdentity("twitch", "creator"),
+        ):
+            named = self.client.post(
+                "/v1/streamers",
+                headers=self.headers,
+                json={"url": "https://www.twitch.tv/creator", "name": " Twitch Creator "},
+            )
+        self.assertEqual(named.json()["name"], "Twitch Creator")
+        invalid = self.client.post(
+            "/v1/streamers", headers=self.headers, json={"url": "https://example.com/x"}
+        )
+        self.assertEqual(invalid.status_code, 422)
+
     def test_edit_channel_and_override_avatar_then_reset_to_detected_icon(self) -> None:
         with self.db.connection() as connection:
             owner = ensure_profile(connection, name="Creator")

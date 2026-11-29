@@ -92,6 +92,7 @@ All successful responses are 200 unless specified.
 | POST   | `/v1/watches`                   | 201; created or updated watch                                                         |
 | POST   | `/v1/watches/{watch_id}/state`  | Updated watch                                                                         |
 | GET    | `/v1/streamers`                 | Streamer profile array with recording, clip and watch counts                          |
+| POST   | `/v1/streamers`                 | Add a streamer from a public channel or video link                                    |
 | GET    | `/v1/streamers/{profile_id}`    | Profile with linked watches and recent recordings                                     |
 | POST   | `/v1/streamers/{profile_id}`    | Renamed profile or updated notes                                                      |
 | POST   | `/v1/streamers/merge`           | Target profile after source recordings, clips and watches are moved onto it           |
@@ -433,6 +434,8 @@ A quota failure that names a reset time (Codex reports, for example, "try again 
 Profiles group watches, recordings and clips under one creator identity. A watch or recording scan creates or reuses a profile by provider and channel when known, with creator name as a fallback. YouTube scans prefer the stable channel ID and can resolve the matching channel avatar. A third-party upload initially uses the uploading channel. `allowed_categories` remains a live game-category policy.
 
 `GET /v1/streamers` returns profiles ordered by name, with channel, recording, clip and watch counts. The first linked channel supplies `provider`, `channel_id` and `handle`. The effective `avatar_url` uses the custom icon when present, then an available linked-channel avatar. `has_custom_avatar` identifies the override. `GET /v1/streamers/{profile_id}` adds `channels` with their link IDs, provider IDs and URLs, `watches`, and up to 50 recent `recordings`. Unknown profile IDs return 404.
+
+`POST /v1/streamers` accepts `{"url": "...", "name": "..."}` and returns the new profile with HTTP 201. `url` is a public YouTube channel, video or Twitch link, resolved as for linking a channel. `name` is optional: when empty, the profile takes the channel's name, else its handle or ID. 422 when the link is not a public YouTube or Twitch link or the channel cannot be found. 409 when the channel already belongs to a streamer, naming them.
 
 `POST /v1/streamers/{profile_id}` accepts `name` (1-200 characters) or `notes` (at most 2000 characters). Blank or null notes clear them. `POST /v1/streamers/merge` accepts `{"source_id": "...", "target_id": "..."}` and returns the target. Source channel links, watches, scans and runs move to the target. The target keeps its notes and custom icon and inherits either field when empty. The source row is deleted. Merging a profile into itself returns 409.
 

@@ -40,6 +40,14 @@ class ProfileUpdate(BaseModel):
         return self
 
 
+class CreateCommand(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    url: str = Field(min_length=1, max_length=2000)
+    # Empty takes the channel's own name.
+    name: str | None = Field(default=None, max_length=MAXIMUM_NAME_LENGTH)
+
+
 class MergeCommand(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
@@ -106,6 +114,27 @@ def register_stream_routes(
     def list_streamers() -> Any:
         return [present_profile(profile) for profile in owned.list_profiles()]
 
+    def channel_from(url: str) -> Any:
+        try:
+            return resolve_channel_link(url)
+        except ValueError:
+            raise HTTPException(
+                status_code=422, detail="Paste a public YouTube channel, video or Twitch link"
+            ) from None
+        except ProviderError:
+            raise HTTPException(
+                status_code=422,
+                detail="Could not find the channel. Check the link or try its channel page",
+            ) from None
+
+    @app.post("/v1/streamers", status_code=201)
+    def create_streamer(command: CreateCommand) -> Any:
+        identity = channel_from(command.url)
+        try:
+            return present_profile(owned.create(identity, (command.name or "").strip() or None))
+        except ChannelAlreadyLinked as error:
+            raise HTTPException(status_code=409, detail=str(error)) from None
+
     @app.get("/v1/streamers/{profile_id}")
     def get_streamer(profile_id: str) -> Any:
         return present_profile(owned.get(profile_id))
@@ -121,17 +150,7 @@ def register_stream_routes(
 
     @app.post("/v1/streamers/{profile_id}/channels")
     def link_channel(profile_id: str, command: ChannelCommand) -> Any:
-        try:
-            identity = resolve_channel_link(command.url)
-        except ValueError:
-            raise HTTPException(
-                status_code=422, detail="Paste a public YouTube channel, video or Twitch link"
-            ) from None
-        except ProviderError:
-            raise HTTPException(
-                status_code=422,
-                detail="Could not find the channel. Check the link or try its channel page",
-            ) from None
+        identity = channel_from(command.url)
         try:
             return present_profile(owned.link_channel(profile_id, identity, command.replace_id))
         except ChannelAlreadyLinked as error:

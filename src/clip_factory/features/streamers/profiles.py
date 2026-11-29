@@ -242,6 +242,31 @@ class StreamerProfiles:
             record_event(connection, None, "streamer_updated", {"profile_id": profile_id})
             return self._summary(connection, profile_id)
 
+    def create(self, identity: ChannelIdentity, name: str | None = None) -> Row:
+        """A new streamer from one channel, named as the owner typed or else after the channel."""
+        display = (name or identity.name or identity.handle or identity.channel_id).strip()
+        display = display[:MAXIMUM_NAME_LENGTH].rstrip()
+        with self.db.connection() as connection:
+            lock_profiles(connection)
+            matches = matching_channels(connection, identity)
+            owner = next((row["profile_id"] for row in matches if row["profile_id"]), None)
+            if owner is not None:
+                existing = self._summary(connection, owner)
+                raise ChannelAlreadyLinked(f"This channel already belongs to {existing['name']}")
+            profile_id = str(uuid4())
+            connection.execute(
+                "INSERT INTO streamer_profiles(id,name,name_key) VALUES(%s,%s,%s)",
+                (profile_id, display, profile_name_key(display)),
+            )
+            channel_id = save_channel(connection, identity, profile_id, matches)
+            channel = connection.execute(
+                "SELECT * FROM streamer_channels WHERE id=%s", (channel_id,)
+            ).fetchone()
+            assert channel is not None
+            sync_channel_watches(connection, channel, profile_id)
+            record_event(connection, None, "streamer_created", {"profile_id": profile_id})
+            return self._summary(connection, profile_id)
+
     def link_channel(
         self, profile_id: str, identity: ChannelIdentity, replace_id: str | None = None
     ) -> Row:
