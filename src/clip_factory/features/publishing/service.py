@@ -156,6 +156,7 @@ def validated_redirect(redirect_uri: str, provider: str = "youtube") -> str:
         or parts.query
         or parts.fragment
         or parts.username
+        or parts.password
     ):
         raise ValueError("Sign-in must return to Night Studio on this computer")
     return redirect_uri
@@ -237,6 +238,10 @@ class PublishingService:
             )
         except PublishingError as error:
             raise ValueError(str(error)) from None
+        except (KeyError, TypeError, ValueError):
+            raise ValueError(
+                f"{PROVIDER_LABELS[provider]} gave an unexpected answer. Try connecting again"
+            ) from None
         rows = []
         for channel in connected:
             # A YouTube project's quota is shared by its channels; every other account has its own limits.
@@ -303,6 +308,9 @@ class PublishingService:
             if visibility not in PLATFORM_VISIBILITY[provider]:
                 visibility = DEFAULT_VISIBILITY[provider]
             body = self._description(template, source)
+            if not youtube:
+                # The credit line must survive the caption limit, so the body gives way.
+                body = body[: max(0, CAPTION_MAXIMUM - len(credit) - 2)].rstrip()
             description = f"{body}\n\n{credit}" if body else credit
             drafts.append(
                 {

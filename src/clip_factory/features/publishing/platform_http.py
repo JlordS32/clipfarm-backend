@@ -42,6 +42,7 @@ class PlatformHttp:
 
 
 def json_body(response: httpx.Response) -> dict[str, Any]:
+    """The answer as a JSON object, or empty when it is anything else."""
     try:
         body = response.json()
     except ValueError:

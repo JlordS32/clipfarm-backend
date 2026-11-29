@@ -2,9 +2,10 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
+from psycopg.types.json import Jsonb
 from support.postgres import requires_postgres
 
-from clip_factory.features.publishing import PublicationRunner, PublishingService
+from clip_factory.features.publishing import OutcomeUnknown, PublicationRunner, PublishingService
 from clip_factory.features.publishing.contracts import (
     AccessToken,
     ConnectedChannel,
@@ -207,6 +208,42 @@ class PlatformTests(base.PublishingTests):
             self.service.confirm(
                 publication["id"], True, "https://www.youtube.com/shorts/abcdefghijk"
             )
+
+    def test_an_unknown_publishing_outcome_goes_to_the_owner(self) -> None:
+        channels = self.connect_meta()
+        publication = self.queue(
+            channels["instagram"],
+            metadata={"title": "Heist", "description": "Caption", "visibility": "public"},
+        )
+        self.instagram.chunk_answers = [self.progress(10, "container-1")]
+        runner = self.platform_runner()
+        runner.run_once("w")
+        self.make_due(publication["id"])
+
+        def lost(token: str, video_id: str) -> VideoStatus:
+            raise OutcomeUnknown("Instagram did not confirm the post (unavailable)")
+
+        self.instagram.status = lost  # type: ignore[method-assign]
+        runner.run_once("w")
+        found = self.store.publication(publication["id"])
+        assert found is not None
+        self.assertEqual(found["state"], "unconfirmed")
+
+    def test_a_long_caption_keeps_its_credit_line(self) -> None:
+        self.connect_meta()
+        with self.db.connection() as connection:
+            connection.execute(
+                "UPDATE clip_revisions SET decision=decision || %s",
+                (Jsonb({"caption": "x" * 3000}),),
+            )
+        drafts = {item["provider"]: item for item in self.service.draft("run-1")["drafts"]}
+        caption = drafts["instagram"]["metadata"]["description"]
+        self.assertLessEqual(len(caption), 2200)
+        self.assertTrue(caption.endswith("https://twitch.tv/v/1"))
+
+    def test_a_redirect_with_a_password_is_refused(self) -> None:
+        with self.assertRaises(ValueError):
+            self.service.connect("own", "http://:secret@127.0.0.1:5173/oauth/meta/callback", "meta")
 
     @staticmethod
     def progress(received: int, video_id: str) -> UploadProgress:

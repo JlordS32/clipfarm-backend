@@ -16,6 +16,7 @@ from .contracts import (
     AccessToken,
     ConnectedChannel,
     OAuthClient,
+    PublishingError,
     QuotaExceeded,
     ReconnectRequired,
     Refused,
@@ -149,9 +150,12 @@ class TikTokPublisher(PlatformHttp):
         if PUBLISH_SCOPE not in granted:
             raise Refused("Allow ClipFarm to post videos on TikTok's page to connect an account")
         user = self._user(str(body["access_token"]))
+        open_id = user.get("open_id") or body.get("open_id")
+        if not open_id or not body.get("refresh_token"):
+            raise Refused("TikTok did not say which account signed in. Try connecting again")
         return [
             ConnectedChannel(
-                str(user.get("open_id") or body.get("open_id")),
+                str(open_id),
                 str(user.get("display_name") or user.get("username") or "TikTok account")[:200],
                 str(user["avatar_url"])[:1000] if user.get("avatar_url") else None,
                 str(body["refresh_token"]),
@@ -184,14 +188,18 @@ class TikTokPublisher(PlatformHttp):
             },
         )
         body = json_body(response)
-        if response.status_code in {400, 401} or body.get("error"):
+        # A busy TikTok is not a revoked sign-in.
+        if (
+            response.status_code == 429
+            or response.status_code >= 500
+            or _code(body) == "rate_limit_exceeded"
+        ):
+            raise Unavailable("TikTok is busy right now")
+        if response.status_code in {400, 401} or body.get("error") or "access_token" not in body:
             log_event(
                 logger, logging.WARNING, "publishing.tiktok.refresh_refused", reason=_code(body)
             )
-            if response.status_code < 500:
-                raise ReconnectRequired("This TikTok account needs to be connected again")
-        if not response.is_success:
-            raise Unavailable("TikTok is busy right now")
+            raise ReconnectRequired("This TikTok account needs to be connected again")
         return AccessToken(
             str(body["access_token"]),
             _expiry(body.get("expires_in"), 7200),
@@ -335,7 +343,11 @@ class TikTokPublisher(PlatformHttp):
         if state == "FAILED":
             raise SessionExpired("TikTok dropped the upload")
         received = data.get("uploaded_bytes")
-        return UploadProgress(int(received) if isinstance(received, int) else 0)
+        held = int(received) if isinstance(received, int) else 0
+        # TikTok already holds every byte; sending an empty chunk would only be refused.
+        if held >= size_bytes:
+            return UploadProgress(size_bytes, saved["publish_id"])
+        return UploadProgress(held)
 
     def status(self, token: str, video_id: str) -> VideoStatus:
         data = self._publish_status(token, video_id)
@@ -351,10 +363,14 @@ class TikTokPublisher(PlatformHttp):
         if state != "PUBLISH_COMPLETE":
             return VideoStatus(processed=False, privacy="", published=False)
         # TikTok lists a public post's ID only once moderation passes; private posts never get one.
-        public_ids = data.get("publicaly_available_post_id") or []
+        public_ids = data.get("publicaly_available_post_id")
         url = None
-        if public_ids:
-            username = self._user(token).get("username")
+        if isinstance(public_ids, list) and public_ids:
+            # The post is live either way; without the username it just has no link.
+            try:
+                username = self._user(token).get("username")
+            except PublishingError:
+                username = None
             if username:
                 url = f"https://www.tiktok.com/@{username}/video/{public_ids[0]}"
         return VideoStatus(processed=True, privacy="", url=url, published=True)

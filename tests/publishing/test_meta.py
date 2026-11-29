@@ -12,6 +12,7 @@ from clip_factory.features.publishing import (
     InstagramPublisher,
     MetaSignIn,
     OAuthClient,
+    OutcomeUnknown,
     QuotaExceeded,
     ReconnectRequired,
     Refused,
@@ -49,7 +50,9 @@ class MetaSignInTests(unittest.TestCase):
             if request.url.path.endswith("/oauth/access_token"):
                 exchange = "fb_exchange_token" in str(request.url)
                 return httpx2.Response(200, json={"access_token": "long" if exchange else "short"})
-            self.assertEqual(request.url.params["access_token"], "long")
+            # Tokens travel in a header, never in a URL a log could keep.
+            self.assertNotIn("access_token", request.url.params)
+            self.assertEqual(request.headers["Authorization"], "OAuth long")
             return httpx2.Response(
                 200,
                 json={
@@ -236,4 +239,15 @@ class InstagramPublisherTests(unittest.TestCase):
             return graph_error(9, 2207042, status=403)
 
         with self.assertRaises(QuotaExceeded):
+            InstagramPublisher(Recorder().transport(handle)).status(INSTAGRAM_TOKEN, "c-1")
+
+
+class ReviewRegressionTests(unittest.TestCase):
+    def test_a_lost_publish_answer_is_handed_to_the_owner_not_retried(self) -> None:
+        def handle(request: httpx2.Request) -> httpx2.Response:
+            if request.url.path.endswith("/c-1"):
+                return httpx2.Response(200, json={"status_code": "FINISHED"})
+            return httpx2.Response(503)
+
+        with self.assertRaises(OutcomeUnknown):
             InstagramPublisher(Recorder().transport(handle)).status(INSTAGRAM_TOKEN, "c-1")

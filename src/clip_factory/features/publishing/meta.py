@@ -16,6 +16,8 @@ from .contracts import (
     AccessToken,
     ConnectedChannel,
     OAuthClient,
+    OutcomeUnknown,
+    PublishingError,
     QuotaExceeded,
     ReconnectRequired,
     Refused,
@@ -141,11 +143,14 @@ class MetaSignIn(PlatformHttp):
                 "fields": "id,name,access_token,picture{url},"
                 "instagram_business_account{id,username,profile_picture_url}",
                 "limit": PAGE_LIMIT,
-                "access_token": user_token,
             },
+            headers=_authorization(user_token),
         )
         channels: list[ConnectedChannel] = []
-        for page in _raise_for(pages, "read your Pages", "Meta").get("data") or []:
+        listed = _raise_for(pages, "read your Pages", "Meta").get("data")
+        for page in listed if isinstance(listed, list) else []:
+            if not isinstance(page, dict):
+                continue
             token = page.get("access_token")
             if not token or not page.get("id"):
                 continue
@@ -201,6 +206,10 @@ class MetaSignIn(PlatformHttp):
         raise Refused("Meta does not recognise this app ID and secret")
 
 
+def _authorization(token: str) -> dict[str, str]:
+    return {"Authorization": f"OAuth {token}"}
+
+
 def _instagram_credential(account_id: str, page_token: str) -> str:
     return json.dumps({"account": account_id, "token": page_token})
 
@@ -208,6 +217,11 @@ def _instagram_credential(account_id: str, page_token: str) -> str:
 def _instagram(credential: str) -> tuple[str, str]:
     saved = json.loads(credential)
     return str(saved["account"]), str(saved["token"])
+
+
+def _field(body: dict[str, Any], name: str) -> dict[str, Any]:
+    value = body.get(name)
+    return value if isinstance(value, dict) else {}
 
 
 class _MetaPublisher(PlatformHttp):
@@ -289,10 +303,10 @@ class FacebookPublisher(_MetaPublisher):
         video_state = str(status.get("video_status") or "")
         if video_state in {"error", "expired", "upload_failed"}:
             raise SessionExpired("Facebook dropped the upload")
-        publishing = str((status.get("publishing_phase") or {}).get("publish_status") or "")
+        publishing = str(_field(status, "publishing_phase").get("publish_status") or "")
         if publishing in {"published", "scheduled"}:
             return UploadProgress(size_bytes, saved["video_id"])
-        received = (status.get("uploading_phase") or {}).get("bytes_transfered")
+        received = _field(status, "uploading_phase").get("bytes_transfered")
         received = int(received) if isinstance(received, int) else 0
         if received >= size_bytes or video_state in {"upload_complete", "processing", "ready"}:
             # Every byte arrived but the crash came before publishing, so it is finished now.
@@ -310,7 +324,7 @@ class FacebookPublisher(_MetaPublisher):
                 failure=video_state,
                 failure_message="Facebook could not process the video",
             )
-        publishing = str((status.get("publishing_phase") or {}).get("publish_status") or "")
+        publishing = str(_field(status, "publishing_phase").get("publish_status") or "")
         published = publishing == "published"
         return VideoStatus(
             processed=video_state == "ready" and published,
@@ -340,7 +354,8 @@ class FacebookPublisher(_MetaPublisher):
             "GET",
             f"{GRAPH_URL}/{video_id}",
             "check the reel",
-            params={"fields": "status", "access_token": token},
+            params={"fields": "status"},
+            headers=_authorization(token),
         )
         status = _raise_for(response, "check the reel", self.label).get("status") or {}
         return status if isinstance(status, dict) else {}
@@ -412,22 +427,33 @@ class InstagramPublisher(_MetaPublisher):
         if code != "FINISHED":
             return VideoStatus(processed=False, privacy="", published=False)
         account, page_token = _instagram(token)
-        published = self._send(
-            "POST",
-            f"{GRAPH_URL}/{account}/media_publish",
-            "publish the reel",
-            data={"creation_id": video_id, "access_token": page_token},
-        )
-        media_id = str(_raise_for(published, "publish the reel", self.label).get("id") or "")
+        try:
+            published = self._send(
+                "POST",
+                f"{GRAPH_URL}/{account}/media_publish",
+                "publish the reel",
+                data={"creation_id": video_id},
+                headers=_authorization(page_token),
+            )
+            media_id = str(_raise_for(published, "publish the reel", self.label).get("id") or "")
+        except QuotaExceeded:
+            # Meta refused for the account's daily limit, so nothing was posted.
+            raise
+        except PublishingError as error:
+            # The container may now be published even though the answer was lost, so publishing it again
+            # could post twice; the owner checks the account instead.
+            raise OutcomeUnknown(f"Instagram did not confirm the post ({error.code})") from None
         link = None
         if media_id:
             permalink = self._send(
                 "GET",
                 f"{GRAPH_URL}/{media_id}",
                 "read the post link",
-                params={"fields": "permalink", "access_token": page_token},
+                params={"fields": "permalink"},
+                headers=_authorization(page_token),
             )
-            link = json_body(permalink).get("permalink") if permalink.is_success else None
+            found = json_body(permalink).get("permalink") if permalink.is_success else None
+            link = found if isinstance(found, str) else None
         return VideoStatus(
             processed=True,
             privacy="public",
@@ -441,6 +467,7 @@ class InstagramPublisher(_MetaPublisher):
             "GET",
             f"{GRAPH_URL}/{container}",
             "check the upload",
-            params={"fields": "status_code,status", "access_token": _instagram(token)[1]},
+            params={"fields": "status_code,status"},
+            headers=_authorization(_instagram(token)[1]),
         )
         return _raise_for(response, "check the upload", self.label)

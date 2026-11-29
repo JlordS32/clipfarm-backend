@@ -15,6 +15,7 @@ from clip_factory.features.publishing import (
     Refused,
     SessionExpired,
     TikTokPublisher,
+    Unavailable,
     VideoMetadata,
 )
 
@@ -187,3 +188,29 @@ class TikTokPublisherTests(unittest.TestCase):
             lambda request: answer({"status": "FAILED", "fail_reason": "duration_check"})
         ).status("token", "p-1")
         self.assertEqual(failed.failure, "duration_check")
+
+
+class ReviewRegressionTests(unittest.TestCase):
+    publisher = TikTokPublisherTests.publisher
+
+    def test_a_busy_tiktok_is_not_a_reconnect(self) -> None:
+        busy = self.publisher(
+            lambda request: httpx2.Response(429, json={"error": "rate_limit_exceeded"})
+        )
+        with self.assertRaises(Unavailable):
+            busy.access_token(CLIENT, "r1")
+
+    def test_a_live_post_stays_published_when_its_username_cannot_be_read(self) -> None:
+        def handle(request: httpx2.Request) -> httpx2.Response:
+            if request.url.path.endswith("/user/info/"):
+                return answer(code="invalid_param", status=400)
+            return answer({"status": "PUBLISH_COMPLETE", "publicaly_available_post_id": [123]})
+
+        status = self.publisher(handle).status("token", "p-1")
+        self.assertEqual((status.published, status.url), (True, None))
+
+    def test_resume_finishes_when_tiktok_already_holds_every_byte(self) -> None:
+        publisher = self.publisher(
+            lambda request: answer({"status": "PROCESSING_UPLOAD", "uploaded_bytes": 10})
+        )
+        self.assertEqual(publisher.resume("token", SESSION, 10).video_id, "p-1")

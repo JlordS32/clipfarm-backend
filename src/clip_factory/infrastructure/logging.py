@@ -54,6 +54,9 @@ def configure_logging() -> None:
     handler = logging.StreamHandler(sys.stderr)
     handler.setFormatter(EventFormatter(colored=sys.stderr.isatty()))
     logging.basicConfig(level=level, handlers=[handler], force=True)
+    # The HTTP clients log every request URL at INFO, and some platforms put tokens or signed uploads in it.
+    for noisy in ("httpx", "httpx2", "httpcore"):
+        logging.getLogger(noisy).setLevel(max(level, logging.WARNING))
 
 
 def _redact(match: re.Match[str]) -> str:

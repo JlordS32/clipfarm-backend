@@ -9,6 +9,7 @@ from clip_factory.infrastructure.logging import log_event
 from .contracts import (
     AccessToken,
     OAuthClient,
+    OutcomeUnknown,
     Publisher,
     QuotaExceeded,
     ReconnectRequired,
@@ -105,11 +106,27 @@ class PublicationRunner:
         except QuotaExceeded:
             self.store.pause_project(channel["client_key"], next_day, "quota_exceeded")
             self.store.release(claim, next_day)
+        except OutcomeUnknown as error:
+            self.store.settle(
+                claim,
+                "unconfirmed",
+                "publication_unconfirmed",
+                error_code=error.code,
+                error_message=str(error)[:500],
+            )
         except Refused as error:
             self._fail(claim, error.code, str(error)[:500], publisher.label)
         except Unavailable as error:
             self._tokens.pop(int(channel["id"]), None)
             self._back_off(claim, error, publisher.label)
+        except (KeyError, TypeError, ValueError) as error:
+            # A platform answered in a shape it does not document; this is retried like an outage.
+            log_event(
+                logger, logging.WARNING, "publishing.answer.unexpected", reason=type(error).__name__
+            )
+            self._back_off(
+                claim, Unavailable(f"{publisher.label} gave an unexpected answer"), publisher.label
+            )
         return True
 
     # Uploading
@@ -242,7 +259,7 @@ class PublicationRunner:
             "published",
             "publication_published",
             applied_privacy=status.privacy or None,
-            # An unaudited project's uploads are forced private, whatever was asked for.
+            # The platform kept it private whatever was asked for (a channel's own setting, for example).
             private_locked=requested != "private" and status.privacy == "private",
             published_at=self.clock(),
             video_id=status.video_id or claim["video_id"],

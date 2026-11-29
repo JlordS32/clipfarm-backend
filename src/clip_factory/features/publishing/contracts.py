@@ -172,6 +172,12 @@ class SessionExpired(PublishingError):
     code = "session_expired"
 
 
+class OutcomeUnknown(PublishingError):
+    """A step that publishes the post failed in a way that cannot prove whether the post went out."""
+
+    code = "outcome_unknown"
+
+
 class Unavailable(PublishingError):
     """A network failure or provider outage: safe to try again later."""
 
