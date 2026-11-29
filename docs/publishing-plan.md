@@ -129,7 +129,7 @@ Each phase is its own verified commit, with API, schema and setup docs updated i
 | 1. Connection   | `youtube` secret group, sign-in attempts with PKCE, callback, channel record, revoke, reconnect state                                                                                                                                                    | Stub-transport tests for exchange, refresh, refusal and revoke; one real sign-in with approval                                              |
 | 2. Publications | Migration, queue, `clipfarm publisher` with leases, resumable upload with resume and `unconfirmed`, quota pause, applied-visibility check, events                                                                                                      | Tests with a stub transport for chunking, crash resume, expired session, quota and duplicate refusal; one private real upload with approval |
 | 3. Night Studio | Settings section, clip Publish panel, gallery bulk publish, banners                                                                                                                                                                                        | Browser tests against fixture publishing routes; screenshots at 1440 and 390                                                                |
-| 4. Later        | Scheduled publishing, auto-publish on approval behind a switch, other platforms                                                                                                                                                                            | Scheduling and auto-publish implemented 29 November 2026; other platforms deferred                                                          |
+| 4. Later        | Scheduled publishing, auto-publish on approval behind a switch, other platforms                                                                                                                                                                            | Scheduling and auto-publish implemented 29 November 2026; other platforms in [phase 5](#phase-5-tiktok-instagram-and-facebook)              |
 
 ## Implementation record
 
@@ -167,7 +167,7 @@ Selected 29 November 2026: until ClipFarm has users, publishing scales by **brin
 - Each user who publishes creates their own Google Cloud project and Desktop OAuth client and saves it in Settings → Publishing → Your Google project. Their uploads spend their own 100-a-day quota.
 - ClipFarm's own project (`CLIPFARM_YOUTUBE_CLIENT_ID`) stays for the owner and up to 100 test users.
 - Uploads from any unaudited project arrive private; the user makes them public in YouTube Studio. A user's own project should be set to **In production** (no verification needed for their own use) so its sign-in does not expire every 7 days, as it does in Testing.
-- Deferred until there are real users: the audit and quota extension below, OAuth verification of ClipFarm's project, and TikTok, Instagram and Facebook. When other platforms are wanted early, an already-audited posting API (such as Ayrshare) is evaluated before direct integrations.
+- Deferred until there are real users: the audit and quota extension below and OAuth verification of ClipFarm's project. TikTok, Instagram and Facebook follow the same bring-your-own model in [phase 5](#phase-5-tiktok-instagram-and-facebook).
 
 ### Before applying for the audit and quota extension
 
@@ -187,7 +187,61 @@ Selected 28 November 2026; these are the remaining items before the ClipFarm pro
 
 - **Scheduled publishing.** ClipFarm holds a queued upload until the chosen time rather than using YouTube's `publishAt`, which needs a public-capable (audited) project. The owner can move it or send it now while it waits.
 - **Auto-publish on approval.** A per-channel switch, off by default. Clips approved after it is switched on, for streamers routed to the channel, are queued with the channel's suggested details. Nothing approved earlier, already sent or cancelled is touched.
-- **Other platforms.** Deferred by the scaling decision; an already-audited posting API is evaluated first when they are wanted.
+- **Other platforms.** Planned in [phase 5](#phase-5-tiktok-instagram-and-facebook) as direct integrations on the bring-your-own model.
+
+## Phase 5: TikTok, Instagram and Facebook
+
+Selected 29 November 2026 by the owner: direct integrations on the bring-your-own model, so each user registers their own TikTok and Meta developer apps the way they bring their own Google project. An already-audited posting API is not used.
+
+### Verified facts
+
+From TikTok's and Meta's developer documentation, 29 November 2026. No sign-in or upload was made.
+
+**TikTok (Content Posting API, Direct Post)**
+
+- Sign-in: Login Kit for Desktop at `https://www.tiktok.com/v2/auth/authorize/` with `client_key`, comma-separated scopes and PKCE (required for desktop). Redirect URIs may only use `localhost` or `127.0.0.1`, must include a port (a wildcard port is allowed) and must be registered exactly.
+- Tokens: the access token lasts 2 hours and the refresh token 180 days. Every refresh returns a new refresh token, which replaces the stored one.
+- Posting needs `video.publish`. `creator_info/query` must be called first; the privacy level sent must be one of the options it returns.
+- Upload: `post/publish/video/init/` with `FILE_UPLOAD`, `video_size`, `chunk_size` and `total_chunk_count`. Chunks are 5-64 MB (a file under 5 MB goes as one chunk; the last chunk may run to 128 MB). They are PUT in order to the returned `upload_url`, which lasts one hour. `post/publish/status/fetch/` reports `PUBLISH_COMPLETE` or `FAILED`.
+- **Unaudited apps** post only as `SELF_ONLY` ("Only me"), to private accounts, for at most 5 users a day. Public posting needs TikTok's audit of the user's own app.
+
+**Meta (Instagram and Facebook Pages)**
+
+- One Meta app with Facebook Login covers both. Instagram's own login (no Facebook Page) can only publish from a public video URL, which a local ClipFarm does not have, so Instagram is reached through the professional account linked to a Facebook Page, where resumable upload works.
+- Permissions: `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, `instagram_basic`, `instagram_content_publish`, `business_management`. An app in Development mode works for its own admins and testers without App Review, which fits bring-your-own.
+- A Page token obtained from a long-lived user token does not expire.
+- **Facebook Reels**: `POST /{page-id}/video_reels` with `upload_phase=start` returns a `video_id`, the file goes to `rupload.facebook.com/video-upload/{version}/{video-id}` with `offset` and `file_size`, then `upload_phase=finish` with `video_state=PUBLISHED` and the description. Public only; 3-90 seconds; 30 API posts per Page per 24 hours.
+- **Instagram Reels**: `POST /{ig-user-id}/media` with `media_type=REELS` and `upload_type=resumable` returns a container, the file goes to `rupload.facebook.com/ig-api-upload/{version}/{container-id}`, the container's `status_code` is polled until `FINISHED`, then `media_publish`. Public only; Meta's pages give both 50 and 100 API posts per account per 24 hours, so ClipFarm uses 50.
+- Unconfirmed: whether `http://localhost` redirect URIs are accepted for a Development-mode app with "Enforce HTTPS" on. The setup guide tells the user to add the exact URI Night Studio shows, and to turn off Enforce HTTPS only if Meta refuses it.
+
+### Design
+
+- **Platforms behind the same boundary.** `Publisher` gains a provider name and label, a chunk plan (`chunk_length`), the access token on every upload call, a resume that can read progress with the token, and a processing check that can return the published post's own ID and public link. YouTube keeps its behaviour.
+- **Sign-ins.** A sign-in is started for a provider (`youtube`, `tiktok` or `meta`) and returns to `/oauth/{provider}/callback`. A Meta sign-in connects every Facebook Page the user picks, plus each Instagram professional account linked to one, as separate channels (`facebook`, `instagram`). The channel stores its own long-lived token as its refresh secret.
+- **Keys.** New credential groups `tiktok` (client key and secret) and `meta` (app ID and secret), checked with each platform's client-credentials grant before saving.
+- **Quotas.** Daily caps per provider: YouTube's per-project cap as today, TikTok 15, Instagram 50 and Facebook 30 per account. A TikTok or Meta channel is its own quota key.
+- **Metadata.** The same title, description and visibility. TikTok, Instagram and Facebook use the description as the caption (2,200 characters), ignore tags, and get a default template without `#Shorts`. Facebook and Instagram accept public only; TikTok offers "Only me", friends and everyone, limited by what `creator_info` allows.
+- **Safety.** The rules that stop a second copy carry over. The upload session (TikTok's `upload_url`, Meta's video or container ID) is saved before any byte is sent. An outcome that cannot be proved after the last byte becomes `unconfirmed`. Instagram's `media_publish` runs from the processing check, once its container is `FINISHED`.
+- **Links.** Publications keep the post's public link (`public_url`), so Night Studio opens it on the right site. TikTok gives one only for public posts that pass moderation.
+- **Night Studio.** Settings → Publishing gets TikTok and Meta sections (keys, connect, setup steps). The Publish dialog lists every connected channel with its platform mark and shows only the fields and visibility choices that platform supports.
+
+### Steps
+
+| Step | Work | Acceptance |
+| ---- | ---- | ---------- |
+| 5.1 | Boundary: providers in contracts, runner and service; migration 036 (providers, `public_url`); per-provider caps; YouTube unchanged | Existing publishing tests pass unchanged in meaning |
+| 5.2 | TikTok publisher and `tiktok` keys | Stub-transport tests for sign-in, refresh rotation, creator info, chunk plan, upload, status, refusals |
+| 5.3 | Meta connector, Facebook and Instagram publishers, `meta` keys | Stub-transport tests for sign-in to Pages and Instagram accounts, Reels start/upload/finish, container publish, refusals |
+| 5.4 | Night Studio: Settings sections, platform-aware Publish dialog, callback route, links | Browser tests against fixture routes for each platform |
+| 5.5 | Docs: API, schema, setup guide for each platform | Links checked |
+
+### For the owner, after it ships
+
+Nothing here can be verified without real accounts. For each platform you want:
+
+1. Create the developer app, add the redirect URI Night Studio shows and save its keys in Settings → Publishing.
+2. Connect, then publish one approved clip privately (TikTok "Only me") and check it on the platform.
+3. TikTok: request the Content Posting API audit to post publicly. Meta: keep the app in Development mode with yourself as admin, or go through App Review for other users.
 
 ## Decisions
 
