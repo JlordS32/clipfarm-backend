@@ -15,6 +15,8 @@ Updated 24 November 2026. Implemented backend behavior is summarized in [status]
 
 - [ ] Publishing Phase 0: create the Google Cloud project and Desktop OAuth client, connect a channel and make one private test upload, per [the plan](publishing-plan.md#phase-0-for-the-owner). Phases 1-3 are implemented and stub-tested.
 
+- [ ] Live clipping around the clock: decisions and phases L0-L6 in [the plan](live-clipping-plan.md). L0 needs the owner's approval to record one real live stream.
+
 ## Deferred or optional
 
 - [ ] P6 Discord operations, deferred by owner.
