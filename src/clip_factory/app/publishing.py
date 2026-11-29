@@ -85,11 +85,14 @@ def build_publication_runner(database: Database, settings: ServiceSettings) -> P
         path = artifacts.path_for(artifact_id)
         return path if path.is_file() else None
 
+    publisher = YouTubePublisher()
+    service = build_publishing_service(database, settings, secrets, publisher)
     return PublicationRunner(
         PublishingStore(database),
         secrets,
-        YouTubePublisher(),
+        publisher,
         oauth_clients(settings, secrets),
         locate,
         settings.publishing_daily_cap,
+        queue_automatic=service.queue_automatic,
     )

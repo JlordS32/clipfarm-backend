@@ -71,7 +71,7 @@ class ChannelDefaults(BaseModel):
 
     visibility: Visibility = "private"
     # {caption}, {hashtags}, {title}, {creator} and {source_url} are filled in; the credit line follows it.
-    description_template: str = Field(default="{caption}\n\n{hashtags}", max_length=2000)
+    description_template: str = Field(default="{caption}\n\n#Shorts {hashtags}", max_length=2000)
     tags: tuple[str, ...] = Field(default=(), max_length=TAG_COUNT_MAXIMUM)
 
 

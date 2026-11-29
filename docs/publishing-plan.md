@@ -129,7 +129,7 @@ Each phase is its own verified commit, with API, schema and setup docs updated i
 | 1. Connection | `youtube` secret group, sign-in attempts with PKCE, callback, channel record, revoke, reconnect state | Stub-transport tests for exchange, refresh, refusal and revoke; one real sign-in with approval |
 | 2. Publications | Migration, queue, `clipfarm publisher` with leases, resumable upload with resume and `unconfirmed`, quota pause, applied-visibility check, events | Tests with a stub transport for chunking, crash resume, expired session, quota and duplicate refusal; one private real upload with approval |
 | 3. Night Studio | Settings section, clip Publish panel, gallery bulk publish, banners | Browser tests against fixture publishing routes; screenshots at 1440 and 390 |
-| 4. Later | Scheduled publishing (`publishAt`), auto-publish on approval behind a switch, other platforms | Separate proposals |
+| 4. Later | Scheduled publishing, auto-publish on approval behind a switch, other platforms | Scheduling and auto-publish implemented 29 November 2026; other platforms deferred |
 
 ## Implementation record
 
@@ -181,7 +181,24 @@ Selected 28 November 2026; these are the remaining items before the ClipFarm pro
 - [ ] OAuth app verification in Google Cloud (homepage, privacy policy, authorised domain), then publish the app out of Testing.
 - [ ] Submit the Audit and Quota Extension Form with the expected upload volume, asking explicitly for more than 100 `videos.insert` calls a day.
 
-## Open questions
+### Phase 4 record
+
+29 November 2026:
+
+- **Scheduled publishing.** ClipFarm holds a queued upload until the chosen time rather than using YouTube's `publishAt`, which needs a public-capable (audited) project. The owner can move it or send it now while it waits.
+- **Auto-publish on approval.** A per-channel switch, off by default. Clips approved after it is switched on, for streamers routed to the channel, are queued with the channel's suggested details. Nothing approved earlier, already sent or cancelled is touched.
+- **Other platforms.** Deferred by the scaling decision; an already-audited posting API is evaluated first when they are wanted.
+
+## Decisions
+
+29 November 2026, by the owner:
+
+1. Audit and quota extension: applied for later, by the owner; bring-your-own Google projects until then.
+2. `#Shorts` is in the default description template.
+3. Deleting a published clip in ClipFarm leaves the YouTube video up, and Night Studio warns before deleting.
+4. No per-user upload cap: with each user on their own Google project, the project's daily cap is theirs.
+
+## Open questions (answered above)
 
 1. When to apply for the ClipFarm project's audit and quota extension: the default mode publishes nothing publicly until it passes.
 2. Default description template and whether `#Shorts` is included by default.

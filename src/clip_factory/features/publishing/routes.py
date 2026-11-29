@@ -3,7 +3,7 @@ from collections.abc import Callable
 from typing import Any
 
 from fastapi import FastAPI
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 from .contracts import ChannelDefaults, ClientMode
 from .service import PublishingService
@@ -29,6 +29,7 @@ class ChannelUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     defaults: ChannelDefaults | None = None
     profile_ids: list[str] | None = Field(default=None, max_length=1000)
+    auto_publish: bool | None = None
 
 
 class PublicationItem(BaseModel):
@@ -38,6 +39,8 @@ class PublicationItem(BaseModel):
     channel_id: int = Field(gt=0)
     # Checked against YouTube's limits by the service, so a refusal names the field in plain words.
     metadata: dict[str, Any]
+    # Hold the upload until then; left out, it goes as soon as possible.
+    publish_at: AwareDatetime | None = None
 
 
 class PublicationRequest(BaseModel):
@@ -45,6 +48,11 @@ class PublicationRequest(BaseModel):
     idempotency_key: str = Field(min_length=8, max_length=100)
     allow_other_channel: bool = False
     items: list[PublicationItem] = Field(min_length=1, max_length=MAXIMUM_BATCH)
+
+
+class ScheduleRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    publish_at: AwareDatetime | None
 
 
 class ConfirmRequest(BaseModel):
@@ -70,7 +78,11 @@ def register_publishing_routes(
 
     @app.post("/v1/publishing/channels/{channel_id}")
     def update_channel(channel_id: int, request: ChannelUpdate) -> Any:
-        return sanitize(service.update_channel(channel_id, request.defaults, request.profile_ids))
+        return sanitize(
+            service.update_channel(
+                channel_id, request.defaults, request.profile_ids, request.auto_publish
+            )
+        )
 
     @app.delete("/v1/publishing/channels/{channel_id}")
     def disconnect(channel_id: int) -> Any:
@@ -99,6 +111,7 @@ def register_publishing_routes(
                         metadata=item.metadata,
                         idempotency_key=request.idempotency_key,
                         allow_other_channel=request.allow_other_channel,
+                        publish_at=item.publish_at,
                     )
                 )
             except (LookupError, ValueError) as error:
@@ -110,6 +123,10 @@ def register_publishing_routes(
     @app.post("/v1/publications/{publication_id}/retry")
     def retry(publication_id: int) -> Any:
         return sanitize(service.retry(publication_id))
+
+    @app.post("/v1/publications/{publication_id}/schedule")
+    def schedule(publication_id: int, request: ScheduleRequest) -> Any:
+        return sanitize(service.reschedule(publication_id, request.publish_at))
 
     @app.post("/v1/publications/{publication_id}/cancel")
     def cancel(publication_id: int) -> Any:

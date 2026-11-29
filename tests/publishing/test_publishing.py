@@ -296,7 +296,7 @@ class PublishingTests(unittest.TestCase):
                         {
                             "caption": "Kai mistimes the heist getaway <again>.",
                             "tags": ["GTA RP", "#heist", "gta rp", "Behzinga", "x" * 120],
-                            "hashtags": ["#GTARP", "heist fail", "clips", "extra"],
+                            "hashtags": ["#GTARP", "#Shorts", "heist fail", "clips", "extra"],
                         }
                     ),
                     self.revision,
@@ -307,7 +307,7 @@ class PublishingTests(unittest.TestCase):
         metadata = self.service.draft("run-1")["drafts"][0]["metadata"]
         self.assertEqual(
             metadata["description"],
-            "Kai mistimes the heist getaway again.\n\n#GTARP #heistfail #clips\n\n"
+            "Kai mistimes the heist getaway again.\n\n#Shorts #GTARP #heistfail #clips\n\n"
             "Clip from Behzinga's stream: https://twitch.tv/v/1",
         )
         # Owner defaults first, then the streamer, then the editor's, without repeats and within YouTube's limits.
@@ -320,9 +320,59 @@ class PublishingTests(unittest.TestCase):
         description = self.service.draft("run-1")["drafts"][0]["metadata"]["description"]
         self.assertEqual(
             description,
-            "The heist goes wrong\n\nClip from Behzinga's stream: https://twitch.tv/v/1",
+            "The heist goes wrong\n\n#Shorts\n\nClip from Behzinga's stream: https://twitch.tv/v/1",
         )
         self.assertTrue(channel_id)
+
+    def test_a_scheduled_upload_waits_for_its_time_and_can_go_now(self) -> None:
+        channel_id = self.connect()
+        later = datetime.now(UTC) + timedelta(hours=3)
+        publication = self.queue(channel_id, publish_at=later)
+        self.assertEqual(publication["scheduled_for"], later)
+        self.assertFalse(self.runner().run_once("w"))
+        with self.assertRaisesRegex(ValueError, "six months"):
+            self.queue(
+                channel_id, idempotency_key="request-2", publish_at=later + timedelta(days=400)
+            )
+        moved = self.service.reschedule(publication["id"], None)
+        self.assertIsNone(moved["scheduled_for"])
+        self.youtube.chunk_answers = [UploadProgress(-1, "video-1")]
+        self.assertTrue(self.runner(chunk_bytes=16).run_once("w"))
+        self.assertEqual(self.state(publication["id"])["state"], "processing")
+
+    def test_auto_publish_queues_only_clips_approved_after_it_was_turned_on(self) -> None:
+        channel_id = self.connect()
+        with self.db.connection() as connection:
+            connection.execute(
+                "INSERT INTO streamer_profiles(id,name,name_key) VALUES('p1','Behzinga','behzinga')"
+            )
+            connection.execute("UPDATE runs SET profile_id='p1' WHERE id='run-1'")
+            # Approved before auto-publish existed: left alone.
+            connection.execute(
+                "INSERT INTO reviews(run_id,revision_id,action,created_at) "
+                "VALUES('run-1',%s,'approve',now()-interval '1 day')",
+                (self.revision,),
+            )
+        self.service.update_channel(channel_id, None, ["p1"], auto_publish=True)
+        self.assertEqual(self.service.queue_automatic(), 0)
+        later = self.make_clip("run-5")
+        with self.db.connection() as connection:
+            connection.execute("UPDATE runs SET profile_id='p1' WHERE id='run-5'")
+            connection.execute(
+                "INSERT INTO reviews(run_id,revision_id,action) VALUES('run-5',%s,'approve')",
+                (later,),
+            )
+        self.assertEqual(self.service.queue_automatic(), 1)
+        queued = self.service.publications("run-5")
+        self.assertEqual([item["state"] for item in queued], ["queued"])
+        self.assertIn("#Shorts", queued[0]["metadata"]["description"])
+        # Once queued (or cancelled by the owner) it is never queued again.
+        self.service.cancel(queued[0]["id"])
+        self.assertEqual(self.service.queue_automatic(), 0)
+        self.service.update_channel(channel_id, None, None, auto_publish=False)
+        channel = self.store.channel(channel_id)
+        assert channel is not None
+        self.assertIsNone(channel["auto_publish_since"])
 
     def test_a_second_channel_needs_an_explicit_choice(self) -> None:
         first = self.connect()

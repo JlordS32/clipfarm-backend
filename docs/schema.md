@@ -43,6 +43,7 @@ Current PostgreSQL schema after migrations 001-025. This document is a source of
 | 30 | `030_recording_name_origin.sql` | Who named a recording: the owner, the stream's title or the AI editor |
 | 31 | `031_publishing.sql` | YouTube channels, sign-in attempts, streamer routing and publications; numbered secret names; the `publisher` process role |
 | 32 | `032_channel_sign_in_expiry.sql` | When a channel's Google sign-in ends by itself (7 days for an OAuth app in Testing) |
+| 33 | `033_publishing_schedule.sql` | Scheduled uploads and per-channel auto-publish |
 
 ## Ownership
 
@@ -558,6 +559,7 @@ One YouTube sign-in started from Night Studio. Rows a day past expiry are delete
 | `state` | text, check `connected`/`reconnect_required`/`disconnected` | |
 | `paused_until`, `pause_reason` | timestamptz, text | Set for every channel of a project when YouTube reports its daily limit |
 | `defaults` | jsonb | `visibility`, `description_template`, `tags` |
+| `auto_publish_since` | timestamptz, nullable | Migration 033. Clips approved from this time on are queued automatically; null when off |
 | `sign_in_expires_at` | timestamptz, nullable | Migration 032. From Google's `refresh_token_expires_in`; null when the sign-in has no time limit |
 | `connected_at`, `checked_at`, `updated_at` | timestamptz | |
 
@@ -586,6 +588,7 @@ One approved revision sent to one channel.
 | `video_id`, `applied_privacy`, `private_locked` | | What YouTube made and the privacy it applied |
 | `error_code`, `error_message` | text | Owner-safe reason |
 | `upload_started_at` | timestamptz | Counted against the project's uploads for the quota day |
+| `scheduled_for` | timestamptz, nullable | Migration 033. When the owner asked for the upload to go out |
 | `processing_since`, `published_at`, `created_at`, `updated_at` | timestamptz | |
 
 A partial unique index allows one non-cancelled publication per revision and channel. Indexes cover due work (`available_at` for active states), a clip's publications and uploads started today.

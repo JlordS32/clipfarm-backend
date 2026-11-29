@@ -105,6 +105,7 @@ All successful responses are 200 unless specified.
 | GET    | `/v1/clips/{run_id}/publications` | A clip's publications with progress |
 | POST   | `/v1/publications`              | Queue approved clips for upload, one or many |
 | POST   | `/v1/publications/{id}/retry`, `/cancel`, `/confirm` | Retry a failed upload, cancel a queued one, resolve an unconfirmed one |
+| POST   | `/v1/publications/{id}/schedule` | Move a queued upload to another time (`{"publish_at": "..."}`) or to now (`null`) |
 
 ## Manual clipping from a video link
 
@@ -496,14 +497,14 @@ Approved clips are uploaded to connected YouTube channels by a separate `publish
 - `clients`: `{"clipfarm": bool, "own": bool}`, whether ClipFarm's Google project (from `.env`) and the owner's own project (the `youtube` credential group) are set up.
 - `daily_cap`: uploads allowed per Google project per quota day (`CLIPFARM_PUBLISHING_DAILY_CAP`, default 100).
 - `resets_at`: the next midnight Pacific time, when YouTube's daily quota resets.
-- `channels`: each with `id`, `provider` (`youtube`), `channel_id`, `title`, `avatar_url`, `client_mode` (`clipfarm` or `own`), `client_key`, `state` (`connected`, `reconnect_required` or `disconnected`), `paused_until` and `pause_reason` (set after YouTube reports its daily limit), `defaults`, `profile_ids` (streamers routed to it), `uploads_today`, `project_uploads_today`, `connected_at`, `checked_at` and `sign_in_expires_at` (when Google ends the sign-in by itself, as it does after 7 days while the OAuth app is in Testing; null when it set no limit).
+- `channels`: each with `id`, `provider` (`youtube`), `channel_id`, `title`, `avatar_url`, `client_mode` (`clipfarm` or `own`), `client_key`, `state` (`connected`, `reconnect_required` or `disconnected`), `paused_until` and `pause_reason` (set after YouTube reports its daily limit), `defaults`, `profile_ids` (streamers routed to it), `uploads_today`, `project_uploads_today`, `connected_at`, `checked_at`, `auto_publish_since` (null when auto-publish is off) and `sign_in_expires_at` (when Google ends the sign-in by itself, as it does after 7 days while the OAuth app is in Testing; null when it set no limit).
 - `unconfirmed`: up to 20 uploads waiting for the owner to confirm, each with `id`, `run_id`, `title` and `channel_title`.
 
 `POST /v1/publishing/youtube/connect` takes `{"client_mode": "clipfarm" | "own", "redirect_uri": "http://127.0.0.1:<port>/oauth/youtube/callback"}`. The redirect must be plain `http` on a loopback host with exactly that path; anything else is 409. It returns `{"url"}`, Google's sign-in page with PKCE (S256) and a single-use `state`, both expiring after 10 minutes. A mode that is not set up returns 409 with what to do.
 
 `POST /v1/publishing/youtube/callback` takes `{"code", "state"}` from Google's redirect. An unknown, used or expired state returns 409. The backend exchanges the code, requires the `youtube.upload` scope and a refresh token, reads the channel with `channels.list?mine=true`, and stores the refresh token encrypted. Connecting a channel again updates the same record.
 
-`POST /v1/publishing/channels/{id}` takes any of `defaults` (`{"visibility": "private" | "unlisted" | "public", "description_template", "tags"}`) and `profile_ids`. A streamer routes to one channel: listing it here moves it from any other. `{caption}` (the editor's description of the clip, or its title when the editor was off), `{hashtags}` (the editor's hashtags, at most three), `{title}`, `{creator}` and `{source_url}` in the template are filled in. The default template is `{caption}`, a blank line and `{hashtags}`.
+`POST /v1/publishing/channels/{id}` takes any of `auto_publish` (boolean), `defaults` (`{"visibility": "private" | "unlisted" | "public", "description_template", "tags"}`) and `profile_ids`. A streamer routes to one channel: listing it here moves it from any other. `{caption}` (the editor's description of the clip, or its title when the editor was off), `{hashtags}` (the editor's hashtags, at most three), `{title}`, `{creator}` and `{source_url}` in the template are filled in. The default template is `{caption}`, a blank line, then `#Shorts` and `{hashtags}`; `#Shorts` is never repeated from the editor's hashtags.
 
 `DELETE /v1/publishing/channels/{id}` asks Google to revoke the token, deletes the stored copy whatever Google answers, cancels uploads that had not started, marks uploads already in flight `unconfirmed` and removes its routing. The channel's YouTube data goes at once: it stays listed as `disconnected` (its publications refer to it) with the title "Disconnected channel", no avatar and `channel_id` `removed-<id>`. Connecting the same channel again makes a new record.
 
@@ -528,8 +529,11 @@ It returns `{"queued": [...], "refused": [{"run_id", "reason"}]}`. With one item
 - The metadata is uploaded exactly as sent: nothing is added to the description after the owner submits it, as YouTube's developer policies require. The draft places the credit line (`Clip from <creator>'s stream: <original URL>`) in the description for the owner to keep.
 - The same revision goes to the same channel once (a cancelled publication does not count). Sending it to a second channel needs `allow_other_channel: true`, because YouTube's reused-content policy targets networks posting the same clips.
 - Each item's key is `<idempotency_key>:<run_id>:<channel_id>`; repeating a request returns the existing publication.
+- An item's optional `publish_at` (from now up to six months ahead) holds the upload in `queued` until then; it is kept in `scheduled_for`. ClipFarm does the waiting, so it works for unaudited projects too (the upload then still arrives private).
 
-A publication has `id`, `run_id`, `revision_id`, `artifact_id`, `channel_id`, `metadata`, `state`, `attempts`, `available_at`, `size_bytes`, `bytes_sent`, `final_chunk_sent`, `video_id`, `applied_privacy`, `private_locked`, `error_code`, `error_message`, `upload_started_at`, `processing_since`, `published_at`, `created_at` and `updated_at`; a clip's list adds `channel_title` and `channel_avatar_url`. `GET /v1/clips` and the gallery add `published` to each clip.
+**Auto-publish.** With `auto_publish` on, a channel's publisher queues every clip whose approval came after it was switched on, for streamers routed to that channel, with that channel's draft metadata and the key `auto:<revision_id>`. A revision already sent anywhere, or cancelled by the owner, is never queued again. Switching it off and on again starts from the new time.
+
+A publication has `id`, `run_id`, `revision_id`, `artifact_id`, `channel_id`, `metadata`, `state`, `attempts`, `available_at`, `size_bytes`, `bytes_sent`, `final_chunk_sent`, `video_id`, `applied_privacy`, `private_locked`, `error_code`, `error_message`, `upload_started_at`, `processing_since`, `published_at`, `scheduled_for`, `created_at` and `updated_at`; a clip's list adds `channel_title` and `channel_avatar_url`. `GET /v1/clips` and the gallery add `published` to each clip.
 
 | State | Meaning |
 |---|---|

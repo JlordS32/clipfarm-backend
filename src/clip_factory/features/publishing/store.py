@@ -14,7 +14,8 @@ Row = dict[str, Any]
 
 _CHANNEL_COLUMNS = (
     "c.id,c.provider,c.channel_id,c.title,c.avatar_url,c.client_mode,c.client_key,c.state,"
-    "c.paused_until,c.pause_reason,c.defaults,c.connected_at,c.checked_at,c.sign_in_expires_at"
+    "c.paused_until,c.pause_reason,c.defaults,c.connected_at,c.checked_at,c.sign_in_expires_at,"
+    "c.auto_publish_since"
 )
 # What a disconnected channel keeps: no name, picture or YouTube ID, as YouTube's policies require once the
 # owner revokes access. Its uploads stay listed under this name.
@@ -23,7 +24,7 @@ _PUBLICATION_COLUMNS = (
     "p.id,p.run_id,p.revision_id,p.artifact_id,p.channel_id,p.metadata,p.state,p.attempts,"
     "p.available_at,p.size_bytes,p.bytes_sent,p.final_chunk_sent,p.video_id,p.applied_privacy,"
     "p.private_locked,p.error_code,p.error_message,p.upload_started_at,p.processing_since,"
-    "p.published_at,p.created_at,p.updated_at"
+    "p.published_at,p.scheduled_for,p.created_at,p.updated_at"
 )
 
 
@@ -113,7 +114,11 @@ class PublishingStore:
             ).fetchone()
 
     def update_channel(
-        self, channel_id: int, defaults: ChannelDefaults | None, profile_ids: list[str] | None
+        self,
+        channel_id: int,
+        defaults: ChannelDefaults | None,
+        profile_ids: list[str] | None,
+        auto_publish: bool | None = None,
     ) -> None:
         with self.db.connection() as connection:
             found = connection.execute(
@@ -126,6 +131,13 @@ class PublishingStore:
                 connection.execute(
                     "UPDATE publishing_channels SET defaults=%s,updated_at=now() WHERE id=%s",
                     (Jsonb(defaults.model_dump(mode="json")), channel_id),
+                )
+            if auto_publish is not None:
+                # Turning it on starts from now, so clips approved earlier are never published unasked.
+                connection.execute(
+                    "UPDATE publishing_channels SET auto_publish_since=CASE WHEN %s "
+                    "THEN COALESCE(auto_publish_since,now()) END,updated_at=now() WHERE id=%s",
+                    (auto_publish, channel_id),
                 )
             if profile_ids is not None:
                 known = connection.execute(
@@ -242,6 +254,7 @@ class PublishingStore:
         channel_id: int,
         idempotency_key: str,
         metadata: dict[str, Any],
+        scheduled_for: datetime | None = None,
     ) -> Row:
         with self.db.connection() as connection:
             existing = self._by_key(connection, idempotency_key)
@@ -253,7 +266,8 @@ class PublishingStore:
                 with connection.transaction():
                     row = connection.execute(
                         "INSERT INTO publications(run_id,revision_id,artifact_id,channel_id,"
-                        "idempotency_key,metadata) VALUES(%s,%s,%s,%s,%s,%s) RETURNING id",
+                        "idempotency_key,metadata,scheduled_for,available_at) "
+                        "VALUES(%s,%s,%s,%s,%s,%s,%s,COALESCE(%s,now())) RETURNING id",
                         (
                             source["run_id"],
                             source["revision_id"],
@@ -261,6 +275,8 @@ class PublishingStore:
                             channel_id,
                             idempotency_key,
                             Jsonb(metadata),
+                            scheduled_for,
+                            scheduled_for,
                         ),
                     ).fetchone()
             except errors.UniqueViolation:
@@ -277,6 +293,23 @@ class PublishingStore:
             found = self._by_key(connection, idempotency_key)
         assert found is not None
         return found
+
+    def automatic_candidates(self, limit: int) -> list[Row]:
+        """Clips approved since their streamer's channel turned auto-publish on, not yet sent anywhere."""
+        with self.db.connection() as connection:
+            return connection.execute(
+                "SELECT r.id AS run_id,r.approved_revision_id AS revision_id,c.id AS channel_id "
+                "FROM runs r JOIN publishing_routes pr ON pr.profile_id=r.profile_id "
+                "JOIN publishing_channels c ON c.id=pr.channel_id "
+                "WHERE c.state='connected' AND c.auto_publish_since IS NOT NULL "
+                "AND r.approved_revision_id IS NOT NULL AND r.deleted_at IS NULL AND r.clip_deleted_at IS NULL "
+                "AND EXISTS (SELECT 1 FROM reviews v WHERE v.run_id=r.id AND v.revision_id=r.approved_revision_id "
+                "AND v.action='approve' AND v.created_at>=c.auto_publish_since) "
+                # Anything already sent, cancelled by the owner or sent elsewhere is left alone.
+                "AND NOT EXISTS (SELECT 1 FROM publications p WHERE p.revision_id=r.approved_revision_id) "
+                "ORDER BY r.updated_at LIMIT %s",
+                (limit,),
+            ).fetchall()
 
     def publications_for_run(self, run_id: str) -> list[Row]:
         with self.db.connection() as connection:

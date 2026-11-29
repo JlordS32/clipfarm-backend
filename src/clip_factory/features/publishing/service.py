@@ -33,6 +33,9 @@ from .store import PublishingStore, Row
 QUOTA_ZONE = ZoneInfo("America/Los_Angeles")
 ATTEMPT_LIFETIME = timedelta(minutes=10)
 UNCONFIRMED_SHOWN = 20
+# How far ahead an upload may be scheduled, and how many approved clips auto-publish queues per pass.
+SCHEDULE_HORIZON = timedelta(days=183)
+AUTOMATIC_BATCH = 20
 # YouTube ignores every hashtag in a description that has too many; three is its guidance.
 HASHTAGS_SHOWN = 3
 CALLBACK_PATH = "/oauth/youtube/callback"
@@ -91,11 +94,12 @@ def suggested_tags(candidates: list[object]) -> list[str]:
 
 
 def hashtag_line(hashtags: object) -> str:
-    """Up to three hashtags as YouTube reads them: one word each, after a #."""
+    """Up to three hashtags as YouTube reads them: one word each, after a #. #Shorts is left to the template,
+    which carries it by default, so it never appears twice."""
     words: list[str] = []
     for item in hashtags if isinstance(hashtags, list) else []:
         word = re.sub(r"[^\w]", "", str(item))
-        if word and word.lower() not in {existing.lower() for existing in words}:
+        if word and word.lower() not in {"shorts", *(existing.lower() for existing in words)}:
             words.append(word)
     return " ".join(f"#{word}" for word in words[:HASHTAGS_SHOWN])
 
@@ -191,9 +195,13 @@ class PublishingService:
         return row
 
     def update_channel(
-        self, channel_id: int, defaults: ChannelDefaults | None, profile_ids: list[str] | None
+        self,
+        channel_id: int,
+        defaults: ChannelDefaults | None,
+        profile_ids: list[str] | None,
+        auto_publish: bool | None = None,
     ) -> Row:
-        self.store.update_channel(channel_id, defaults, profile_ids)
+        self.store.update_channel(channel_id, defaults, profile_ids, auto_publish)
         return self._channel(channel_id)
 
     def disconnect(self, channel_id: int) -> Row:
@@ -266,8 +274,12 @@ class PublishingService:
         metadata: dict[str, Any],
         idempotency_key: str,
         allow_other_channel: bool,
+        publish_at: datetime | None = None,
     ) -> Row:
         source = self._source(run_id)
+        now = self.clock()
+        if publish_at is not None and not now <= publish_at <= now + SCHEDULE_HORIZON:
+            raise ValueError("Choose a time from now up to six months ahead")
         if source["revision_id"] != revision_id:
             raise ValueError("Only the approved version of a clip can be published")
         channel = self._channel(channel_id)
@@ -288,7 +300,53 @@ class PublishingService:
             channel_id=channel_id,
             idempotency_key=f"{idempotency_key}:{run_id}:{channel_id}",
             metadata=final.model_dump(mode="json"),
+            scheduled_for=publish_at,
         )
+
+    def reschedule(self, publication_id: int, publish_at: datetime | None) -> Row:
+        """Move a queued upload to another time, or to now, before it starts sending."""
+        now = self.clock()
+        if publish_at is not None and not now <= publish_at <= now + SCHEDULE_HORIZON:
+            raise ValueError("Choose a time from now up to six months ahead")
+        found = self.store.publication(publication_id)
+        if found is not None and found["upload_started_at"] is not None:
+            raise ValueError("This upload has already started")
+        return self.store.owner_action(
+            publication_id,
+            ("queued",),
+            scheduled_for=publish_at,
+            available_at=publish_at or now,
+        )
+
+    def queue_automatic(self, limit: int = AUTOMATIC_BATCH) -> int:
+        """Queue approved clips for channels with auto-publish on, with each channel's suggested details."""
+        queued = 0
+        for candidate in self.store.automatic_candidates(limit):
+            try:
+                draft = self.draft(candidate["run_id"])
+                metadata = next(
+                    item["metadata"]
+                    for item in draft["drafts"]
+                    if item["channel_id"] == candidate["channel_id"]
+                )
+                self.queue(
+                    run_id=candidate["run_id"],
+                    revision_id=candidate["revision_id"],
+                    channel_id=candidate["channel_id"],
+                    metadata=metadata,
+                    idempotency_key=f"auto:{candidate['revision_id']}",
+                    allow_other_channel=False,
+                )
+                queued += 1
+            except (LookupError, ValueError, StopIteration) as error:
+                log_event(
+                    logger,
+                    logging.WARNING,
+                    "publishing.auto.skipped",
+                    run=candidate["run_id"],
+                    reason=error,
+                )
+        return queued
 
     def publications(self, run_id: str) -> list[Row]:
         return self.store.publications_for_run(run_id)

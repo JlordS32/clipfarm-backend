@@ -62,7 +62,9 @@ class PublicationRunner:
         *,
         chunk_bytes: int = CHUNK_BYTES,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+        queue_automatic: Callable[[], int] | None = None,
     ) -> None:
+        self.queue_automatic = queue_automatic
         self.store = store
         self.secrets = secret_store
         self.publisher = publisher
@@ -74,6 +76,9 @@ class PublicationRunner:
         self._tokens: dict[int, AccessToken] = {}
 
     def run_once(self, worker_id: str) -> bool:
+        # Clips approved for channels with auto-publish on join the queue before the next claim.
+        if self.queue_automatic is not None:
+            self.queue_automatic()
         now = self.clock()
         day_start, next_day = quota_day(now)
         claim = self.store.claim(worker_id, LEASE_SECONDS, day_start, self.daily_cap)
