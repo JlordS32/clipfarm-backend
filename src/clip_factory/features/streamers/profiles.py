@@ -331,6 +331,17 @@ class StreamerProfiles:
                 (target_id, source_id),
             )
             connection.execute(
+                "UPDATE automation_rules SET profile_id=%s,updated_at=now() WHERE profile_id=%s",
+                (target_id, source_id),
+            )
+            connection.execute(
+                "INSERT INTO streamer_automation(profile_id,enabled) SELECT %s,enabled "
+                "FROM streamer_automation WHERE profile_id=%s "
+                "ON CONFLICT(profile_id) DO UPDATE "
+                "SET enabled=streamer_automation.enabled OR EXCLUDED.enabled,updated_at=now()",
+                (target_id, source_id),
+            )
+            connection.execute(
                 "UPDATE runs SET profile_id=%s,source_metadata=source_metadata||%s,"
                 "updated_at=now() WHERE profile_id=%s",
                 (target_id, Jsonb({"profile_id": target_id}), source_id),

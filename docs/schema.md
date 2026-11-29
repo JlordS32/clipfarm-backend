@@ -48,6 +48,7 @@ Current PostgreSQL schema after migrations 001-025. This document is a source of
 | 35 | `035_scan_source_quality.sql` | `recording_scans.source_quality`: the tallest picture (720, 1080, 1440 or 2160) a scan's picks are fetched at; NULL is 1080 |
 | 36 | `036_more_platforms.sql` | TikTok, Facebook and Instagram channels (`tiktok`/`meta` sign-ins) and `publications.public_url` |
 | 37 | `037_live_processes.sql` | `process_heartbeats.role` also allows `live` and `recorder` |
+| 38 | `038_automations.sql` | `streamer_automation`, `automation_rules`, and `automation` on `watched_channels` and `capture_sessions` |
 
 ## Ownership
 
@@ -58,6 +59,7 @@ Each table has one owning feature that writes it. Other features go through the 
 | `jobs`           | `streams`, `runs`, `jobs`, `submission_commands`, `invocations`, `account_state`, `events`, `artifacts`, `artifact_references`, `clip_revisions` |
 | `clips`          | `reviews`; also updates `runs.approved_revision_id`/`disposition` for the reviewed revision and records events through `jobs.record_event`                   |
 | `storage`        | Tombstones and deletes `artifacts` rows during retention                                                                                                           |
+| `automations`    | `streamer_automation`, `automation_rules`; decides capture intent through the `CaptureGate` the observer passes to `streamers` |
 | `streamers`      | `streamer_profiles`, `watched_channels`, `observer_leadership`, `capture_sessions`                                                                                                  |
 | `capture`        | `capture_segments`, `capture_windows`; reads/marks `capture_sessions` only through the injected `SessionLedger` that streamers provides                      |
 | `detection`      | `live_signal_state`                                                                                                                                                |
@@ -89,6 +91,8 @@ erDiagram
     recording_scans ||--o{ scan_candidates : "scan_id"
     recording_scans ||--o{ scan_audio_levels : "scan_id"
     streamer_profiles ||--o{ watched_channels : "profile_id"
+    streamer_profiles ||--o| streamer_automation : "profile_id"
+    streamer_profiles ||--o{ automation_rules : "profile_id"
     streamer_profiles ||--o{ streamer_channels : "profile_id"
     streamer_profiles ||--o{ recording_scans : "profile_id"
     streamer_profiles ||--o{ runs : "profile_id"
@@ -296,6 +300,7 @@ Configured channel plus its latest observation and capture intent.
 | `broadcast_id`, `original_url`   | text, null                                   | Current broadcast identity                                                                      |
 | `created_at`, `updated_at`       | timestamptz                                  |                                                                                                 |
 | `profile_id`                     | text FK `streamer_profiles`, null            | Auto-attached from the watch's creator and channel                                              |
+| `automation`                     | jsonb, null                                  | The rule (`rule_id`, `version`, `name`, `actions`) that decided to record the current broadcast; kept through the end-of-stream grace |
 
 ### `observer_leadership`
 
@@ -317,8 +322,30 @@ One recorder session per broadcast.
 | `epoch`                                     | integer, default -1                                          | Incremented on every recorder (re)start; media never concatenates across epochs                                                                                                      |
 | `created_at`, `updated_at`, `ended_at`  | timestamptz                                                  |                                                                                                                                                                                      |
 | `raw_cleanup_at`                            | timestamptz, null                                            | Set once a retired session has no pending windows and no raw media left                                                                                                              |
+| `automation`                                | jsonb, null                                                  | The rule and version that started this recording, copied from the watch; null when its profile is not automated                                                                     |
 
 Indexes: `(state, lease_until, created_at)` for claims; `(node_id, ended_at) WHERE state='ended' AND raw_cleanup_at IS NULL` for retired cleanup.
+
+## Automations (`automations` feature)
+
+### `streamer_automation`
+
+One row per profile whose automation has been set: `profile_id` (PK, FK `streamer_profiles`, cascade), `enabled`, `created_at`, `updated_at`. Only profiles with `enabled` true have their live streams decided by rules.
+
+### `automation_rules`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | text PK | UUID |
+| `name` | text, 1-80 characters | |
+| `profile_id` | text FK `streamer_profiles`, null, cascade | Null applies the rule to every automated profile; a streamer merge moves rules to the target |
+| `position` | integer > 0 | Owner's order; profile rules are tried before rules for every profile |
+| `enabled` | boolean | |
+| `conditions`, `actions` | jsonb objects | Validated `Conditions` and `Actions`; see [the API](api.md#automations) |
+| `version` | integer, default 1 | Raised on every update |
+| `created_at`, `updated_at` | timestamptz | |
+
+Index: `(profile_id, position)`.
 
 ## Capture buffer (`capture` feature)
 

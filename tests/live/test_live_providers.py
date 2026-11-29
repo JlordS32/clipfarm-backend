@@ -1,6 +1,7 @@
 import json
 import sys
 import unittest
+from datetime import UTC, datetime
 from unittest.mock import patch
 
 from clip_factory.features.providers import (
@@ -55,6 +56,20 @@ class LiveProviderTests(unittest.TestCase):
         self.assertEqual(observation.chat_state, "unavailable")
         self.assertNotIn("private", repr(observation))
         self.assertEqual(observation.original_url, f"https://www.youtube.com/watch?v={VIDEO}")
+        self.assertEqual((observation.viewers, observation.started_at), (None, None))
+        counted = YouTubeProvider(
+            lambda url: ProbeResult(
+                self.youtube_metadata(concurrent_view_count=3834, release_timestamp=1796000000)
+            )
+        ).observe(CHANNEL)
+        self.assertEqual(counted.viewers, 3834)
+        self.assertEqual(counted.started_at, datetime.fromtimestamp(1796000000, UTC))
+        garbled = YouTubeProvider(
+            lambda url: ProbeResult(
+                self.youtube_metadata(concurrent_view_count=True, release_timestamp="soon")
+            )
+        ).observe(CHANNEL)
+        self.assertEqual((garbled.viewers, garbled.started_at), (None, None))
 
     def test_unknown_is_not_conflated_with_confirmed_offline(self) -> None:
         def unavailable(url: str) -> ProbeResult:
@@ -132,12 +147,23 @@ class LiveProviderTests(unittest.TestCase):
                 {"data": [{"id": "42", "login": "creator"}]}
                 if endpoint == "users"
                 else {
-                    "data": [{"id": "1234", "user_id": "42", "game_name": "Game", "title": "Title"}]
+                    "data": [
+                        {
+                            "id": "1234",
+                            "user_id": "42",
+                            "game_name": "Game",
+                            "title": "Title",
+                            "viewer_count": 17,
+                            "started_at": "2026-11-29T01:02:03Z",
+                        }
+                    ]
                 }
             )
 
         observation = TwitchProvider(credentials, request=request).observe("creator")
         self.assertEqual((observation.state, observation.broadcast_id), ("live", "1234"))
+        self.assertEqual(observation.viewers, 17)
+        self.assertEqual(observation.started_at, datetime(2026, 11, 29, 1, 2, 3, tzinfo=UTC))
         unknown = TwitchProvider(credentials, request=lambda *args: {"data": []}).observe("creator")
         self.assertEqual(unknown.reason, "channel_unavailable")
         offline = TwitchProvider(

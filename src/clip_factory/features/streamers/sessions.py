@@ -3,6 +3,8 @@ from __future__ import annotations
 from typing import Any
 from uuid import uuid4
 
+from psycopg.types.json import Jsonb
+
 from clip_factory.infrastructure.database import Database
 
 from .contracts import ObserverPolicy, WatchConfig
@@ -45,8 +47,8 @@ def reconcile(database: Database) -> list[Row]:
                     )
             if intent and watch["broadcast_id"] and watch["original_url"]:
                 connection.execute(
-                    "INSERT INTO capture_sessions(id,watch_id,provider,broadcast_id,original_url,creator,model) "
-                    "VALUES(%s,%s,%s,%s,%s,%s,%s) ON CONFLICT(provider,broadcast_id) DO NOTHING",
+                    "INSERT INTO capture_sessions(id,watch_id,provider,broadcast_id,original_url,creator,model,"
+                    "automation) VALUES(%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT(provider,broadcast_id) DO NOTHING",
                     (
                         str(uuid4()),
                         watch["id"],
@@ -55,6 +57,7 @@ def reconcile(database: Database) -> list[Row]:
                         watch["original_url"],
                         config.creator,
                         config.model,
+                        Jsonb(watch["automation"]) if watch["automation"] is not None else None,
                     ),
                 )
                 connection.execute(

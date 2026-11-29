@@ -1,4 +1,5 @@
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Literal, Protocol
 from urllib.parse import urlsplit
 
@@ -25,6 +26,8 @@ class ProviderObservation:
     chat_state: ChatAvailability = "unavailable"
     reason: str = "observed"
     title: str | None = None
+    viewers: int | None = None
+    started_at: datetime | None = None
 
 
 @dataclass(frozen=True)

@@ -9,7 +9,7 @@ from psycopg.types.json import Jsonb
 from clip_factory.infrastructure.database import Database
 
 from .channels import lock_profiles
-from .contracts import Observation, ObserverPolicy, WatchConfig
+from .contracts import CaptureGate, Observation, ObserverPolicy, WatchConfig
 from .leadership import STREAMERS_LOCK, require_leadership
 from .profiles import ensure_profile
 
@@ -84,7 +84,12 @@ def due_watches(
 
 
 def _intent(
-    row: Row, config: WatchConfig, observation: Observation, now: datetime
+    row: Row,
+    config: WatchConfig,
+    observation: Observation,
+    now: datetime,
+    eligible: bool,
+    ineligible_reason: str,
 ) -> tuple[bool, str]:
     if not config.enabled:
         return False, "capture_disabled"
@@ -97,9 +102,6 @@ def _intent(
         return bool(
             row["capture_intent"] and fresh
         ), "provider_unknown_grace" if fresh else "provider_stale"
-    eligible = observation.state == "live" and (
-        not config.allowed_categories or observation.category in config.allowed_categories
-    )
     if eligible:
         return True, "eligible_live"
     transition = row["transition_since"] or now
@@ -109,7 +111,7 @@ def _intent(
     )
     if row["capture_intent"] and (grace or confirmations):
         return True, "transition_grace"
-    return False, "confirmed_offline" if observation.state == "offline" else "category_ineligible"
+    return False, "confirmed_offline" if observation.state == "offline" else ineligible_reason
 
 
 def record_observation(
@@ -119,6 +121,7 @@ def record_observation(
     observation: Observation,
     owner: str,
     token: str,
+    gate: CaptureGate | None = None,
 ) -> bool:
     observation = Observation.model_validate(observation.model_dump())
     with database.connection() as connection:
@@ -138,6 +141,23 @@ def record_observation(
         eligible = observation.state == "live" and (
             not config.allowed_categories or observation.category in config.allowed_categories
         )
+        ineligible_reason = "category_ineligible"
+        # An automated profile's rules replace the watch's own category list.
+        decision = (
+            gate(connection, row["profile_id"], config.provider, observation, now)
+            if gate is not None and row["profile_id"] is not None and observation.state == "live"
+            else None
+        )
+        if decision is not None:
+            eligible = decision.record
+            ineligible_reason = decision.reason
+        # Grace after a stream ends keeps the rule that started the recording.
+        if observation.state != "live":
+            automation = row["automation"]
+        elif decision is not None and decision.record:
+            automation = decision.rule
+        else:
+            automation = None
         offline_count = row["offline_count"] + 1 if observation.state == "offline" else 0
         if eligible:
             transition_since = None
@@ -146,7 +166,7 @@ def record_observation(
         else:
             transition_since = row["transition_since"] or now
         row.update(offline_count=offline_count, transition_since=transition_since)
-        intent, reason = _intent(row, config, observation, now)
+        intent, reason = _intent(row, config, observation, now, eligible, ineligible_reason)
         failures = row["failures"] + 1 if observation.state == "unknown" else 0
         delay = (
             min(
@@ -161,7 +181,7 @@ def record_observation(
             "last_success_at=CASE WHEN %s THEN last_success_at ELSE %s END,"
             "next_check_at=%s+make_interval(secs=>%s),failures=%s,transition_since=%s,offline_count=%s,"
             "capture_intent=%s,intent_reason=%s,broadcast_id=COALESCE(%s,broadcast_id),"
-            "original_url=COALESCE(%s,original_url),updated_at=%s WHERE id=%s",
+            "original_url=COALESCE(%s,original_url),automation=%s,updated_at=%s WHERE id=%s",
             (
                 observation.state,
                 Jsonb(observation.model_dump(mode="json")),
@@ -177,6 +197,7 @@ def record_observation(
                 reason,
                 observation.broadcast_id if eligible else None,
                 observation.original_url if eligible else None,
+                Jsonb(automation) if automation is not None else None,
                 now,
                 watch_id,
             ),

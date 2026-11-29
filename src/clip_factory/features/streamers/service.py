@@ -6,7 +6,7 @@ from typing import Any
 from clip_factory.infrastructure.database import Database
 
 from . import leadership, sessions, watches
-from .contracts import Observation, ObserverPolicy, WatchConfig
+from .contracts import CaptureGate, Observation, ObserverPolicy, WatchConfig
 
 Row = dict[str, Any]
 DEFAULT_RETIRED_BATCH_SIZE = 100
@@ -36,9 +36,16 @@ class Streamers:
         return watches.due_watches(self.db, owner, token, self.policy.max_watches)
 
     def record_observation(
-        self, watch_id: str, observation: Observation, owner: str, token: str
+        self,
+        watch_id: str,
+        observation: Observation,
+        owner: str,
+        token: str,
+        gate: CaptureGate | None = None,
     ) -> bool:
-        return watches.record_observation(self.db, self.policy, watch_id, observation, owner, token)
+        return watches.record_observation(
+            self.db, self.policy, watch_id, observation, owner, token, gate
+        )
 
     def reconcile(self) -> list[Row]:
         return sessions.reconcile(self.db)

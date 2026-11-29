@@ -1,4 +1,5 @@
 import re
+from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -26,6 +27,10 @@ def _public_text(value: Any, maximum: int) -> str | None:
     if not isinstance(value, str):
         return None
     return "".join(character for character in value if ord(character) >= 32)[:maximum] or None
+
+
+def _count(value: Any) -> int | None:
+    return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else None
 
 
 def _playback_url(value: Any, domains: tuple[str, ...], exact_hosts: tuple[str, ...]) -> str:
@@ -116,6 +121,12 @@ class YouTubeProvider:
             original_url=f"https://www.youtube.com/watch?v={broadcast_id}",
             category=category,
             title=_public_text(metadata.get("title"), MAXIMUM_PUBLIC_TITLE_LENGTH),
+            viewers=_count(metadata.get("concurrent_view_count")),
+            started_at=(
+                datetime.fromtimestamp(started, UTC)
+                if (started := _count(metadata.get("release_timestamp"))) is not None
+                else None
+            ),
         )
 
     def resolve(self, channel_id: str, broadcast_id: str) -> ResolvedMedia:

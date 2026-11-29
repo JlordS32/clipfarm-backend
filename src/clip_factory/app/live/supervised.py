@@ -10,10 +10,15 @@ from clip_factory.app.live.service import process_live_once, run_recorders
 from clip_factory.app.live.settings import LiveSettings
 from clip_factory.app.operational import effective_settings
 from clip_factory.app.settings import ServiceSettings
+from clip_factory.features.automations import capture_gate
 from clip_factory.features.streamers import Streamers
 from clip_factory.infrastructure.database import Database
 
 Observe = Callable[[Streamers, str], int]
+
+
+def observe_with_rules(streamers: Streamers, owner: str) -> int:
+    return observe_once(streamers, owner, gate=capture_gate)
 
 
 def live_enabled(database: Database, service: ServiceSettings) -> bool:
@@ -25,7 +30,7 @@ def live_tick(
     service: ServiceSettings,
     settings: LiveSettings,
     owner: str,
-    observe: Observe = observe_once,
+    observe: Observe = observe_with_rules,
 ) -> dict[str, Any]:
     """One pass. With live watching off, channels are no longer checked, so sessions drain once their observations
     go stale, while moments already pinned still finish."""

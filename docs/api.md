@@ -100,6 +100,12 @@ All successful responses are 200 unless specified.
 | POST   | `/v1/streamers/{profile_id}/avatar` | Set or reset a custom profile icon                                                  |
 | POST   | `/v1/scans/{scan_id}/streamer`  | Recording attached to a profile, or detached when `profile_id` is null                |
 | GET    | `/v1/live/status`               | Observer, watches, sessions, capture/detector state and capacity                      |
+| GET    | `/v1/automations`               | Automated profiles and every automation rule in order                                 |
+| POST   | `/v1/automations/profiles/{profile_id}` | Turn a profile's automation on or off                                         |
+| POST   | `/v1/automations/rules`         | Create a rule                                                                         |
+| PUT    | `/v1/automations/rules/{rule_id}` | Replace a rule; its `version` goes up by one                                        |
+| DELETE | `/v1/automations/rules/{rule_id}` | Delete a rule                                                                       |
+| POST   | `/v1/automations/rules/order`   | Reorder every rule                                                                    |
 | GET    | `/v1/publishing/channels`       | Connected channels on every platform, which apps are set up, posts today and the quota reset |
 | POST   | `/v1/publishing/{youtube,tiktok,meta}/connect` | Start a sign-in; returns the platform's `url` |
 | POST   | `/v1/publishing/{youtube,tiktok,meta}/callback` | Finish it with `code` and `state`; returns `{"channels": [...]}` |
@@ -496,7 +502,62 @@ Scope `candidates` pauses new proposals while capture continues and existing pin
 
 Session fields include `id`, `watch_id`, `provider`, `broadcast_id`, `original_url`, creator/model, `state`, `reason`, node, epoch, lease deadline and timestamps. Session states are `pending`, `recording`, `draining`, `ended`. `capture.segments` contains count/bytes/earliest/latest bounds; `capture.windows` contains state/count groups. Detector state includes producer, bounded baseline, processing watermark, last proposal and issue. Do not treat its internal arrays as a calibrated highlight score.
 
+A watch's `observation` also carries `viewers` and `started_at` when the platform reports them (YouTube's concurrent viewers and stream start through yt-dlp; Twitch Helix `viewer_count` and `started_at`), else null. A watch and the session it starts carry `automation`: the rule that decided to record (`rule_id`, `version`, `name`, `actions`), or null when the profile is not automated.
+
 Observe provider freshness, recorder lease and actual media progress separately. Unknown is not offline; missing chat is not quiet chat. `capture_context.start_ms/end_ms` are session-relative, not verified original-broadcast offsets. See [the frontend handoff](archive/frontend-backend-handoff.md) for display semantics.
+
+## Automations
+
+Automation hooks onto streamer profiles. An automated profile is observed on every channel linked to it, and its **rules** decide which live streams are recorded. A profile that is not automated keeps its watch's own `enabled` and `allowed_categories`.
+
+`POST /v1/automations/profiles/{profile_id}` takes `{"enabled": true}`. Turning a profile on creates a watch for each linked channel that has none (named after the profile, with the `default_model` setting) and enables the others; turning it off disables them, so recordings drain as for `POST /v1/watches/{watch_id}/state`. It returns the same body as `GET /v1/automations`: `profiles` (profile id to whether automation is on) and `rules`. 404 for an unknown profile; 409 when the watch capacity is exhausted.
+
+A rule is validated data:
+
+```json
+{
+  "name": "GTA evenings",
+  "profile_id": "a-profile-id",
+  "enabled": true,
+  "conditions": {
+    "platforms": ["twitch"],
+    "categories_include": ["Grand Theft Auto VI"],
+    "categories_exclude": [],
+    "title_includes": [],
+    "title_excludes": ["rerun"],
+    "days": [4, 5, 6],
+    "start_hour": 18,
+    "end_hour": 2,
+    "timezone": "Australia/Sydney",
+    "min_viewers": 500,
+    "min_minutes_live": 10
+  },
+  "actions": {
+    "record": true,
+    "clip_mode": "editor",
+    "clips_per_hour": 6,
+    "review": "owner",
+    "publish_channel_ids": []
+  }
+}
+```
+
+| Field | Rule |
+|---|---|
+| `name` | 1-80 characters, spaces collapsed |
+| `profile_id` | A streamer profile, or null for every automated profile; 404 when unknown |
+| `conditions` | Every condition that is set must hold; an empty object matches any live stream. Word and category lists hold at most 20 entries of at most 100 characters, matched without case (categories exactly, titles by containing the word). `days` run from 0 (Monday) to 6; `start_hour` 0-23 and `end_hour` 1-24 come together, read in `timezone`, and a window that ends before it starts runs past midnight. `min_viewers` and `min_minutes_live` fail when the platform did not report viewers or a start time |
+| `actions.record` | Whether a matching stream is recorded; false keeps it observed only |
+| `actions.clip_mode` | `editor`, `deterministic` or `proposals` |
+| `actions.clips_per_hour` | 1-60, default 6 |
+| `actions.review` | `owner` or `editor` |
+| `actions.publish_channel_ids` | Up to 20 publishing channel ids |
+
+Only `record` acts today. The other actions are kept with each recording (`capture_sessions.automation`) for the clipping, review and publishing phases of the [live clipping plan](live-clipping-plan.md). Unknown fields are rejected with 422.
+
+On each live observation of an automated profile, rules for that profile come first and rules for every profile after, each group in `position` order; the first enabled rule that matches decides. No match leaves the stream observed only, with `intent_reason` `no_rule_matched`; a matching rule with `record: false` gives `rule_skips_recording`. Each change to a rule raises its `version`. A rule row has `id`, `name`, `profile_id`, `position`, `enabled`, `conditions`, `actions`, `version`, `created_at` and `updated_at`.
+
+`POST /v1/automations/rules/order` takes `{"rule_ids": [...]}` listing every rule exactly once (409 otherwise) and returns the rules in their new order. Merging two streamers moves the source's rules and automation to the target.
 
 ## Publishing
 

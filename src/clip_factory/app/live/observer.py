@@ -8,7 +8,7 @@ from clip_factory.features.providers import (
     TwitchProvider,
     YouTubeProvider,
 )
-from clip_factory.features.streamers import Observation, OwnershipLost, Streamers
+from clip_factory.features.streamers import CaptureGate, Observation, OwnershipLost, Streamers
 from clip_factory.infrastructure.database import Database
 from clip_factory.infrastructure.logging import log_event
 
@@ -33,6 +33,7 @@ def observe_once(
     streamers: Streamers,
     owner: str,
     provider_factory: Callable[[str], StreamProvider] | None = None,
+    gate: CaptureGate | None = None,
 ) -> int:
     provider_factory = provider_factory or stream_providers(streamers.db)
     token = streamers.acquire_leadership(owner)
@@ -53,13 +54,15 @@ def observe_once(
                     title=fact.title,
                     chat_state=fact.chat_state,
                     reason=fact.reason,
+                    viewers=fact.viewers,
+                    started_at=fact.started_at,
                 )
             except (OSError, ValueError, RuntimeError) as error:
                 log_event(
                     logger, logging.WARNING, "live.watch.unavailable", watch=watch_id, reason=error
                 )
                 observation = Observation(state="unknown", reason="provider_check_failed")
-            if not streamers.record_observation(watch_id, observation, owner, token):
+            if not streamers.record_observation(watch_id, observation, owner, token, gate):
                 raise OwnershipLost("Observer leadership expired during provider check")
             observed += 1
         streamers.reconcile()

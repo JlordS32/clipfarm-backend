@@ -4,6 +4,7 @@ import json
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Any, Protocol
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
@@ -14,6 +15,7 @@ from .probe import MetadataProbe, probe_metadata
 from .youtube import (
     MAXIMUM_CATEGORY_LENGTH,
     MAXIMUM_PUBLIC_TITLE_LENGTH,
+    _count,
     _public_text,
     select_media,
 )
@@ -38,6 +40,16 @@ TWITCH_VOD_CDN_HOSTS = (
 class TwitchCredentials:
     client_id: str = field(repr=False)
     app_token: str = field(repr=False)
+
+
+def _started_at(value: Any) -> datetime | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        started = datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    return started if started.tzinfo is not None else None
 
 
 class TwitchCredentialSource(Protocol):
@@ -181,6 +193,8 @@ class TwitchProvider:
                 original_url=url,
                 category=_public_text(stream.get("game_name"), MAXIMUM_CATEGORY_LENGTH),
                 title=_public_text(stream.get("title"), MAXIMUM_PUBLIC_TITLE_LENGTH),
+                viewers=_count(stream.get("viewer_count")),
+                started_at=_started_at(stream.get("started_at")),
             )
         except ProviderError as error:
             return ProviderObservation("unknown", reason=error.reason)

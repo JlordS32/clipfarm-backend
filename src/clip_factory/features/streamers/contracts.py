@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 import re
-from typing import Literal
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Any, Literal
 from urllib.parse import parse_qs, urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -55,6 +58,8 @@ class Observation(BaseModel):
     title: str | None = Field(default=None, max_length=500)
     chat_state: Literal["available", "unavailable", "unknown"] = "unknown"
     reason: str = Field(default="provider_observation", pattern=r"^[a-z0-9_]{1,100}$")
+    viewers: int | None = Field(default=None, ge=0)
+    started_at: datetime | None = None
 
     @field_validator("original_url")
     @classmethod
@@ -107,3 +112,16 @@ class ObserverPolicy(BaseModel):
 
 class OwnershipLost(RuntimeError):
     pass
+
+
+@dataclass(frozen=True)
+class GateDecision:
+    """Whether a live stream is recorded, why, and the rule behind it, kept with the recording."""
+
+    record: bool
+    reason: str
+    rule: dict[str, Any] | None = None
+
+
+# Decides for a watch's profile, inside the observation's transaction; None leaves the watch's own setting.
+CaptureGate = Callable[[Any, str, str, Observation, datetime], GateDecision | None]

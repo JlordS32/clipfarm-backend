@@ -27,6 +27,11 @@ from clip_factory.features.api import (
     public_data,
     register_routes,
 )
+from clip_factory.features.automations import (
+    Automations,
+    AutomationStore,
+    register_automation_routes,
+)
 from clip_factory.features.clips import ClipReviews, register_edit_routes
 from clip_factory.features.credentials import SecretService, SecretStore, register_secret_routes
 from clip_factory.features.editorial import (
@@ -50,7 +55,7 @@ from clip_factory.features.quality import register_quality_routes
 from clip_factory.features.scans import ScanStore, register_scan_routes
 from clip_factory.features.settings import SettingsStore, register_settings_routes
 from clip_factory.features.storage import FilesystemArtifactStore, register_storage_routes
-from clip_factory.features.streamers import Streamers, register_stream_routes
+from clip_factory.features.streamers import StreamerProfiles, Streamers, register_stream_routes
 from clip_factory.infrastructure.database import Database
 from clip_factory.infrastructure.logging import log_event, owner_reason
 
@@ -219,10 +224,17 @@ def create_app(settings: ServiceSettings, database: Database | None = None) -> F
         queue.switch_credential_mode,
     )
     live_settings = LiveSettings.from_env(settings)
+    live_streamers = Streamers(db, live_settings.observer_policy)
     register_stream_routes(
         app,
-        Streamers(db, live_settings.observer_policy),
+        live_streamers,
         lambda: live_status(db, live_settings),
+        public_data,
+    )
+    register_automation_routes(
+        app,
+        Automations(AutomationStore(db), live_streamers, StreamerProfiles(db)),
+        lambda: effective_settings(db, settings).default_model,
         public_data,
     )
     register_scan_routes(
