@@ -547,6 +547,55 @@ class PublishingTests(unittest.TestCase):
         self.make_due(publication["id"])
         self.assertFalse(self.runner().run_once("w"))
 
+    def test_a_channels_24_hour_cap_holds_back_its_new_uploads(self) -> None:
+        channel_id = self.connect()
+        first = self.queue(channel_id)
+        # A day ago is outside the rolling window; within it the second upload waits.
+        with self.db.connection() as connection:
+            connection.execute(
+                "UPDATE publications SET upload_started_at=now()-interval '25 hours',state='published' "
+                "WHERE id=%s",
+                (first["id"],),
+            )
+        self.make_clip("run-3")
+        with self.db.connection() as connection:
+            revision = connection.execute(
+                "SELECT approved_revision_id FROM runs WHERE id='run-3'"
+            ).fetchone()
+        assert revision is not None
+        second = self.queue(
+            channel_id,
+            run_id="run-3",
+            revision_id=revision["approved_revision_id"],
+            idempotency_key="request-2",
+        )
+        capped = PublicationRunner(
+            self.store,
+            self.secrets,
+            {"youtube": self.youtube},
+            lambda provider, mode: CLIENT,
+            lambda a: self.clip,
+            100,
+            channel_cap=1,
+        )
+        self.assertIsNotNone(
+            self.store.claim(
+                "w", 60, quota_day(datetime.now(UTC))[0], {"youtube": 100}, {"youtube": 1}
+            )
+        )
+        with self.db.connection() as connection:
+            connection.execute(
+                "UPDATE publications SET lease_token=NULL,lease_until=NULL WHERE id=%s",
+                (second["id"],),
+            )
+            connection.execute(
+                "UPDATE publications SET upload_started_at=now()-interval '1 hour' WHERE id=%s",
+                (first["id"],),
+            )
+        self.assertFalse(capped.run_once("w"))
+        channels = {row["id"]: row for row in self.store.channels(quota_day(datetime.now(UTC))[0])}
+        self.assertEqual(channels[channel_id]["uploads_last_24h"], 1)
+
     def test_the_daily_cap_holds_back_new_uploads(self) -> None:
         channel_id = self.connect()
         publication = self.queue(channel_id)

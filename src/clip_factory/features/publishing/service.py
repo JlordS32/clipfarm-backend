@@ -47,6 +47,9 @@ ClientResolver = Callable[[str, ClientMode], OAuthClient | None]
 # Posts a day each account may make through the API: Facebook's 30 Reels per Page, the lower of Instagram's two
 # published figures, and a margin under TikTok's anti-spam limit. YouTube's cap is the project's, from settings.
 PROVIDER_DAILY_CAPS = {"tiktok": 15, "instagram": 50, "facebook": 30}
+# YouTube limits each channel's uploads too, lower for new or unverified channels and without saying how far;
+# ten in 24 hours is where a new channel was refused on 29 November 2026.
+DEFAULT_CHANNEL_CAP = 10
 # TikTok, Instagram and Facebook take the description as the caption, up to 2,200 characters.
 CAPTION_MAXIMUM = 2200
 # What each platform can show a post as. TikTok's "unlisted" is friends only; Meta's Reels are always public.
@@ -142,6 +145,10 @@ def attribution(creator: str | None, original_url: str | None) -> str:
     return f"{line}: {_owner_text(original_url)}" if original_url else line
 
 
+def channel_caps(youtube_cap: int) -> dict[str, int]:
+    return {"youtube": youtube_cap}
+
+
 def daily_caps(youtube_cap: int) -> dict[str, int]:
     return {**PROVIDER_DAILY_CAPS, "youtube": youtube_cap}
 
@@ -172,7 +179,9 @@ class PublishingService:
         resolve_client: ClientResolver,
         daily_cap: Callable[[], int],
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+        channel_cap: Callable[[], int] = lambda: DEFAULT_CHANNEL_CAP,
     ) -> None:
+        self.channel_cap = channel_cap
         self.store = store
         self.secrets = secret_store
         self.publishers = publishers
@@ -197,6 +206,8 @@ class PublishingService:
             },
             "daily_cap": self.daily_cap(),
             "daily_caps": daily_caps(self.daily_cap()),
+            # Uploads each YouTube channel may start in any 24 hours, under YouTube's own per-channel limit.
+            "channel_caps": channel_caps(self.channel_cap()),
             "resets_at": resets_at,
             "channels": self.store.channels(start),
             "unconfirmed": self.store.unconfirmed(UNCONFIRMED_SHOWN),

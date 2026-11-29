@@ -36,6 +36,7 @@ Use the actual database credentials in place of the example. The `clipfarm` serv
 | `CLIPFARM_MANUAL_MAX_CLIPS` | `20` (1-200); most candidates a manual recording scan keeps, and so the most clips produced from one scan |
 | `CLIPFARM_MAX_RUNNING_SCANS` | `1` (1-8); concurrent recording scans across scanner processes |
 | `CLIPFARM_LOG_LEVEL` | `INFO`. `DEBUG`, `INFO`, `WARNING` or `ERROR` for notes in the `clipfarm` terminal |
+| `CLIPFARM_YOUTUBE_CHANNEL_DAILY_CAP` | Optional, default 10. Uploads each YouTube channel may start in any 24 hours, under YouTube's own per-channel limit; raise it once a channel is verified and YouTube allows more |
 | `CLIPFARM_YOUTUBE_CLIENT_ID`, `CLIPFARM_YOUTUBE_CLIENT_SECRET` | Optional. The Desktop OAuth client of the Google Cloud project ClipFarm owns, used by "Connect YouTube". Unset, only an owner's own Google project (saved in Settings) can connect channels. See [publish to YouTube](#publish-to-youtube) |
 | `CLIPFARM_MEDIA_THREADS` | Threads each video encode, transcription, webcam detection (OpenCV) and numeric library (numpy BLAS, OpenMP) may use, 1-64; defaults to half the logical processors. `OMP_NUM_THREADS` and similar variables you set yourself are kept. Lower it if a laptop runs hot during long renders. `clipfarm start` also runs the scanner, workers and publisher below normal priority |
 | `CLIPFARM_FONT_ROOT` | `~/.clipfarm/fonts`; fonts uploaded in the layout editor. Workers render with them, so a worker on another machine needs the same folder |

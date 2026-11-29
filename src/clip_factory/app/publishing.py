@@ -116,6 +116,7 @@ def build_publishing_service(
         platforms.sign_ins,
         oauth_clients(settings, secrets),
         lambda: settings.publishing_daily_cap,
+        channel_cap=lambda: settings.youtube_channel_daily_cap,
     )
 
 
@@ -137,4 +138,5 @@ def build_publication_runner(database: Database, settings: ServiceSettings) -> P
         locate,
         settings.publishing_daily_cap,
         queue_automatic=service.queue_automatic,
+        channel_cap=settings.youtube_channel_daily_cap,
     )

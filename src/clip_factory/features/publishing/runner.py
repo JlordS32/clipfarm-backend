@@ -19,7 +19,15 @@ from .contracts import (
     Unavailable,
     VideoMetadata,
 )
-from .service import ClientResolver, daily_caps, quota_day, refresh_secret, session_secret
+from .service import (
+    DEFAULT_CHANNEL_CAP,
+    ClientResolver,
+    channel_caps,
+    daily_caps,
+    quota_day,
+    refresh_secret,
+    session_secret,
+)
 from .store import LeaseLost, PublishingStore, Row
 
 # Chunks must be multiples of 256 KiB for YouTube's resumable protocol.
@@ -67,7 +75,9 @@ class PublicationRunner:
         chunk_bytes: int = CHUNK_BYTES,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
         queue_automatic: Callable[[], int] | None = None,
+        channel_cap: int = DEFAULT_CHANNEL_CAP,
     ) -> None:
+        self.channel_cap = channel_cap
         self.queue_automatic = queue_automatic
         self.store = store
         self.secrets = secret_store
@@ -85,7 +95,13 @@ class PublicationRunner:
             self.queue_automatic()
         now = self.clock()
         day_start, next_day = quota_day(now)
-        claim = self.store.claim(worker_id, LEASE_SECONDS, day_start, daily_caps(self.daily_cap))
+        claim = self.store.claim(
+            worker_id,
+            LEASE_SECONDS,
+            day_start,
+            daily_caps(self.daily_cap),
+            channel_caps(self.channel_cap),
+        )
         if claim is None:
             return False
         channel = self.store.channel(int(claim["channel_id"]))

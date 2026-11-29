@@ -104,6 +104,8 @@ class PublishingStore:
                 f"SELECT {_CHANNEL_COLUMNS},"
                 "(SELECT count(*) FROM publications p WHERE p.channel_id=c.id "
                 "AND p.upload_started_at >= %(day)s) AS uploads_today,"
+                "(SELECT count(*) FROM publications p WHERE p.channel_id=c.id "
+                "AND p.upload_started_at > now()-interval '24 hours') AS uploads_last_24h,"
                 "(SELECT count(*) FROM publications p JOIN publishing_channels pc ON pc.id=p.channel_id "
                 "WHERE pc.client_key=c.client_key AND p.upload_started_at >= %(day)s) AS project_uploads_today,"
                 "COALESCE((SELECT array_agg(r.profile_id ORDER BY r.profile_id) FROM publishing_routes r "
@@ -366,10 +368,16 @@ class PublishingStore:
             ).fetchone()
 
     def claim(
-        self, worker_id: str, lease_seconds: float, day_start: datetime, daily_caps: dict[str, int]
+        self,
+        worker_id: str,
+        lease_seconds: float,
+        day_start: datetime,
+        daily_caps: dict[str, int],
+        channel_caps: dict[str, int] | None = None,
     ) -> Row | None:
         """The next publication a publisher may work on. A new upload waits while its quota key's posts for the
-        day reach its platform's cap."""
+        day reach its platform's cap, or while its channel's uploads in the last 24 hours reach the platform's
+        per-channel cap (YouTube's own limit on each channel)."""
         token = uuid4().hex
         with self.db.connection() as connection:
             row = connection.execute(
@@ -381,8 +389,17 @@ class PublishingStore:
                 "AND (p.upload_started_at IS NOT NULL OR (SELECT count(*) FROM publications q "
                 "JOIN publishing_channels qc ON qc.id=q.channel_id WHERE qc.client_key=c.client_key "
                 "AND q.upload_started_at >= %(day)s) < (%(caps)s::jsonb->>c.provider)::int) "
+                "AND (p.upload_started_at IS NOT NULL OR %(channel_caps)s::jsonb->>c.provider IS NULL "
+                "OR (SELECT count(*) FROM publications r WHERE r.channel_id=c.id "
+                "AND r.upload_started_at > now()-interval '24 hours') "
+                "< (%(channel_caps)s::jsonb->>c.provider)::int) "
                 "ORDER BY p.available_at,p.id LIMIT 1 FOR UPDATE OF p SKIP LOCKED",
-                {"active": list(ACTIVE_STATES), "day": day_start, "caps": Jsonb(daily_caps)},
+                {
+                    "active": list(ACTIVE_STATES),
+                    "day": day_start,
+                    "caps": Jsonb(daily_caps),
+                    "channel_caps": Jsonb(channel_caps or {}),
+                },
             ).fetchone()
             if row is None:
                 return None

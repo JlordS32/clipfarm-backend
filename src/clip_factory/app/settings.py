@@ -54,6 +54,8 @@ class ServiceSettings:
     youtube_client_id: str = ""
     youtube_client_secret: str = field(default="", repr=False)
     publishing_daily_cap: int = DEFAULT_PUBLISHING_DAILY_CAP
+    # Uploads each YouTube channel may start in 24 hours, kept under YouTube's own per-channel limit.
+    youtube_channel_daily_cap: int = 10
 
     def __post_init__(self) -> None:
         validate_component_config(
@@ -74,6 +76,8 @@ class ServiceSettings:
             raise ValueError(f"Manual clip limit must be between 1 and {MAXIMUM_MANUAL_CLIPS}")
         if not 1 <= self.max_running_scans <= MAXIMUM_RUNNING_SCANS:
             raise ValueError(f"Concurrent scans must be between 1 and {MAXIMUM_RUNNING_SCANS}")
+        if not 1 <= self.youtube_channel_daily_cap <= MAXIMUM_PUBLISHING_DAILY_CAP:
+            raise ValueError("CLIPFARM_YOUTUBE_CHANNEL_DAILY_CAP is out of range")
         if not 1 <= self.publishing_daily_cap <= MAXIMUM_PUBLISHING_DAILY_CAP:
             raise ValueError(
                 f"Daily upload cap must be between 1 and {MAXIMUM_PUBLISHING_DAILY_CAP}"
@@ -145,6 +149,11 @@ class ServiceSettings:
             ),
             youtube_client_id=os.getenv("CLIPFARM_YOUTUBE_CLIENT_ID", "").strip(),
             youtube_client_secret=os.getenv("CLIPFARM_YOUTUBE_CLIENT_SECRET", "").strip(),
+            youtube_channel_daily_cap=int(
+                os.getenv(
+                    "CLIPFARM_YOUTUBE_CHANNEL_DAILY_CAP", str(defaults.youtube_channel_daily_cap)
+                )
+            ),
             publishing_daily_cap=int(
                 os.getenv("CLIPFARM_PUBLISHING_DAILY_CAP", str(defaults.publishing_daily_cap))
             ),
