@@ -103,8 +103,8 @@ All successful responses are 200 unless specified.
 | GET    | `/v1/automations`               | Automated profiles and every automation rule in order                                 |
 | POST   | `/v1/automations/profiles/{profile_id}` | Turn a profile's automation on or off                                         |
 | POST   | `/v1/automations/rules`         | Create a rule                                                                         |
-| PUT    | `/v1/automations/rules/{rule_id}` | Replace a rule; its `version` goes up by one                                        |
-| DELETE | `/v1/automations/rules/{rule_id}` | Delete a rule                                                                       |
+| POST   | `/v1/automations/rules/{rule_id}` | Replace a rule; its `version` goes up by one                                        |
+| DELETE | `/v1/automations/rules/{rule_id}` | Delete a rule; returns the same body as `GET /v1/automations`                       |
 | POST   | `/v1/automations/rules/order`   | Reorder every rule                                                                    |
 | GET    | `/v1/publishing/channels`       | Connected channels on every platform, which apps are set up, posts today and the quota reset |
 | POST   | `/v1/publishing/{youtube,tiktok,meta}/connect` | Start a sign-in; returns the platform's `url` |

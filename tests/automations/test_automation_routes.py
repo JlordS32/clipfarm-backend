@@ -53,7 +53,7 @@ class AutomationRouteTests(unittest.TestCase):
         self.assertEqual(created.status_code, 201)
         body = created.json()
         self.assertEqual((body["version"], body["actions"]["review"]), (1, "owner"))
-        changed = self.client.put(
+        changed = self.client.post(
             f"/v1/automations/rules/{body['id']}",
             json={**rule, "enabled": False},
             headers=self.headers,
@@ -81,7 +81,7 @@ class AutomationRouteTests(unittest.TestCase):
         self.assertEqual(turned_on.json()["profiles"], {self.profile_id: True})
         self.assertEqual(len(turned_on.json()["rules"]), 1)
         deleted = self.client.delete(f"/v1/automations/rules/{body['id']}", headers=self.headers)
-        self.assertEqual(deleted.status_code, 204)
+        self.assertEqual((deleted.status_code, deleted.json()["rules"]), (200, []))
         again = self.client.delete(f"/v1/automations/rules/{body['id']}", headers=self.headers)
         self.assertEqual(again.status_code, 404)
         self.assertEqual(self.client.get("/v1/automations").status_code, 401)

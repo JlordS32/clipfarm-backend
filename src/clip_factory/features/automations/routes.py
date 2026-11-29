@@ -44,10 +44,11 @@ def register_automation_routes(
     def reorder(command: RuleOrder) -> Any:
         return sanitize(store.reorder(command.rule_ids))
 
-    @app.put("/v1/automations/rules/{rule_id}")
+    @app.post("/v1/automations/rules/{rule_id}")
     def update_rule(rule_id: str, rule: RuleInput) -> Any:
         return sanitize(store.update(rule_id, rule))
 
-    @app.delete("/v1/automations/rules/{rule_id}", status_code=204)
-    def delete_rule(rule_id: str) -> None:
+    @app.delete("/v1/automations/rules/{rule_id}")
+    def delete_rule(rule_id: str) -> Any:
         store.delete(rule_id)
+        return sanitize(automations.overview())
