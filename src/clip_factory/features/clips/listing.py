@@ -8,6 +8,7 @@ MAX_PAGE_SIZE = 100
 MAX_QUERY_LENGTH = 200
 
 ClipStatus = Literal["review", "approved", "rejected", "changes_requested", "other"]
+Publication = Literal["published", "not_published"]
 
 
 class ClipGalleryFilters(BaseModel):
@@ -18,6 +19,8 @@ class ClipGalleryFilters(BaseModel):
     scan_id: str | None = Field(default=None, min_length=1, max_length=MAX_QUERY_LENGTH)
     q: str | None = Field(default=None, max_length=MAX_QUERY_LENGTH)
     status: ClipStatus | None = None
+    # Whether a clip is published anywhere yet.
+    publication: Publication | None = None
     rendered_from: AwareDatetime | None = None
     rendered_before: AwareDatetime | None = None
     min_duration_ms: int | None = Field(default=None, ge=1)
@@ -48,7 +51,13 @@ CLIP_LIST = sql.SQL("""
            r.approved_revision_id, r.profile_id, c.artifact_id, c.decision, c.technical,
            c.assessment, c.created_at,
            EXISTS (SELECT 1 FROM publications p WHERE p.run_id = r.id AND p.state = 'published')
-               AS published
+               AS published,
+           -- The platforms a clip is published on, and whether an upload is still waiting or on its way.
+           ARRAY(SELECT DISTINCT pc.provider FROM publications p
+                 JOIN publishing_channels pc ON pc.id = p.channel_id
+                 WHERE p.run_id = r.id AND p.state = 'published' ORDER BY pc.provider) AS published_on,
+           EXISTS (SELECT 1 FROM publications p WHERE p.run_id = r.id
+                   AND p.state IN ('queued', 'uploading', 'processing')) AS publishing
     FROM runs r
     JOIN clip_revisions c ON c.id = r.current_revision_id
     WHERE r.deleted_at IS NULL AND r.clip_deleted_at IS NULL AND r.clip_archived_at IS NULL
@@ -83,6 +92,10 @@ FILTERS = {
                    lower(%(q)s)) > 0
     """),
     "status": STATUS_FILTER,
+    "publication": sql.SQL(
+        "AND EXISTS (SELECT 1 FROM publications p WHERE p.run_id = r.id AND p.state = 'published') "
+        "= (%(publication)s = 'published')"
+    ),
     "rendered_from": sql.SQL("AND c.created_at >= %(rendered_from)s"),
     "rendered_before": sql.SQL("AND c.created_at < %(rendered_before)s"),
     "min_duration_ms": sql.SQL("AND ({}) >= %(min_duration_ms)s").format(DURATION),

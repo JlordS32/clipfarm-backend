@@ -280,6 +280,52 @@ class ApiTests(unittest.TestCase):
         clip = self.client.get(f"/v1/clips/{run['id']}", headers=self.headers).json()
         self.assertEqual(clip["approved_revision_id"], revision_id)
 
+    def test_gallery_shows_and_filters_where_clips_are_published(self) -> None:
+        runs = [self.fixture_run(name.encode(), key=name) for name in ("Posted", "Not posted")]
+        with self.db.connection() as connection:
+            for run in runs:
+                row = connection.execute(
+                    "INSERT INTO clip_revisions(run_id, revision, artifact_id, decision, technical) "
+                    "VALUES (%s, 0, %s, %s, '{}') RETURNING id",
+                    (
+                        run["id"],
+                        run["source_metadata"]["artifacts"][0]["id"],
+                        Jsonb({"title": run["id"]}),
+                    ),
+                ).fetchone()
+                assert row is not None
+                connection.execute(
+                    "UPDATE runs SET state='succeeded', current_revision_id=%s WHERE id=%s",
+                    (row["id"], run["id"]),
+                )
+                run["revision_id"] = row["id"]
+            channel = connection.execute(
+                "INSERT INTO publishing_channels(provider,channel_id,title,client_mode,client_key) "
+                "VALUES('youtube','UC1','Night','clipfarm','clipfarm') RETURNING id"
+            ).fetchone()
+            assert channel is not None
+            connection.execute(
+                "INSERT INTO publications(run_id,revision_id,artifact_id,channel_id,idempotency_key,metadata,state) "
+                "VALUES(%s,%s,%s,%s,'k','{}','published')",
+                (
+                    runs[0]["id"],
+                    runs[0]["revision_id"],
+                    runs[0]["source_metadata"]["artifacts"][0]["id"],
+                    channel["id"],
+                ),
+            )
+
+        def get(**params: str) -> dict[str, dict]:
+            response = self.client.get("/v1/clips/gallery", params=params, headers=self.headers)
+            self.assertEqual(response.status_code, 200, response.text)
+            return {clip["run_id"]: clip for clip in response.json()}
+
+        everything = get()
+        self.assertEqual(everything[runs[0]["id"]]["published_on"], ["youtube"])
+        self.assertEqual(everything[runs[1]["id"]]["published_on"], [])
+        self.assertEqual(list(get(publication="published")), [runs[0]["id"]])
+        self.assertNotIn(runs[0]["id"], get(publication="not_published"))
+
     def test_gallery_filters_apply_before_pagination(self) -> None:
         fixtures = [
             ("Night 100% replay", 12_000, "2026-09-02T00:00:00+00:00", "keep"),

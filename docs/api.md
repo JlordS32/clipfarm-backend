@@ -297,6 +297,7 @@ Cancel/retry POSTs have no body. Cancel is harmless for already cancelled or suc
 | `profile_id` | Exact streamer profile ID |
 | `scan_id` | Only clips made from this recording scan's picked moments |
 | `status` | `review` (completed and awaiting a decision), `approved`, `rejected`, `changes_requested`, or `other` |
+| `publication` | `published` (published on at least one channel) or `not_published` |
 | `rendered_from`, `rendered_before` | Inclusive start and exclusive end for the current revision's render time, as timezone-aware timestamps |
 | `min_duration_ms`, `max_duration_ms` | Inclusive positive duration bounds, in milliseconds. Clips without a recorded duration are excluded when either bound is supplied |
 | `sort` | `newest` (default) or `oldest`, by render timestamp and then by revision ID |
@@ -549,7 +550,7 @@ It returns `{"queued": [...], "refused": [{"run_id", "reason"}]}`. With one item
 
 **Auto-publish.** With `auto_publish` on, a channel's publisher queues every clip whose approval came after it was switched on, for streamers routed to that channel, with that channel's draft metadata and the key `auto:<revision_id>`. A revision already sent anywhere, or cancelled by the owner, is never queued again. Switching it off and on again starts from the new time.
 
-A publication has `id`, `run_id`, `revision_id`, `artifact_id`, `channel_id`, `metadata`, `state`, `attempts`, `available_at`, `size_bytes`, `bytes_sent`, `final_chunk_sent`, `video_id`, `applied_privacy`, `private_locked`, `error_code`, `error_message`, `upload_started_at`, `processing_since`, `published_at`, `scheduled_for`, `public_url` (the post's own link on TikTok, Facebook or Instagram; TikTok gives one only for public posts once moderation passes), `created_at` and `updated_at`; a clip's list adds `channel_title`, `channel_avatar_url` and `channel_provider`. For an Instagram post, `video_id` becomes the published media's ID. `GET /v1/clips` and the gallery add `published` to each clip.
+A publication has `id`, `run_id`, `revision_id`, `artifact_id`, `channel_id`, `metadata`, `state`, `attempts`, `available_at`, `size_bytes`, `bytes_sent`, `final_chunk_sent`, `video_id`, `applied_privacy`, `private_locked`, `error_code`, `error_message`, `upload_started_at`, `processing_since`, `published_at`, `scheduled_for`, `public_url` (the post's own link on TikTok, Facebook or Instagram; TikTok gives one only for public posts once moderation passes), `created_at` and `updated_at`; a clip's list adds `channel_title`, `channel_avatar_url` and `channel_provider`. For an Instagram post, `video_id` becomes the published media's ID. `GET /v1/clips` and the gallery add `published` to each clip, `published_on` (the platforms it is published on, such as `["tiktok", "youtube"]`) and `publishing` (an upload is queued, uploading or processing).
 
 | State | Meaning |
 |---|---|
