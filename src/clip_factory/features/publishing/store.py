@@ -234,7 +234,8 @@ class PublishingStore:
                 "p.name AS streamer "
                 "FROM runs r LEFT JOIN clip_revisions c ON c.id=r.approved_revision_id "
                 "LEFT JOIN streamer_profiles p ON p.id=r.profile_id "
-                "WHERE r.id=%s AND r.deleted_at IS NULL AND r.clip_deleted_at IS NULL",
+                "WHERE r.id=%s AND r.deleted_at IS NULL AND r.clip_deleted_at IS NULL "
+                "AND r.clip_archived_at IS NULL",
                 (run_id,),
             ).fetchone()
 
@@ -303,6 +304,7 @@ class PublishingStore:
                 "JOIN publishing_channels c ON c.id=pr.channel_id "
                 "WHERE c.state='connected' AND c.auto_publish_since IS NOT NULL "
                 "AND r.approved_revision_id IS NOT NULL AND r.deleted_at IS NULL AND r.clip_deleted_at IS NULL "
+                "AND r.clip_archived_at IS NULL "
                 "AND EXISTS (SELECT 1 FROM reviews v WHERE v.run_id=r.id AND v.revision_id=r.approved_revision_id "
                 "AND v.action='approve' AND v.created_at>=c.auto_publish_since) "
                 # Anything already sent, cancelled by the owner or sent elsewhere is left alone.

@@ -143,7 +143,7 @@ class ClipEdits:
         query = (
             "SELECT r.*,c.decision,c.revision AS current_revision_number FROM runs r "
             "JOIN clip_revisions c ON c.id=r.current_revision_id WHERE r.id=%s "
-            "AND r.deleted_at IS NULL AND r.clip_deleted_at IS NULL"
+            "AND r.deleted_at IS NULL AND r.clip_deleted_at IS NULL AND r.clip_archived_at IS NULL"
         )
         run = connection.execute(query + (" FOR UPDATE OF r" if lock else ""), (run_id,)).fetchone()
         if run is None:

@@ -182,6 +182,13 @@ class OwnerDeletion:
                 )
 
     def delete_clip(self, run_id: str) -> Row:
+        """Delete an archived clip for good. A clip still in use is archived first, so nothing is lost by a slip."""
+        with self.db.connection() as connection:
+            run = connection.execute(
+                "SELECT clip_archived_at,clip_deleted_at FROM runs WHERE id=%s", (run_id,)
+            ).fetchone()
+        if run is not None and run["clip_archived_at"] is None and run["clip_deleted_at"] is None:
+            raise ValueError("Move this clip to the archive before deleting it for good")
         return self._delete_run(run_id, clip_only=True)
 
     def preview_clip_clear(self, rendered_from: datetime | None) -> ClipClearPreview:

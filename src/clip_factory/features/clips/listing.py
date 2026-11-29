@@ -51,7 +51,7 @@ CLIP_LIST = sql.SQL("""
                AS published
     FROM runs r
     JOIN clip_revisions c ON c.id = r.current_revision_id
-    WHERE r.deleted_at IS NULL AND r.clip_deleted_at IS NULL
+    WHERE r.deleted_at IS NULL AND r.clip_deleted_at IS NULL AND r.clip_archived_at IS NULL
     {filters}
     ORDER BY {ordering}
     LIMIT %(limit)s

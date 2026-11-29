@@ -28,7 +28,8 @@ class ClipReviews:
         with self.db.connection() as connection:
             run = connection.execute(
                 "SELECT id AS run_id,state,disposition,current_revision_id,approved_revision_id,"
-                "profile_id FROM runs WHERE id=%s AND current_revision_id IS NOT NULL "
+                "profile_id,clip_archived_at AS archived_at FROM runs WHERE id=%s "
+                "AND current_revision_id IS NOT NULL "
                 "AND deleted_at IS NULL AND clip_deleted_at IS NULL",
                 (run_id,),
             ).fetchone()
@@ -49,7 +50,7 @@ class ClipReviews:
         with self.db.connection() as connection:
             run = connection.execute(
                 "SELECT * FROM runs WHERE id=%s AND deleted_at IS NULL "
-                "AND clip_deleted_at IS NULL FOR UPDATE",
+                "AND clip_deleted_at IS NULL AND clip_archived_at IS NULL FOR UPDATE",
                 (run_id,),
             ).fetchone()
             if run is None:

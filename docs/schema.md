@@ -44,6 +44,7 @@ Current PostgreSQL schema after migrations 001-025. This document is a source of
 | 31 | `031_publishing.sql` | YouTube channels, sign-in attempts, streamer routing and publications; numbered secret names; the `publisher` process role |
 | 32 | `032_channel_sign_in_expiry.sql` | When a channel's Google sign-in ends by itself (7 days for an OAuth app in Testing) |
 | 33 | `033_publishing_schedule.sql` | Scheduled uploads and per-channel auto-publish |
+| 34 | `034_clip_archive.sql` | `runs.clip_archived_at`: deleted clips wait in an archive until restored or purged |
 
 ## Ownership
 

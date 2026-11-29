@@ -238,6 +238,9 @@ class OwnerWorkflowTests(unittest.TestCase):
         before = storage["used_bytes"]
         with self.db.connection() as connection:
             connection.execute("UPDATE runs SET state='failed' WHERE id=%s", (first,))
+        refused = self.client.delete(f"/v1/clips/{first}", headers=self.headers)
+        self.assertEqual(refused.status_code, 409)
+        self.client.post("/v1/archive", json={"run_ids": [first]}, headers=self.headers)
         response = self.client.delete(f"/v1/clips/{first}", headers=self.headers)
         self.assertEqual(response.status_code, 200, response.text)
         self.assertEqual(response.json()["reclaimed_bytes"], 0)
@@ -251,6 +254,7 @@ class OwnerWorkflowTests(unittest.TestCase):
             self.client.post(f"/v1/jobs/{first}/retry", headers=self.headers).status_code, 409
         )
         self.assertTrue(self.store.path_for(video["id"]).exists())
+        self.client.post("/v1/archive", json={"run_ids": [second]}, headers=self.headers)
         response = self.client.delete(f"/v1/clips/{second}", headers=self.headers)
         self.assertEqual(response.status_code, 200, response.text)
         self.assertEqual(response.json()["reclaimed_bytes"], video["size_bytes"])
@@ -434,6 +438,7 @@ class OwnerWorkflowTests(unittest.TestCase):
         self.queue.submit("active", {}, {}, "fixture", "active")
         claim = self.queue.claim("active-publisher")
         assert claim is not None
+        self.client.post("/v1/archive", json={"run_ids": [first]}, headers=self.headers)
         result = self.client.delete(f"/v1/clips/{first}", headers=self.headers).json()
         self.assertEqual(result["deferred_artifacts"], 1)
         self.assertTrue(self.store.path_for(video["id"]).exists())

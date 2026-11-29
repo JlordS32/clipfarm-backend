@@ -38,7 +38,8 @@ PROFILE_SUMMARIES = """
            (SELECT count(*) FROM recording_scans WHERE profile_id=p.id AND deleted_at IS NULL)
                AS recording_count,
            (SELECT count(*) FROM runs WHERE profile_id=p.id AND deleted_at IS NULL
-               AND clip_deleted_at IS NULL AND current_revision_id IS NOT NULL) AS clip_count,
+               AND clip_deleted_at IS NULL AND clip_archived_at IS NULL
+               AND current_revision_id IS NOT NULL) AS clip_count,
            (SELECT count(*) FROM watched_channels WHERE profile_id=p.id) AS watch_count
     FROM streamer_profiles p
     LEFT JOIN LATERAL (SELECT provider,channel_id,handle FROM streamer_channels

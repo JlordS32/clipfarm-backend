@@ -74,7 +74,11 @@ All successful responses are 200 unless specified.
 | GET | `/v1/storage` | Artifact bytes used, limit and remaining allowance |
 | GET | `/v1/storage/clips/clear` | Preview clearing rendered clips by date |
 | POST | `/v1/storage/clips/clear` | Clear the previewed rendered clips |
-| DELETE | `/v1/clips/{run_id}` | Remove rendered clip versions and release their artifact references |
+| GET    | `/v1/archive` | Archived clips, newest first, with title, artifact, size and `archived_at` |
+| POST   | `/v1/archive` | Archive clips: `{"run_ids": [...]}` (up to 200); returns `{"archived": [...]}` |
+| POST   | `/v1/archive/rejected` | Archive every rejected clip not approved since; returns `{"archived": [...]}` |
+| POST   | `/v1/archive/restore` | Restore archived clips: `{"run_ids": [...]}`; returns `{"restored": [...]}` |
+| DELETE | `/v1/clips/{run_id}` | Delete an archived clip for good, releasing its artifact references; 409 for a clip not in the archive |
 | DELETE | `/v1/jobs/{run_id}` | Remove a terminal run and release its artifact references |
 | DELETE | `/v1/scans/{scan_id}` | Remove a terminal recording scan and its exclusively linked production runs |
 | GET    | `/v1/agent/status`              | Account admission state and editorial switch                                          |
@@ -383,6 +387,8 @@ The SSE cursor is separate from the activity event ID. Committed job, review, se
 ## Storage and deletion
 
 `GET /v1/storage` returns `used_bytes`, `limit_bytes` and `available_bytes` for the artifact store. The usage includes physically retained artifacts and excludes database files, raw capture, model caches and work directories.
+
+**Archive.** Deleting a clip in Night Studio archives it: `runs.clip_archived_at` is set, and the clip leaves Review, the gallery, publishing, auto-publish and streamer clip counts, but keeps its files and history. `GET /v1/clips/{run_id}` still opens it, with `archived_at`, and reviews and edits are refused until it is restored. Only `DELETE /v1/clips/{run_id}` on an archived clip removes it for good and frees its space. Clearing rendered clips by date below still deletes for good.
 
 `GET /v1/storage/clips/clear` accepts an optional timezone-aware `rendered_from` bound. It returns `clips`, `skipped_clips` for work in progress, a snapshot cutoff `rendered_before` and a revision-based `selection`. The bounds use each clip's current render date, with an inclusive start and exclusive cutoff. `POST` takes the same `rendered_from` (or null), `rendered_before` and `selection` after confirmation. A changed selection returns 409 and requires a fresh preview. The result includes `deleted_clips`, `skipped_clips` and the same reclamation counts as an individual deletion.
 

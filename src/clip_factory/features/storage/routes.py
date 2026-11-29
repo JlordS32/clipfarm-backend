@@ -6,6 +6,7 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 from clip_factory.infrastructure.database import Database
 
+from .archive import ClipArchive, ClipBatch
 from .artifacts import ARTIFACT_ID, FilesystemArtifactStore
 from .deletion import OwnerDeletion
 
@@ -22,6 +23,7 @@ class ClearClips(BaseModel):
 
 def register_storage_routes(app: FastAPI, db: Database, store: FilesystemArtifactStore) -> None:
     removals = OwnerDeletion(db, store)
+    archive = ClipArchive(db)
 
     @app.get("/v1/storage")
     def storage_usage() -> dict[str, int | None]:
@@ -39,7 +41,26 @@ def register_storage_routes(app: FastAPI, db: Database, store: FilesystemArtifac
 
     @app.post(CLIP_CLEAR_PATH)
     def clear_clips(command: ClearClips) -> dict[str, Any]:
-        return removals.clear_clips(command.rendered_from, command.rendered_before, command.selection)
+        return removals.clear_clips(
+            command.rendered_from, command.rendered_before, command.selection
+        )
+
+    # Deleting a clip archives it; only a clip already in the archive is deleted for good.
+    @app.get("/v1/archive")
+    def archived_clips() -> Any:
+        return archive.clips()
+
+    @app.post("/v1/archive")
+    def archive_clips(batch: ClipBatch) -> dict[str, Any]:
+        return {"archived": archive.archive(batch.run_ids)}
+
+    @app.post("/v1/archive/rejected")
+    def archive_rejected() -> dict[str, Any]:
+        return {"archived": archive.archive_rejected()}
+
+    @app.post("/v1/archive/restore")
+    def restore_clips(batch: ClipBatch) -> dict[str, Any]:
+        return {"restored": archive.restore(batch.run_ids)}
 
     @app.delete("/v1/clips/{run_id}")
     def delete_clip(run_id: str) -> dict[str, Any]:
