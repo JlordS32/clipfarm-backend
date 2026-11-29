@@ -182,6 +182,7 @@ To create a project and client:
 4. Add each Google account that will connect a channel as a test user.
 5. Create an OAuth client ID of type **Desktop app**. Copy its client ID and client secret.
 6. Put them in `.env` (ClipFarm's project) or in Settings, Keys (your own project).
+7. For your own project, set the OAuth consent screen's publishing status to **In production**. Your own use needs no verification: click past Google's "unverified app" warning when you connect. In Testing, every sign-in expires after 7 days.
 
 Night Studio receives Google's answer on its own address (`http://127.0.0.1:<port>/oauth/youtube/callback`); a Desktop client accepts any loopback port, so nothing else needs registering.
 

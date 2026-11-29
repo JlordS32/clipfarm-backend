@@ -160,7 +160,18 @@ Defaults chosen for the open questions below, until the owner decides otherwise:
 
 Phase 0 is complete.
 
+### Scaling decision
+
+Selected 29 November 2026: until ClipFarm has users, publishing scales by **bringing your own Google project**, not by auditing ClipFarm's project.
+
+- Each user who publishes creates their own Google Cloud project and Desktop OAuth client and saves it in Settings → Publishing → Your Google project. Their uploads spend their own 100-a-day quota.
+- ClipFarm's own project (`CLIPFARM_YOUTUBE_CLIENT_ID`) stays for the owner and up to 100 test users.
+- Uploads from any unaudited project arrive private; the user makes them public in YouTube Studio. A user's own project should be set to **In production** (no verification needed for their own use) so its sign-in does not expire every 7 days, as it does in Testing.
+- Deferred until there are real users: the audit and quota extension below, OAuth verification of ClipFarm's project, and TikTok, Instagram and Facebook. When other platforms are wanted early, an already-audited posting API (such as Ayrshare) is evaluated before direct integrations.
+
 ### Before applying for the audit and quota extension
+
+Deferred by the scaling decision above; kept here for when ClipFarm launches publicly.
 
 Selected 28 November 2026; these are the remaining items before the ClipFarm project can serve many users:
 
