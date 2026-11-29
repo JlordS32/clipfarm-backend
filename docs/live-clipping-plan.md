@@ -1,6 +1,6 @@
 # Live clipping plan: an automated clip factory from live streams
 
-Proposed 29 November 2026; the owner's decisions are recorded [below](#decisions). Nothing here is implemented yet. ClipFarm is now a general automated clipper, not limited to GTA VI. It builds on the P5 live intake ([live setup](live-service.md)), which already watches channels, records rolling segments, proposes moments from audio and queues them for the editor, but has only run in bounded development checks.
+Proposed 29 November 2026; the owner's decisions are recorded [below](#decisions). L1 (supervision) and L2 (automations) are implemented; the L0 checks are recorded in [the L0 log](logs/2026-11-29-live-l0-checks.md), with moment finding on a real streamer still to measure. L3 onward is proposed. ClipFarm is now a general automated clipper, not limited to GTA VI. It builds on the P5 live intake ([live setup](live-service.md)), which already watches channels, records rolling segments, proposes moments from audio and queues them for the editor, but has only run in bounded development checks.
 
 ## Goal
 
@@ -25,13 +25,13 @@ Proposed 29 November 2026; the owner's decisions are recorded [below](#decisions
 
 ## Verified facts and open checks
 
-From the code and docs on 29 November 2026. No live stream was recorded for this plan.
+From the code and docs on 29 November 2026, then checked in L0 on 29-30 November ([L0 log](logs/2026-11-29-live-l0-checks.md)). An hour of recording a live stream used about 2% of one core for the live processes, 1.7% for FFmpeg, under 300 MB of memory and a flat 108 MB of disk.
 
 - yt-dlp can resolve a YouTube live stream's HLS and a Twitch live stream from public pages; the recorder and observer already use it. YouTube's anti-bot checks and Twitch's ad breaks (discontinuities) are the known risks; both surface today as unknown observations or reconnect epochs.
-- Twitch chat can be read without a user sign-in over its IRC/WebSocket interface as an anonymous read-only user. **To verify in phase L0.**
-- yt-dlp follows a YouTube live stream's chat while it is live (`live_chat`), the same path ClipFarm already uses for finished streams' chat replay. **To verify in phase L0** that it keeps up for hours and how far behind it runs.
-- Twitch's API returns `viewer_count` with each live stream, and Twitch's Get Clips endpoint lists clips viewers made of a broadcast. Both are reachable with the app token ClipFarm already manages. **Usefulness to verify in L0.**
-- Joining a live stream does not give the broadcast's start time. A YouTube replay's metadata does (`release_timestamp`), so a live clip can be mapped onto the replay afterwards. **To verify in L0** against a real replay.
+- Twitch chat can be read without a user sign-in over its IRC/WebSocket interface as an anonymous read-only user. **Verified in L0.**
+- yt-dlp follows a YouTube live stream's chat while it is live (`live_chat`), the same path ClipFarm already uses for finished streams' chat replay. **Verified in L0** over a short read (newest message about 20 s old); keeping up for hours is still unchecked.
+- Twitch's API returns `viewer_count` with each live stream, and Twitch's Get Clips endpoint lists clips viewers made of a broadcast. Both are reachable with the app token ClipFarm already manages. Viewer counts from both platforms now reach rules (L2); the usefulness of viewers' clips is still unchecked.
+- Joining a live stream does not give the broadcast's start time. A YouTube replay's metadata does (`release_timestamp`), so a live clip can be mapped onto the replay afterwards. **Verified in L0**: present while live and on a `was_live` replay.
 
 ## Design
 
