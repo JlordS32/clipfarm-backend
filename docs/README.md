@@ -16,7 +16,7 @@ Active documentation describes the current local backend. The Night Studio front
 | [Editorial providers plan](editorial-providers-plan.md) | Proposed: Claude beside Codex as the editor, and provider sign-in from Night Studio |
 | [API keys plan](api-keys-plan.md) | Proposed: encrypted keys pasted in Night Studio (Twitch first), and Anthropic, OpenAI and OpenRouter API editors with key checks |
 | [Publishing plan](publishing-plan.md) | YouTube Shorts publishing: phases 1-3 implemented against stubbed Google endpoints; Phase 0 (a real Google project and test upload) waits on the owner |
-| [Live clipping plan](live-clipping-plan.md) | Proposed: watching target streamers around the clock and clipping their live streams automatically, from Night Studio |
+| [Live clipping plan](live-clipping-plan.md) | Proposed: an automated clip factory from live streams, with rules per streamer profile, editor budgets, AI review and automatic publishing |
 | [Framing](framing.md) | Conservative webcam-region estimation and supported layouts |
 | [Evaluation guide](evaluation-guide.md) | Existing-report analysis and explicit bounded evaluations |
 | [Editorial rubric](evaluation/editorial-rubric.md) | Independent labels and quality-review requirements |

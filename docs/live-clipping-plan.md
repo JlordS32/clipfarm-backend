@@ -1,10 +1,11 @@
-# Live clipping plan: watching target streamers around the clock
+# Live clipping plan: an automated clip factory from live streams
 
-Proposed 29 November 2026. Nothing here is implemented yet. It builds on the P5 live intake ([live setup](live-service.md)), which already watches channels, records rolling segments, proposes moments from audio and queues them for the editor, but has only run in bounded development checks.
+Proposed 29 November 2026; the owner's decisions are recorded [below](#decisions). Nothing here is implemented yet. ClipFarm is now a general automated clipper, not limited to GTA VI. It builds on the P5 live intake ([live setup](live-service.md)), which already watches channels, records rolling segments, proposes moments from audio and queues them for the editor, but has only run in bounded development checks.
 
 ## Goal
 
-- The owner picks target streamers once. ClipFarm notices when they go live, records while they are live, finds the moments worth clipping and turns them into clips in Review, with no terminal commands and no babysitting.
+- The owner turns on automation for streamer profiles they already have, with rules for when to watch, record, clip, review and publish. ClipFarm observes around the clock, records when the rules say so, finds the moments worth clipping and turns them into clips, with no terminal commands and no babysitting.
+- Within the owner's editor budget, the AI editor cuts each clip and also reviews it, and approved clips publish automatically to the channels the rules name: an unattended clip factory. Past the budget, ClipFarm falls back to a deterministic cut and leaves the clips for the owner in Review.
 - It runs for days on the owner's Windows laptop without filling the disk, overheating the machine, spending the AI editor's allowance on noise or losing a moment to a crash.
 - The owner can see at a glance who is live, what is being recorded, what was found and why, and can stop or pause any of it from Night Studio.
 - Live clips keep the creator, the original stream link and, once the broadcast's replay exists, a link to the exact moment in it.
@@ -34,11 +35,19 @@ From the code and docs on 29 November 2026. No live stream was recorded for this
 
 ## Design
 
-### Watching from Night Studio
+### Automations: streamer profiles and rules
 
-- Each streamer profile's channel gets a **Watch live** switch. It creates or enables the existing watch for that provider and channel; turning it off disables capture (draining as today). The JSON file and `POST /v1/watches` keep working.
-- Per-streamer live settings, defaulting from Settings: allowed game categories (for example only GTA VI, by the platform's category, not the title), clip budget per hour, and whether to keep proposals only (no editor).
-- A **Live** page lists every watched channel with its state (live, offline, unknown and why), the current session's recording health (buffer, last segment, reconnects), the moments found and their clips, and controls to pause proposals or stop recording. It reads `GET /v1/live/status` and the dashboard event stream.
+- Automation is set up on its own **Automations** page in Night Studio, built on the existing streamer profiles. Each automated profile is observed around the clock on every channel linked to it (YouTube and Twitch today), using the existing watches underneath; the JSON file and `POST /v1/watches` keep working.
+- **Rules** decide what happens. A rule has conditions, all of which must hold, and actions. Rules apply to one profile or to every automated profile, and are evaluated in order on every observation; the first matching rule wins, and no match means observe only.
+  - Conditions: platform; live; the stream's category is or isn't in a list; its title contains or doesn't contain words; days and hours (in the owner's time zone); at least N viewers where the platform says; minutes since the stream started.
+  - Actions: record or not; how moments become clips (AI editor within budget, deterministic only, or proposals only for the owner); clips per hour; how clips are reviewed (owner, or the AI editor within budget); which channels approved clips publish to.
+  - Rules are validated data, never code or model output. Each recording keeps the rule and version that started it, for later review.
+- No category limit by default. A rule such as "record only when the category is Grand Theft Auto VI" is one rule among others.
+- The page lists every automated profile with its channels' state (live, offline, unknown and why), the rule in force, the current session's recording health (buffer, last segment, reconnects), the moments found and their clips, today's editor calls against the budget, and controls to pause clipping or stop recording. It reads `GET /v1/live/status` and the dashboard event stream.
+
+### Capacity
+
+- One concurrent recording to start, on the owner's laptop. Nothing assumes one: recorder slots, node slots and leases are already counted (`CLIPFARM_RECORDER_CAPACITY`, `CLIPFARM_NODE_CAPACITY`), and more recorder nodes can join later. When more profiles are live than there are slots, the rule order decides who records and the others wait visibly.
 
 ### Supervised live processes
 
@@ -54,10 +63,18 @@ From the code and docs on 29 November 2026. No live stream was recorded for this
 
 ### From moment to clip
 
-- Admitted windows are materialized and queued as today. The editor decides the cut, title and caption within the window and may reject it.
-- **Editor budget.** A per-stream and per-day cap on editor calls for live moments, on top of the existing account budgets. When it is reached, further moments are kept as proposals for the owner (pinned and materialized, not edited) instead of being dropped or spending more.
-- **Editor off.** Live moments become clips as picked (the window itself, the default layout), like a scan pick with the editor off, so live clipping works without any AI account.
-- Every live clip lands in Review. Auto-publish keeps its current rule: only approved clips are published. Approving automatically is out of scope.
+- Admitted windows are materialized and queued as today. Within budget, the editor decides the cut, title and caption within the window and may reject it.
+- **Editor budget.** The owner sets caps on editor calls for automation: per day overall, per stream and per hour, counted across cutting and reviewing, on top of the existing account budgets (subscription limits and API monthly token limits). Settings shows calls used today and what they cost where the provider reports it.
+- **Fallback.** When a cap is reached or the editor is unavailable, moments follow the rule's fallback: a **deterministic cut** (the detector's window trimmed to the strongest stretch, the profile's default layout and a template title), or **proposals only** for the owner to pick. Nothing is dropped silently.
+- **Deterministic cut.** A versioned, replaceable algorithm that trims the window around its strongest signal to the clip-length policy, with no model call. Its clips are labelled as such.
+
+### Automated review and publishing
+
+- Every live clip first lands in Review, as today.
+- **AI review.** When the rule says so and budget remains, the AI editor reviews each new clip: it watches sampled frames with the transcript and the cut's own reasoning, scores it against [the editorial rubric](evaluation/editorial-rubric.md), and proposes approve or reject with reasons. Code validates the proposal; an approval below the rule's score threshold stays for the owner. Its approval is recorded as the editor's, with the model and rubric version, never as the owner's.
+- **Automatic publishing.** A clip the AI editor approves publishes to the rule's channels through the existing queue and its per-channel auto-publish switch, schedule and daily caps. A per-day publish cap per channel stops a runaway factory.
+- **Fallback clips never publish by themselves** by default. Deterministic and proposal-only clips wait for the owner; a rule can opt in to publishing deterministic clips the AI editor still reviews within budget.
+- The owner can undo any automatic decision: change the review, cancel queued uploads, and pause automation for a profile or everywhere.
 
 ### After the stream
 
@@ -80,24 +97,30 @@ Each phase is its own verified commit with API, schema and setup docs in the sam
 |---|---|---|
 | L0. Checks | With the owner's approval, run the current P5 processes on one real live stream for an hour. Measure CPU, disk and memory; check yt-dlp live HLS and reconnects; check anonymous Twitch chat, YouTube live chat through yt-dlp, viewer counts, viewers' clips and replay timestamps | A dated record in `docs/` of each answer and the measured load |
 | L1. Supervision | Live processes under `clipfarm start` behind a Settings switch, heartbeats, restarts, `GET /v1/processes` | Tests for start/stop and restart; a 30-minute supervised run |
-| L2. Night Studio | Watch live switch per channel, per-streamer live settings, Live page with health and controls | Browser tests against fixture live routes; screenshots at 1440 and 390 |
-| L3. Signals | Live chat sources (as L0 allows), rank fusion over a rolling window, top-k per interval, hourly budget | Replayed recorded segments and chat produce the same proposals deterministically; unavailable signals stay labelled |
-| L4. Clip policy | Editor budgets per stream and day, editor-off clips as picked, proposals kept when the budget is spent | Queue tests for each budget path; no live moment is lost silently |
-| L5. Sweep | Replay scan after a session, merge with live clips, replay links and timestamps | Tests with a recorded replay fixture; one real replay with approval |
-| L6. Endurance | Disk and archive budgets, stall restarts, quiet hours; then a 24-hour and a 72-hour pilot on the owner's laptop | Pilot records: uptime, clips per hour, editor calls, disk and temperature, every restart explained |
+| L2. Automations | Automated profiles, rules (conditions and actions), rule evaluation in the observer, recording provenance; the Automations page with state, health and controls | Rule validation and evaluation tests; browser tests against fixture routes; screenshots at 1440 and 390 |
+| L3. Signals | Live chat sources (as L0 allows), rank fusion over a rolling window, top-k per interval, hourly clip limits | Replayed recorded segments and chat produce the same proposals deterministically; unavailable signals stay labelled |
+| L4. Budgets and fallback | Editor caps per day, stream and hour; the deterministic cut; proposals-only; usage shown in Settings | Queue tests for each budget path; no live moment is lost silently |
+| L5. Automated review and publishing | AI review against the rubric with a score threshold, editor approvals recorded as such, publishing to the rule's channels with per-day caps, owner undo | Tests for approve, reject, below-threshold and over-budget paths; nothing publishes without an approval |
+| L6. Sweep | Replay scan after a session, merge with live clips, replay links and timestamps | Tests with a recorded replay fixture; one real replay with approval |
+| L7. Endurance | Disk and archive budgets, stall restarts, quiet hours; then a 24-hour and a 72-hour pilot on the owner's laptop (the P7 pilots, which the owner will schedule) | Pilot records: uptime, clips per hour, editor calls, disk and temperature, every restart explained |
 
-## Decisions for the owner
+## Decisions
 
-1. **Who to watch.** The initial streamer list, and whether watching is limited to GTA VI by the platform's category.
-2. **How many at once.** Concurrent recordings on this laptop. Recommended: start with one, then two after L6's 24-hour pilot.
-3. **Editor spend.** A daily cap of editor calls for live clips, and whether live clipping should run with the editor off.
-4. **Review.** Whether every live clip waits in Review (recommended) or a later phase may approve by rule.
-5. **P7.** L6 is the deferred P7 pilot work. Confirm it is no longer deferred.
-6. **Kick.** Whether Kick channels join the watch list (a separate plan; Kick needs yt-dlp's browser impersonation package).
+29 November 2026, by the owner:
+
+1. **Who to watch.** Automation hooks onto existing streamer profiles, on its own Automations page. No GTA VI limit: ClipFarm is a general automated clipper. Rules decide when to watch, record and clip.
+2. **How many at once.** One concurrent recording to start, with the implementation kept open to several recordings and nodes.
+3. **Editor spend.** Owner-set caps on editor calls, with a fallback to no editor or a deterministic cut. Fallback clips do not publish automatically by default; they wait in Review.
+4. **Review.** Every live clip lands in Review. While editor budget remains, the AI editor reviews clips without the owner and approved clips publish automatically, making the unattended factory.
+5. **P7.** The 24- and 72-hour pilots stay in the plan (L7); the owner will look at them later.
+6. **Kick.** Not now.
+
+Still open: the default caps (calls per day, per stream, per hour; clips per hour; publishes per channel per day) and the AI review's score threshold. L0 and L4 propose values from measurements.
 
 ## Risks
 
 - Platform access changes (YouTube anti-bot checks, Twitch ad discontinuities, chat interfaces) can stop watching or chat for a while. Failures stay visible and the rest of the pipeline keeps working.
-- Rights: clipping and posting other creators' streams needs their permission or a clear licence. ClipFarm credits and links every clip; choosing whom to watch is the owner's responsibility.
+- Rights: clipping and posting other creators' streams needs their permission or a clear licence, and automatic publishing removes the owner's look before each post. ClipFarm credits and links every clip and keeps publish caps and undo; choosing whom to automate and where it publishes is the owner's responsibility.
+- An AI review can approve a weak or unsuitable clip. The score threshold, the rubric, per-channel caps and the record of every automatic decision limit the damage; the owner can audit and undo.
 - The laptop is the single host. A crash or sleep stops watching; the leases and epochs recover cleanly, but the stream time in between is lost.
 - Detector quality is unproven on live footage. L3's deterministic replays and the L6 pilots measure it; nothing here claims a highlight probability.

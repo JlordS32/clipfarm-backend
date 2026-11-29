@@ -6,7 +6,7 @@ Version 1.2, 24 November 2026. Owner: project owner. Scope: local clip-productio
 
 Turning long streamer broadcasts into reviewable short videos requires finding moments, preserving context, editing/captioning, checking quality and tracking source credit. Manual orchestration makes the process difficult to repeat or scale.
 
-ClipFarm should monitor configured creators, retain a bounded rolling buffer, propose moments, use bounded AI editorial judgment and produce vertical clips for owner review. The initial target is GTA VI streamer content, with public YouTube as the development source and optional Twitch adapters. The current development samples do not establish access to live GTA VI gameplay or its quality.
+ClipFarm should monitor configured creators, retain a bounded rolling buffer, propose moments, use bounded AI editorial judgment and produce vertical clips for owner review. It began with GTA VI streamer content and is now a general automated clipper (owner decision, 29 November 2026; see [the live clipping plan](live-clipping-plan.md)), with public YouTube as the development source and optional Twitch adapters. The current development samples do not establish clip quality on any particular game or creator.
 
 The long-term product can feed multiple social platforms. Uploading, scheduling, monetization and publication permissions are outside the current release; approval here identifies an exact clip revision only.
 
