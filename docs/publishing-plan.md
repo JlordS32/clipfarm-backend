@@ -11,13 +11,13 @@ Proposed 27 November 2026; phases 1-3 implemented the same day and verified agai
 
 ## Where it starts
 
-| Area | Today |
-|---|---|
-| Clips | Rendered revisions in `clip_revisions`; owner review is bound to an exact revision ID and artifact digest |
-| Credentials | Encrypted secret store with an allow-listed group per provider (`features/credentials`), write-only routes, provider checks before saving |
-| Background work | Separate scanner and worker processes with leases and heartbeats, supervised by `clipfarm start` |
-| Night Studio | Owner-session gateway with an allow-list of backend routes; clip review page, gallery with multi-select, Settings sections |
-| Provenance | Runs keep the source creator and original URL |
+| Area            | Today                                                                                                                                       |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Clips           | Rendered revisions in `clip_revisions`; owner review is bound to an exact revision ID and artifact digest                                 |
+| Credentials     | Encrypted secret store with an allow-listed group per provider (`features/credentials`), write-only routes, provider checks before saving |
+| Background work | Separate scanner and worker processes with leases and heartbeats, supervised by `clipfarm start`                                          |
+| Night Studio    | Owner-session gateway with an allow-list of backend routes; clip review page, gallery with multi-select, Settings sections                  |
+| Provenance      | Runs keep the source creator and original URL                                                                                               |
 
 ## Verified facts
 
@@ -64,10 +64,10 @@ Publisher (protocol)
 
 A publication is one approved revision sent to one channel. Migration adds:
 
-| Table | Holds |
-|---|---|
-| `publishing_channels` | Provider, channel ID, title, avatar URL, state (`connected`, `reconnect_required`, `disconnected`), per-channel defaults, optional streamer profile routing, connected and checked times |
-| `publications` | Run, exact `revision_id` and artifact digest, channel, metadata JSON (title, description, tags, category, visibility, `selfDeclaredMadeForKids: false`), state, attempt and lease fields, idempotency key, provider video ID, applied visibility, error code, timestamps |
+| Table                   | Holds                                                                                                                                                                                                                                                                        |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `publishing_channels` | Provider, channel ID, title, avatar URL, state (`connected`, `reconnect_required`, `disconnected`), per-channel defaults, optional streamer profile routing, connected and checked times                                                                               |
+| `publications`        | Run, exact `revision_id` and artifact digest, channel, metadata JSON (title, description, tags, category, visibility, `selfDeclaredMadeForKids: false`), state, attempt and lease fields, idempotency key, provider video ID, applied visibility, error code, timestamps |
 
 States: `queued` → `uploading` → `processing` → `published`, plus `failed`, `cancelled` and `unconfirmed`. Rules:
 
@@ -87,15 +87,15 @@ States: `queued` → `uploading` → `processing` → `published`, plus `failed`
 
 All routes behind the owner token; no response contains a token, session URL or client secret.
 
-| Route | Purpose |
-|---|---|
-| `GET /v1/publishing/channels` | Connected channels and their state, quota used today and when it resets |
-| `POST /v1/publishing/youtube/connect` | Start a sign-in attempt; returns the Google URL |
-| `POST /v1/publishing/youtube/callback` | Complete it with `code` and `state` |
-| `DELETE /v1/publishing/channels/{id}` | Revoke and disconnect |
-| `GET /v1/clips/{run_id}/publications` | Publications of one clip with progress |
-| `POST /v1/publications` | Queue approved revisions (one or many) with metadata; idempotency key required |
-| `POST /v1/publications/{id}/retry`, `/cancel`, `/confirm` | Retry a failed upload, cancel a queued one, resolve an `unconfirmed` one |
+| Route                                                           | Purpose                                                                        |
+| --------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `GET /v1/publishing/channels`                                 | Connected channels and their state, quota used today and when it resets        |
+| `POST /v1/publishing/youtube/connect`                         | Start a sign-in attempt; returns the Google URL                                |
+| `POST /v1/publishing/youtube/callback`                        | Complete it with `code` and `state`                                        |
+| `DELETE /v1/publishing/channels/{id}`                         | Revoke and disconnect                                                          |
+| `GET /v1/clips/{run_id}/publications`                         | Publications of one clip with progress                                         |
+| `POST /v1/publications`                                       | Queue approved revisions (one or many) with metadata; idempotency key required |
+| `POST /v1/publications/{id}/retry`, `/cancel`, `/confirm` | Retry a failed upload, cancel a queued one, resolve an `unconfirmed` one     |
 
 Dashboard events (`publication_queued`, `publication_published`, `publication_failed`, `channel_reconnect_required`) drive toasts and live updates.
 
@@ -123,13 +123,13 @@ ClipFarm clips other people's streams. Publishing them is the owner's decision a
 
 Each phase is its own verified commit, with API, schema and setup docs updated in the same unit.
 
-| Phase | Work | Acceptance |
-|---|---|---|
-| 0. Gates | Owner creates a Google Cloud project, enables the YouTube Data API, creates a Desktop OAuth client, adds the owner as a test user. Verify the loopback sign-in, `channels.list`, the upload quota figure and one private test upload with owner approval | A dated record in `docs/` of each answer |
-| 1. Connection | `youtube` secret group, sign-in attempts with PKCE, callback, channel record, revoke, reconnect state | Stub-transport tests for exchange, refresh, refusal and revoke; one real sign-in with approval |
-| 2. Publications | Migration, queue, `clipfarm publisher` with leases, resumable upload with resume and `unconfirmed`, quota pause, applied-visibility check, events | Tests with a stub transport for chunking, crash resume, expired session, quota and duplicate refusal; one private real upload with approval |
-| 3. Night Studio | Settings section, clip Publish panel, gallery bulk publish, banners | Browser tests against fixture publishing routes; screenshots at 1440 and 390 |
-| 4. Later | Scheduled publishing, auto-publish on approval behind a switch, other platforms | Scheduling and auto-publish implemented 29 November 2026; other platforms deferred |
+| Phase           | Work                                                                                                                                                                                                                                                       | Acceptance                                                                                                                                  |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0. Gates        | Owner creates a Google Cloud project, enables the YouTube Data API, creates a Desktop OAuth client, adds the owner as a test user. Verify the loopback sign-in, `channels.list`, the upload quota figure and one private test upload with owner approval | A dated record in `docs/` of each answer                                                                                                  |
+| 1. Connection   | `youtube` secret group, sign-in attempts with PKCE, callback, channel record, revoke, reconnect state                                                                                                                                                    | Stub-transport tests for exchange, refresh, refusal and revoke; one real sign-in with approval                                              |
+| 2. Publications | Migration, queue, `clipfarm publisher` with leases, resumable upload with resume and `unconfirmed`, quota pause, applied-visibility check, events                                                                                                      | Tests with a stub transport for chunking, crash resume, expired session, quota and duplicate refusal; one private real upload with approval |
+| 3. Night Studio | Settings section, clip Publish panel, gallery bulk publish, banners                                                                                                                                                                                        | Browser tests against fixture publishing routes; screenshots at 1440 and 390                                                                |
+| 4. Later        | Scheduled publishing, auto-publish on approval behind a switch, other platforms                                                                                                                                                                            | Scheduling and auto-publish implemented 29 November 2026; other platforms deferred                                                          |
 
 ## Implementation record
 
