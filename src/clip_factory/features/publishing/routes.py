@@ -1,16 +1,13 @@
-import re
 from collections.abc import Callable
 from typing import Any
 
 from fastapi import FastAPI
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
-from .contracts import ChannelDefaults, ClientMode
+from .contracts import ChannelDefaults, ClientMode, SignInProvider
 from .service import PublishingService
 
 MAXIMUM_BATCH = 100
-# The 11-character ID inside any YouTube video link the owner might paste.
-VIDEO_ID = re.compile(r"(?:v=|youtu\.be/|shorts/|^)([A-Za-z0-9_-]{11})(?:[?&#/]|$)")
 
 
 class ConnectRequest(BaseModel):
@@ -68,12 +65,13 @@ def register_publishing_routes(
     def list_channels() -> Any:
         return sanitize(service.overview())
 
-    @app.post("/v1/publishing/youtube/connect")
-    def connect(request: ConnectRequest) -> Any:
-        return service.connect(request.client_mode, request.redirect_uri)
+    @app.post("/v1/publishing/{provider}/connect")
+    def connect(provider: SignInProvider, request: ConnectRequest) -> Any:
+        return service.connect(request.client_mode, request.redirect_uri, provider)
 
-    @app.post("/v1/publishing/youtube/callback")
-    def callback(request: CallbackRequest) -> Any:
+    # The sign-in's own record says which platform it was for; the path only reads better.
+    @app.post("/v1/publishing/{provider}/callback")
+    def callback(provider: SignInProvider, request: CallbackRequest) -> Any:
         return sanitize(service.complete(request.code, request.state))
 
     @app.post("/v1/publishing/channels/{channel_id}")
@@ -134,10 +132,4 @@ def register_publishing_routes(
 
     @app.post("/v1/publications/{publication_id}/confirm")
     def confirm(publication_id: int, request: ConfirmRequest) -> Any:
-        video_id = None
-        if request.published and request.video_url:
-            match = VIDEO_ID.search(request.video_url.strip())
-            if match is None:
-                raise ValueError("Paste the link of the Short on YouTube")
-            video_id = match.group(1)
-        return sanitize(service.confirm(publication_id, request.published, video_id))
+        return sanitize(service.confirm(publication_id, request.published, request.video_url))

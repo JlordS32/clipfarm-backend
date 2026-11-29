@@ -8,19 +8,25 @@ from .contracts import (
     ReconnectRequired,
     Refused,
     SessionExpired,
+    SignIn,
     Unavailable,
     VideoMetadata,
 )
+from .meta import FacebookPublisher, InstagramPublisher, MetaSignIn
 from .routes import register_publishing_routes
 from .runner import PublicationRunner
 from .service import PublishingService, attribution, quota_day
 from .store import PublishingStore
+from .tiktok import TikTokPublisher
 from .youtube import CLIENT_ID_SUFFIX, YouTubePublisher
 
 __all__ = [
     "CLIENT_ID_SUFFIX",
     "ChannelDefaults",
     "ClientMode",
+    "FacebookPublisher",
+    "InstagramPublisher",
+    "MetaSignIn",
     "OAuthClient",
     "PublicationRunner",
     "Publisher",
@@ -31,6 +37,8 @@ __all__ = [
     "ReconnectRequired",
     "Refused",
     "SessionExpired",
+    "SignIn",
+    "TikTokPublisher",
     "Unavailable",
     "VideoMetadata",
     "YouTubePublisher",

@@ -96,6 +96,24 @@ SECRET_GROUPS: dict[str, SecretGroup] = {
                 SecretField("client_secret", "OAuth client secret"),
             ),
         ),
+        # The owner's own TikTok developer app, with Login Kit for Desktop and the Content Posting API.
+        SecretGroup(
+            "tiktok",
+            "Your TikTok app",
+            (
+                SecretField("client_key", "Client key", secret=False),
+                SecretField("client_secret", "Client secret"),
+            ),
+        ),
+        # The owner's own Meta app, with Facebook Login, for their Pages and linked Instagram accounts.
+        SecretGroup(
+            "meta",
+            "Your Meta app",
+            (
+                SecretField("app_id", "App ID", secret=False),
+                SecretField("app_secret", "App secret"),
+            ),
+        ),
     )
 }
 

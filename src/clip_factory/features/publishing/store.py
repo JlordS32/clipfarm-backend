@@ -8,7 +8,7 @@ from psycopg.types.json import Jsonb
 from clip_factory.features.events import record_event
 from clip_factory.infrastructure.database import Database
 
-from .contracts import ACTIVE_STATES, ChannelDefaults, ConnectedChannel, OAuthClient
+from .contracts import ACTIVE_STATES, ChannelDefaults, ConnectedChannel
 
 Row = dict[str, Any]
 
@@ -24,7 +24,7 @@ _PUBLICATION_COLUMNS = (
     "p.id,p.run_id,p.revision_id,p.artifact_id,p.channel_id,p.metadata,p.state,p.attempts,"
     "p.available_at,p.size_bytes,p.bytes_sent,p.final_chunk_sent,p.video_id,p.applied_privacy,"
     "p.private_locked,p.error_code,p.error_message,p.upload_started_at,p.processing_since,"
-    "p.published_at,p.scheduled_for,p.created_at,p.updated_at"
+    "p.published_at,p.scheduled_for,p.public_url,p.created_at,p.updated_at"
 )
 
 
@@ -39,7 +39,12 @@ class PublishingStore:
     # Sign-in attempts
 
     def create_attempt(
-        self, state_digest: str, client_mode: str, redirect_uri: str, expires_at: datetime
+        self,
+        state_digest: str,
+        client_mode: str,
+        redirect_uri: str,
+        expires_at: datetime,
+        provider: str = "youtube",
     ) -> tuple[int, list[int]]:
         """A new attempt, and the IDs of old ones removed, whose leftover verifiers can be deleted."""
         with self.db.connection() as connection:
@@ -49,8 +54,8 @@ class PublishingStore:
             ).fetchall()
             row = connection.execute(
                 "INSERT INTO publishing_attempts(provider,state_digest,client_mode,redirect_uri,expires_at) "
-                "VALUES('youtube',%s,%s,%s,%s) RETURNING id",
-                (state_digest, client_mode, redirect_uri, expires_at),
+                "VALUES(%s,%s,%s,%s,%s) RETURNING id",
+                (provider, state_digest, client_mode, redirect_uri, expires_at),
             ).fetchone()
         assert row is not None
         return int(row["id"]), [int(item["id"]) for item in purged]
@@ -66,22 +71,23 @@ class PublishingStore:
 
     # Channels
 
-    def save_channel(self, channel: ConnectedChannel, client: OAuthClient) -> Row:
+    def save_channel(self, channel: ConnectedChannel, client_mode: str, client_key: str) -> Row:
         with self.db.connection() as connection:
             row = connection.execute(
                 "INSERT INTO publishing_channels(provider,channel_id,title,avatar_url,client_mode,client_key,"
-                "sign_in_expires_at,checked_at) VALUES('youtube',%s,%s,%s,%s,%s,%s,now()) "
+                "sign_in_expires_at,checked_at) VALUES(%s,%s,%s,%s,%s,%s,%s,now()) "
                 "ON CONFLICT(provider,channel_id) DO UPDATE SET title=EXCLUDED.title,"
                 "avatar_url=EXCLUDED.avatar_url,client_mode=EXCLUDED.client_mode,"
                 "client_key=EXCLUDED.client_key,sign_in_expires_at=EXCLUDED.sign_in_expires_at,"
                 "state='connected',paused_until=NULL,pause_reason=NULL,"
                 "connected_at=now(),checked_at=now(),updated_at=now() RETURNING id",
                 (
+                    channel.provider,
                     channel.channel_id,
                     channel.title,
                     channel.avatar_url,
-                    client.mode,
-                    client.key,
+                    client_mode,
+                    client_key,
                     channel.sign_in_expires_at,
                 ),
             ).fetchone()
@@ -170,7 +176,7 @@ class PublishingStore:
                 )
 
     def disconnect(self, channel_id: int) -> None:
-        """Forget the channel's YouTube data at once, cancel uploads that have not started, and hand ones in
+        """Forget the channel's platform data at once, cancel uploads that have not started, and hand ones in
         flight to the owner, since nothing can finish them without the channel."""
         with self.db.connection() as connection:
             # Reconnecting the same channel later makes a new record.
@@ -316,7 +322,8 @@ class PublishingStore:
     def publications_for_run(self, run_id: str) -> list[Row]:
         with self.db.connection() as connection:
             return connection.execute(
-                f"SELECT {_PUBLICATION_COLUMNS},c.title AS channel_title,c.avatar_url AS channel_avatar_url "
+                f"SELECT {_PUBLICATION_COLUMNS},c.title AS channel_title,c.avatar_url AS channel_avatar_url,"
+                "c.provider AS channel_provider "
                 "FROM publications p JOIN publishing_channels c ON c.id=p.channel_id "
                 "WHERE p.run_id=%s ORDER BY p.id DESC",
                 (run_id,),
@@ -326,7 +333,8 @@ class PublishingStore:
         """Uploads waiting for the owner to say whether a video was made, newest first."""
         with self.db.connection() as connection:
             return connection.execute(
-                "SELECT p.id,p.run_id,p.metadata->>'title' AS title,c.title AS channel_title "
+                "SELECT p.id,p.run_id,p.metadata->>'title' AS title,c.title AS channel_title,"
+                "c.provider AS channel_provider "
                 "FROM publications p JOIN publishing_channels c ON c.id=p.channel_id "
                 "WHERE p.state='unconfirmed' ORDER BY p.updated_at DESC LIMIT %s",
                 (limit,),
@@ -340,9 +348,10 @@ class PublishingStore:
             ).fetchone()
 
     def claim(
-        self, worker_id: str, lease_seconds: float, day_start: datetime, daily_cap: int
+        self, worker_id: str, lease_seconds: float, day_start: datetime, daily_caps: dict[str, int]
     ) -> Row | None:
-        """The next publication a publisher may work on. A new upload waits while its project's quota is used up."""
+        """The next publication a publisher may work on. A new upload waits while its quota key's posts for the
+        day reach its platform's cap."""
         token = uuid4().hex
         with self.db.connection() as connection:
             row = connection.execute(
@@ -353,9 +362,9 @@ class PublishingStore:
                 "AND c.state='connected' AND (c.paused_until IS NULL OR c.paused_until <= now()) "
                 "AND (p.upload_started_at IS NOT NULL OR (SELECT count(*) FROM publications q "
                 "JOIN publishing_channels qc ON qc.id=q.channel_id WHERE qc.client_key=c.client_key "
-                "AND q.upload_started_at >= %(day)s) < %(cap)s) "
+                "AND q.upload_started_at >= %(day)s) < (%(caps)s::jsonb->>c.provider)::int) "
                 "ORDER BY p.available_at,p.id LIMIT 1 FOR UPDATE OF p SKIP LOCKED",
-                {"active": list(ACTIVE_STATES), "day": day_start, "cap": daily_cap},
+                {"active": list(ACTIVE_STATES), "day": day_start, "caps": Jsonb(daily_caps)},
             ).fetchone()
             if row is None:
                 return None

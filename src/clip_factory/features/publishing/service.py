@@ -1,9 +1,8 @@
-import base64
 import hashlib
 import logging
 import re
 import secrets
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import UTC, datetime, time, timedelta
 from typing import Any
 from urllib.parse import urlsplit
@@ -16,6 +15,7 @@ from clip_factory.infrastructure.logging import log_event
 
 from .contracts import (
     DESCRIPTION_MAXIMUM,
+    PROVIDER_LABELS,
     TAG_COUNT_MAXIMUM,
     TAG_MAXIMUM,
     TAGS_TOTAL_MAXIMUM,
@@ -25,7 +25,10 @@ from .contracts import (
     OAuthClient,
     Publisher,
     PublishingError,
+    SignIn,
+    SignInProvider,
     VideoMetadata,
+    Visibility,
 )
 from .store import PublishingStore, Row
 
@@ -38,9 +41,38 @@ SCHEDULE_HORIZON = timedelta(days=183)
 AUTOMATIC_BATCH = 20
 # YouTube ignores every hashtag in a description that has too many; three is its guidance.
 HASHTAGS_SHOWN = 3
-CALLBACK_PATH = "/oauth/youtube/callback"
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
-ClientResolver = Callable[[ClientMode], OAuthClient | None]
+# Which app a channel signs in with: its platform and, for YouTube, ClipFarm's project or the owner's own.
+ClientResolver = Callable[[str, ClientMode], OAuthClient | None]
+# Posts a day each account may make through the API: Facebook's 30 Reels per Page, the lower of Instagram's two
+# published figures, and a margin under TikTok's anti-spam limit. YouTube's cap is the project's, from settings.
+PROVIDER_DAILY_CAPS = {"tiktok": 15, "instagram": 50, "facebook": 30}
+# TikTok, Instagram and Facebook take the description as the caption, up to 2,200 characters.
+CAPTION_MAXIMUM = 2200
+# What each platform can show a post as. TikTok's "unlisted" is friends only; Meta's Reels are always public.
+PLATFORM_VISIBILITY: dict[str, tuple[Visibility, ...]] = {
+    "youtube": ("private", "unlisted", "public"),
+    "tiktok": ("private", "unlisted", "public"),
+    "facebook": ("public",),
+    "instagram": ("public",),
+}
+# Before TikTok's audit of the owner's app, only "Only me" posts are accepted.
+DEFAULT_VISIBILITY: dict[str, Visibility] = {
+    "youtube": "private",
+    "tiktok": "private",
+    "facebook": "public",
+    "instagram": "public",
+}
+# #Shorts only means something on YouTube.
+CAPTION_TEMPLATE = "{caption}\n\n{hashtags}"
+# The link a pasted post must point at, when the owner confirms an upload by hand.
+PLATFORM_HOSTS = {
+    "tiktok": ("tiktok.com",),
+    "facebook": ("facebook.com", "fb.watch"),
+    "instagram": ("instagram.com",),
+}
+# The 11-character ID inside any YouTube video link the owner might paste.
+VIDEO_ID = re.compile(r"(?:v=|youtu\.be/|shorts/|^)([A-Za-z0-9_-]{11})(?:[?&#/]|$)")
 logger = logging.getLogger(__name__)
 
 
@@ -110,13 +142,17 @@ def attribution(creator: str | None, original_url: str | None) -> str:
     return f"{line}: {_owner_text(original_url)}" if original_url else line
 
 
-def validated_redirect(redirect_uri: str) -> str:
-    """Google sends the sign-in back to Night Studio on this machine, never to another host."""
+def daily_caps(youtube_cap: int) -> dict[str, int]:
+    return {**PROVIDER_DAILY_CAPS, "youtube": youtube_cap}
+
+
+def validated_redirect(redirect_uri: str, provider: str = "youtube") -> str:
+    """The platform sends the sign-in back to Night Studio on this machine, never to another host."""
     parts = urlsplit(redirect_uri)
     if (
         parts.scheme != "http"
         or parts.hostname not in LOOPBACK_HOSTS
-        or parts.path != CALLBACK_PATH
+        or parts.path != f"/oauth/{provider}/callback"
         or parts.query
         or parts.fragment
         or parts.username
@@ -130,14 +166,16 @@ class PublishingService:
         self,
         store: PublishingStore,
         secret_store: SecretStore,
-        publisher: Publisher,
+        publishers: Mapping[str, Publisher],
+        sign_ins: Mapping[str, SignIn],
         resolve_client: ClientResolver,
         daily_cap: Callable[[], int],
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
     ) -> None:
         self.store = store
         self.secrets = secret_store
-        self.publisher = publisher
+        self.publishers = publishers
+        self.sign_ins = sign_ins
         self.resolve_client = resolve_client
         self.daily_cap = daily_cap
         self.clock = clock
@@ -148,34 +186,41 @@ class PublishingService:
         start, resets_at = quota_day(self.clock())
         return {
             "clients": {
-                mode: self.resolve_client(mode) is not None for mode in ("clipfarm", "own")
+                mode: self.resolve_client("youtube", mode) is not None
+                for mode in ("clipfarm", "own")
+            },
+            # Whether the owner's TikTok and Meta apps are saved, so Night Studio offers their sign-ins.
+            "platforms": {
+                provider: self.resolve_client(provider, "own") is not None
+                for provider in ("tiktok", "meta")
             },
             "daily_cap": self.daily_cap(),
+            "daily_caps": daily_caps(self.daily_cap()),
             "resets_at": resets_at,
             "channels": self.store.channels(start),
             "unconfirmed": self.store.unconfirmed(UNCONFIRMED_SHOWN),
         }
 
-    def connect(self, client_mode: ClientMode, redirect_uri: str) -> dict[str, str]:
-        client = self._client(client_mode)
-        redirect = validated_redirect(redirect_uri)
+    def connect(
+        self, client_mode: ClientMode, redirect_uri: str, provider: SignInProvider = "youtube"
+    ) -> dict[str, str]:
+        # Only YouTube has ClipFarm's own app; TikTok and Meta always use the owner's.
+        mode: ClientMode = client_mode if provider == "youtube" else "own"
+        client = self._client(provider, mode)
+        redirect = validated_redirect(redirect_uri, provider)
         state = secrets.token_urlsafe(32)
+        # PKCE for every platform that takes it; each derives its own challenge from the verifier.
         verifier = secrets.token_urlsafe(64)
-        challenge = (
-            base64.urlsafe_b64encode(hashlib.sha256(verifier.encode("ascii")).digest())
-            .rstrip(b"=")
-            .decode("ascii")
-        )
         expires_at = self.clock() + ATTEMPT_LIFETIME
         attempt, purged = self.store.create_attempt(
-            _digest(state), client_mode, redirect, expires_at
+            _digest(state), mode, redirect, expires_at, provider
         )
         if purged:
             self.secrets.delete_values([verifier_secret(item) for item in purged])
         self.secrets.put_value(verifier_secret(attempt), verifier, expires_at)
-        return {"url": self.publisher.connect_url(client, redirect, state, challenge)}
+        return {"url": self.sign_ins[provider].connect_url(client, redirect, state, verifier)}
 
-    def complete(self, code: str, state: str) -> Row:
+    def complete(self, code: str, state: str) -> dict[str, Any]:
         attempt = self.store.take_attempt(_digest(state))
         if attempt is None:
             raise ValueError("This sign-in expired or was already used. Connect again")
@@ -184,15 +229,27 @@ class PublishingService:
         self.secrets.delete_values([name])
         if verifier is None:
             raise ValueError("This sign-in expired or was already used. Connect again")
-        client = self._client(attempt["client_mode"])
+        provider = attempt["provider"]
+        client = self._client(provider, attempt["client_mode"])
         try:
-            channel = self.publisher.complete(client, attempt["redirect_uri"], code, verifier)
+            connected = self.sign_ins[provider].complete(
+                client, attempt["redirect_uri"], code, verifier
+            )
         except PublishingError as error:
             raise ValueError(str(error)) from None
-        row = self.store.save_channel(channel, client)
-        self.secrets.put_value(refresh_secret(int(row["id"])), channel.refresh_token)
-        log_event(logger, logging.INFO, "publishing.channel.connected", channel=row["id"])
-        return row
+        rows = []
+        for channel in connected:
+            # A YouTube project's quota is shared by its channels; every other account has its own limits.
+            key = (
+                client.key
+                if channel.provider == "youtube"
+                else f"{channel.provider}:{_digest(channel.channel_id)[:12]}"
+            )
+            row = self.store.save_channel(channel, client.mode, key)
+            self.secrets.put_value(refresh_secret(int(row["id"])), channel.refresh_token)
+            log_event(logger, logging.INFO, "publishing.channel.connected", channel=row["id"])
+            rows.append(row)
+        return {"channels": rows}
 
     def update_channel(
         self,
@@ -205,14 +262,15 @@ class PublishingService:
         return self._channel(channel_id)
 
     def disconnect(self, channel_id: int) -> Row:
-        self._channel(channel_id)
+        channel = self._channel(channel_id)
         name = refresh_secret(channel_id)
         token = self.secrets.get_value(name)
-        if token is not None:
+        client = self.resolve_client(channel["provider"], channel["client_mode"])
+        if token is not None and client is not None:
             try:
-                self.publisher.revoke(token)
+                self.publishers[channel["provider"]].revoke(client, token)
             except PublishingError as error:
-                # The local copy is deleted either way; Google forgets an unused token by itself.
+                # The local copy is deleted either way; the platform forgets an unused token by itself.
                 log_event(logger, logging.WARNING, "publishing.revoke.failed", reason=error.code)
         self.secrets.delete_values([name])
         self.store.disconnect(channel_id)
@@ -233,19 +291,34 @@ class PublishingService:
         credit = attribution(source["creator"], source["original_url"])
         drafts = []
         for channel in channels:
-            defaults = ChannelDefaults.model_validate(channel["defaults"] or {})
-            body = self._description(defaults.description_template, source)
+            provider = channel["provider"]
+            saved = channel["defaults"] or {}
+            defaults = ChannelDefaults.model_validate(saved)
+            youtube = provider == "youtube"
+            # A channel's own saved template and visibility win; otherwise each platform starts from its own.
+            template = saved.get("description_template") or (
+                defaults.description_template if youtube else CAPTION_TEMPLATE
+            )
+            visibility = saved.get("visibility") or DEFAULT_VISIBILITY[provider]
+            if visibility not in PLATFORM_VISIBILITY[provider]:
+                visibility = DEFAULT_VISIBILITY[provider]
+            body = self._description(template, source)
+            description = f"{body}\n\n{credit}" if body else credit
             drafts.append(
                 {
                     "channel_id": channel["id"],
+                    "provider": provider,
+                    "visibility_options": list(PLATFORM_VISIBILITY[provider]),
                     "metadata": {
                         "title": _owner_text(title),
                         # The credit is part of the description the owner edits, never added after they submit.
-                        "description": f"{body}\n\n{credit}" if body else credit,
+                        "description": description if youtube else description[:CAPTION_MAXIMUM],
                         "tags": suggested_tags(
                             [*defaults.tags, source["streamer"] or "", *source["tags"]]
-                        ),
-                        "visibility": defaults.visibility,
+                        )
+                        if youtube
+                        else [],
+                        "visibility": visibility,
                     },
                 }
             )
@@ -295,6 +368,15 @@ class PublishingService:
             raise ValueError(
                 str(first.get("msg", "Invalid details")).removeprefix("Value error, ")
             ) from None
+        provider = channel["provider"]
+        label = PROVIDER_LABELS[provider]
+        if final.visibility not in PLATFORM_VISIBILITY[provider]:
+            raise ValueError(f"{label} doesn't offer this visibility")
+        if provider != "youtube":
+            if len(final.description) > CAPTION_MAXIMUM:
+                raise ValueError(f"Keep the caption to {CAPTION_MAXIMUM} characters for {label}")
+            # Only YouTube takes tags; elsewhere they would be dropped silently.
+            final = final.model_copy(update={"tags": ()})
         return self.store.queue(
             source=source,
             channel_id=channel_id,
@@ -355,7 +437,8 @@ class PublishingService:
         # A failed upload made no usable video, so a retry is a fresh upload on a new session.
         found = self.store.publication(publication_id)
         if found is not None and found["final_chunk_sent"] and found["video_id"] is None:
-            raise ValueError("This upload may already be on YouTube. Check your channel first")
+            label = PROVIDER_LABELS[self._channel(int(found["channel_id"]))["provider"]]
+            raise ValueError(f"This upload may already be on {label}. Check your channel first")
         row = self.store.owner_action(
             publication_id,
             ("failed",),
@@ -378,14 +461,16 @@ class PublishingService:
         # Only an upload that has not started sending, or one that failed, can be called off.
         return self.store.owner_action(publication_id, ("queued", "failed"), state="cancelled")
 
-    def confirm(self, publication_id: int, published: bool, video_id: str | None) -> Row:
+    def confirm(self, publication_id: int, published: bool, video_url: str | None) -> Row:
         """The owner resolves an upload whose outcome ClipFarm could not prove, after checking the channel."""
         if published:
+            video_id, public_url = self._pasted_post(publication_id, video_url)
             return self.store.owner_action(
                 publication_id,
                 ("unconfirmed",),
                 state="published",
                 video_id=video_id,
+                public_url=public_url,
                 published_at=self.clock(),
                 error_code=None,
                 error_message=None,
@@ -409,13 +494,41 @@ class PublishingService:
 
     # Internals
 
-    def _client(self, mode: ClientMode) -> OAuthClient:
-        client = self.resolve_client(mode)
+    def _pasted_post(
+        self, publication_id: int, video_url: str | None
+    ) -> tuple[str | None, str | None]:
+        """The post the owner found, from its link: a YouTube video ID, or another platform's page."""
+        if not video_url:
+            return None, None
+        found = self.store.publication(publication_id)
+        if found is None:
+            raise LookupError("Publication not found")
+        provider = self._channel(int(found["channel_id"]))["provider"]
+        link = video_url.strip()
+        if provider == "youtube":
+            match = VIDEO_ID.search(link)
+            if match is None:
+                raise ValueError("Paste the link of the Short on YouTube")
+            return match.group(1), None
+        parts = urlsplit(link)
+        host = (parts.hostname or "").removeprefix("www.").removeprefix("m.")
+        if parts.scheme != "https" or not any(
+            host == allowed or host.endswith(f".{allowed}") for allowed in PLATFORM_HOSTS[provider]
+        ):
+            raise ValueError(f"Paste the link of the post on {PROVIDER_LABELS[provider]}")
+        return None, link[:500]
+
+    def _client(self, provider: str, mode: ClientMode) -> OAuthClient:
+        client = self.resolve_client(provider, mode)
         if client is None:
+            if provider == "youtube":
+                raise ValueError(
+                    "ClipFarm's YouTube sign-in is not set up on this install"
+                    if mode == "clipfarm"
+                    else "Add your Google project's OAuth client under Keys first"
+                )
             raise ValueError(
-                "ClipFarm's YouTube sign-in is not set up on this install"
-                if mode == "clipfarm"
-                else "Add your Google project's OAuth client under Keys first"
+                f"Add your {PROVIDER_LABELS[provider]} app's keys in Settings → Publishing first"
             )
         return client
 

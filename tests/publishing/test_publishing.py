@@ -39,6 +39,8 @@ CLIP_BYTES = b"x" * 10
 class FakePublisher:
     """YouTube as a script: each upload call answers from a list the test controls."""
 
+    label = "YouTube"
+
     def __init__(self) -> None:
         self.started: list[VideoMetadata] = []
         self.chunks: list[tuple[int, int]] = []
@@ -50,16 +52,14 @@ class FakePublisher:
         self.revoked: list[str] = []
         self.channel = ConnectedChannel("UC1", "Night Clips", None, "refresh-1")
 
-    def connect_url(
-        self, client: OAuthClient, redirect_uri: str, state: str, challenge: str
-    ) -> str:
-        return f"https://accounts.example/auth?state={state}&challenge={challenge}"
+    def connect_url(self, client: OAuthClient, redirect_uri: str, state: str, verifier: str) -> str:
+        return f"https://accounts.example/auth?state={state}"
 
     def complete(
         self, client: OAuthClient, redirect_uri: str, code: str, verifier: str
-    ) -> ConnectedChannel:
+    ) -> list[ConnectedChannel]:
         self.verifier = verifier
-        return self.channel
+        return [self.channel]
 
     def access_token(self, client: OAuthClient, refresh_token: str) -> AccessToken:
         if self.token_error:
@@ -72,16 +72,19 @@ class FakePublisher:
         self.started.append(metadata)
         return f"https://upload.example/session-{len(self.started)}"
 
+    def chunk_length(self, start: int, size_bytes: int, preferred: int) -> int:
+        return min(preferred, size_bytes - start)
+
     def send_chunk(
-        self, session_url: str, file: Path, start: int, size_bytes: int, chunk_bytes: int
+        self, token: str, session: str, file: Path, start: int, length: int, size_bytes: int
     ) -> UploadProgress:
-        self.chunks.append((start, min(start + chunk_bytes, size_bytes)))
+        self.chunks.append((start, start + length))
         answer = self.chunk_answers.pop(0)
         if isinstance(answer, Exception):
             raise answer
         return answer
 
-    def resume(self, session_url: str, size_bytes: int) -> UploadProgress:
+    def resume(self, token: str, session: str, size_bytes: int) -> UploadProgress:
         answer = self.resume_answers.pop(0)
         if isinstance(answer, Exception):
             raise answer
@@ -90,7 +93,7 @@ class FakePublisher:
     def status(self, token: str, video_id: str) -> VideoStatus:
         return self.video
 
-    def revoke(self, refresh_token: str) -> None:
+    def revoke(self, client: OAuthClient, refresh_token: str) -> None:
         self.revoked.append(refresh_token)
 
     def check_client(self, client_id: str, client_secret: str) -> None:
@@ -112,7 +115,12 @@ class PublishingTests(unittest.TestCase):
         self.store = PublishingStore(self.db)
         self.youtube = FakePublisher()
         self.service = PublishingService(
-            self.store, self.secrets, self.youtube, lambda mode: CLIENT, lambda: 100
+            self.store,
+            self.secrets,
+            {"youtube": self.youtube},
+            {"youtube": self.youtube},
+            lambda provider, mode: CLIENT,
+            lambda: 100,
         )
         self.folder = tempfile.TemporaryDirectory()
         self.clip = Path(self.folder.name) / "clip.mp4"
@@ -157,14 +165,14 @@ class PublishingTests(unittest.TestCase):
     def connect(self) -> int:
         url = self.service.connect("clipfarm", REDIRECT)["url"]
         state = parse_qs(urlsplit(url).query)["state"][0]
-        return int(self.service.complete("code", state)["id"])
+        return int(self.service.complete("code", state)["channels"][0]["id"])
 
     def runner(self, chunk_bytes: int = 4) -> PublicationRunner:
         return PublicationRunner(
             self.store,
             self.secrets,
-            self.youtube,
-            lambda mode: CLIENT,
+            {"youtube": self.youtube},
+            lambda provider, mode: CLIENT,
             lambda artifact: self.clip,
             100,
             chunk_bytes=chunk_bytes,
@@ -199,7 +207,7 @@ class PublishingTests(unittest.TestCase):
     def test_a_sign_in_is_used_once_and_keeps_the_token_encrypted(self) -> None:
         url = self.service.connect("clipfarm", REDIRECT)["url"]
         state = parse_qs(urlsplit(url).query)["state"][0]
-        channel = self.service.complete("code", state)
+        channel = self.service.complete("code", state)["channels"][0]
         self.assertEqual(channel["title"], "Night Clips")
         self.assertGreaterEqual(len(self.youtube.verifier), 43)
         self.assertEqual(
@@ -529,7 +537,12 @@ class PublishingTests(unittest.TestCase):
         channel_id = self.connect()
         publication = self.queue(channel_id)
         runner = PublicationRunner(
-            self.store, self.secrets, self.youtube, lambda mode: CLIENT, lambda a: self.clip, 0 + 1
+            self.store,
+            self.secrets,
+            {"youtube": self.youtube},
+            lambda provider, mode: CLIENT,
+            lambda a: self.clip,
+            0 + 1,
         )
         with self.db.connection() as connection:
             connection.execute(

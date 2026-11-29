@@ -188,6 +188,29 @@ Night Studio receives Google's answer on its own address (`http://127.0.0.1:<por
 
 `clipfarm start` runs a `publisher` process next to the scanner and worker. It uploads one clip at a time and never runs inside clip production. To run it elsewhere, use `clipfarm publisher` on a machine with the same database and the secrets master key. It reads clip files from `CLIPFARM_ARTIFACT_ROOT`, so it must share that folder with the workers.
 
+## Publish to TikTok, Instagram and Facebook
+
+These follow the same bring-your-own model as your own Google project: you register a developer app on each platform and save its keys in Night Studio under Settings, Publishing. Nothing is shared with other ClipFarm users. Sign-in pages return to Night Studio on this computer (`http://127.0.0.1:<port>/oauth/<platform>/callback`); Settings shows the exact address to register.
+
+**TikTok**
+
+1. At developers.tiktok.com, create an app and add **Login Kit** (platform **Desktop**) and the **Content Posting API** with **Direct Post** turned on.
+2. Add the scopes `user.info.basic`, `user.info.profile` and `video.publish`.
+3. Under Login Kit, add the redirect URI Night Studio shows, such as `http://127.0.0.1:5173/oauth/tiktok/callback`. TikTok accepts only `localhost` or `127.0.0.1`, with a port.
+4. Save the client key and client secret in Settings, Publishing, "Your TikTok app", then connect your account.
+
+Until TikTok audits your app, it accepts posts only as **Only me** ("Private" in ClipFarm), only while your TikTok account is private, and from at most 5 accounts a day. Request the audit from the app's Content Posting API page to post publicly.
+
+**Instagram and Facebook (one Meta app)**
+
+1. At developers.facebook.com, create an app of type **Business** and add **Facebook Login for Business**.
+2. Under Facebook Login settings, add the redirect URI Night Studio shows, such as `http://127.0.0.1:5173/oauth/meta/callback`, to Valid OAuth Redirect URIs. If Meta refuses an `http` address, turn off "Enforce HTTPS" while the app is in Development mode.
+3. Leave the app in **Development** mode with yourself as an admin: you can then use the permissions ClipFarm asks for (`pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, `instagram_basic`, `instagram_content_publish`, `business_management`) without App Review.
+4. Your Instagram account must be a professional (creator or business) account linked to a Facebook Page you manage.
+5. Save the app ID and app secret in Settings, Publishing, "Your Meta app", then connect. Choose the Pages to share on Meta's page; each Page and the Instagram account linked to it appear as channels.
+
+Facebook and Instagram Reels are always public. Meta allows 30 API posts a day per Page and 50 per Instagram account; ClipFarm waits when a channel reaches its limit.
+
 ## Start the factory
 
 From the repo root, in an activated terminal:

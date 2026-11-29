@@ -1,5 +1,7 @@
 """YouTube over its documented REST, OAuth and resumable-upload protocols, so every request can be stubbed."""
 
+import base64
+import hashlib
 import logging
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -112,6 +114,8 @@ def _progress(response: httpx.Response) -> UploadProgress:
 
 
 class YouTubePublisher:
+    label = "YouTube"
+
     def __init__(self, transport: httpx.BaseTransport | None = None) -> None:
         self.http = httpx.Client(transport=transport, timeout=REQUEST_TIMEOUT_SECONDS)
 
@@ -130,9 +134,12 @@ class YouTubePublisher:
 
     # Signing in
 
-    def connect_url(
-        self, client: OAuthClient, redirect_uri: str, state: str, challenge: str
-    ) -> str:
+    def connect_url(self, client: OAuthClient, redirect_uri: str, state: str, verifier: str) -> str:
+        challenge = (
+            base64.urlsafe_b64encode(hashlib.sha256(verifier.encode("ascii")).digest())
+            .rstrip(b"=")
+            .decode("ascii")
+        )
         query = {
             "client_id": client.client_id,
             "redirect_uri": redirect_uri,
@@ -149,7 +156,7 @@ class YouTubePublisher:
 
     def complete(
         self, client: OAuthClient, redirect_uri: str, code: str, verifier: str
-    ) -> ConnectedChannel:
+    ) -> list[ConnectedChannel]:
         response = self._send(
             "POST",
             TOKEN_URL,
@@ -195,20 +202,22 @@ class YouTubePublisher:
         _raise_for(channels, "read your channel")
         items = channels.json().get("items") or []
         if not items:
-            self.revoke(refresh)
+            self.revoke(client, refresh)
             raise Refused("This Google account has no YouTube channel")
         snippet = items[0].get("snippet") or {}
         avatar = ((snippet.get("thumbnails") or {}).get("default") or {}).get("url")
         lifetime = body.get("refresh_token_expires_in")
-        return ConnectedChannel(
-            str(items[0]["id"]),
-            str(snippet.get("title") or "YouTube channel")[:200],
-            str(avatar)[:1000] if avatar else None,
-            str(refresh),
-            _expiry({"expires_in": lifetime})
-            if isinstance(lifetime, int) and lifetime > 0
-            else None,
-        )
+        return [
+            ConnectedChannel(
+                str(items[0]["id"]),
+                str(snippet.get("title") or "YouTube channel")[:200],
+                str(avatar)[:1000] if avatar else None,
+                str(refresh),
+                _expiry({"expires_in": lifetime})
+                if isinstance(lifetime, int) and lifetime > 0
+                else None,
+            )
+        ]
 
     def access_token(self, client: OAuthClient, refresh_token: str) -> AccessToken:
         response = self._send(
@@ -231,7 +240,7 @@ class YouTubePublisher:
         body = response.json()
         return AccessToken(str(body["access_token"]), _expiry(body))
 
-    def revoke(self, refresh_token: str) -> None:
+    def revoke(self, client: OAuthClient, refresh_token: str) -> None:
         response = self._send("POST", REVOKE_URL, "disconnect", data={"token": refresh_token})
         # A token Google already forgot needs no revoking.
         if response.status_code != 400:
@@ -294,12 +303,16 @@ class YouTubePublisher:
             raise Unavailable("YouTube did not start the upload")
         return str(session)
 
+    def chunk_length(self, start: int, size_bytes: int, preferred: int) -> int:
+        return min(preferred, size_bytes - start)
+
     def send_chunk(
-        self, session_url: str, file: Path, start: int, size_bytes: int, chunk_bytes: int
+        self, token: str, session: str, file: Path, start: int, length: int, size_bytes: int
     ) -> UploadProgress:
+        session_url = session
         with file.open("rb") as source:
             source.seek(start)
-            body = source.read(chunk_bytes)
+            body = source.read(length)
         end = start + len(body) - 1
         response = self._send(
             "PUT",
@@ -314,10 +327,10 @@ class YouTubePublisher:
         _raise_for(response, "upload the clip")
         return _progress(response)
 
-    def resume(self, session_url: str, size_bytes: int) -> UploadProgress:
+    def resume(self, token: str, session: str, size_bytes: int) -> UploadProgress:
         response = self._send(
             "PUT",
-            session_url,
+            session,
             "resume the upload",
             content=b"",
             headers={"Content-Range": f"bytes */{size_bytes}"},

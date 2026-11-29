@@ -40,11 +40,12 @@ class YouTubePublisherTests(unittest.TestCase):
 
     def test_the_sign_in_link_asks_for_offline_upload_access_with_pkce(self) -> None:
         url = self.publisher(lambda request: httpx2.Response(500)).connect_url(
-            CLIENT, REDIRECT, "state-1", "challenge-1"
+            CLIENT, REDIRECT, "state-1", "verifier-1"
         )
         query = parse_qs(urlsplit(url).query)
         self.assertEqual(query["code_challenge_method"], ["S256"])
-        self.assertEqual(query["code_challenge"], ["challenge-1"])
+        # The base64url SHA-256 of the verifier, as RFC 7636 asks.
+        self.assertEqual(query["code_challenge"], ["xTYRBLTDt1gS3-rw_3FBVafZ0iNg9bZYBbG8fRPvkEs"])
         self.assertEqual(query["access_type"], ["offline"])
         self.assertIn("youtube.upload", query["scope"][0])
         self.assertEqual(query["redirect_uri"], [REDIRECT])
@@ -81,7 +82,7 @@ class YouTubePublisherTests(unittest.TestCase):
                 },
             )
 
-        channel = self.publisher(handle).complete(CLIENT, REDIRECT, "code-1", "verifier-1")
+        [channel] = self.publisher(handle).complete(CLIENT, REDIRECT, "code-1", "verifier-1")
         self.assertEqual(
             (channel.channel_id, channel.title, channel.refresh_token),
             ("UC123", "Night Clips", "refresh"),
@@ -159,19 +160,19 @@ class YouTubePublisherTests(unittest.TestCase):
                 ]
             )
             publisher = self.publisher(lambda request: next(answers))
-            first = publisher.send_chunk(SESSION, file, 0, 10, 4)
+            first = publisher.send_chunk("token", SESSION, file, 0, 4, 10)
             self.assertEqual(first.received_bytes, 4)
             self.assertEqual(self.requests[0].headers["Content-Range"], "bytes 0-3/10")
-            last = publisher.send_chunk(SESSION, file, 4, 10, 8)
+            last = publisher.send_chunk("token", SESSION, file, 4, 6, 10)
             self.assertEqual(last.video_id, "video-1")
             self.assertEqual(self.requests[1].headers["Content-Range"], "bytes 4-9/10")
 
     def test_resume_reads_progress_and_spots_an_expired_session(self) -> None:
         publisher = self.publisher(lambda request: httpx2.Response(308))
-        self.assertEqual(publisher.resume(SESSION, 10).received_bytes, 0)
+        self.assertEqual(publisher.resume("token", SESSION, 10).received_bytes, 0)
         self.assertEqual(self.requests[0].headers["Content-Range"], "bytes */10")
         with self.assertRaises(SessionExpired):
-            self.publisher(lambda request: httpx2.Response(404)).resume(SESSION, 10)
+            self.publisher(lambda request: httpx2.Response(404)).resume("token", SESSION, 10)
 
     def test_provider_errors_become_queue_decisions(self) -> None:
         metadata = VideoMetadata(title="Heist")

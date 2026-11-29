@@ -100,9 +100,9 @@ All successful responses are 200 unless specified.
 | POST   | `/v1/streamers/{profile_id}/avatar` | Set or reset a custom profile icon                                                  |
 | POST   | `/v1/scans/{scan_id}/streamer`  | Recording attached to a profile, or detached when `profile_id` is null                |
 | GET    | `/v1/live/status`               | Observer, watches, sessions, capture/detector state and capacity                      |
-| GET    | `/v1/publishing/channels`       | Connected YouTube channels, which Google projects are set up, uploads today and the quota reset |
-| POST   | `/v1/publishing/youtube/connect` | Start a YouTube sign-in; returns Google's `url` |
-| POST   | `/v1/publishing/youtube/callback` | Finish it with `code` and `state`; returns the channel |
+| GET    | `/v1/publishing/channels`       | Connected channels on every platform, which apps are set up, posts today and the quota reset |
+| POST   | `/v1/publishing/{youtube,tiktok,meta}/connect` | Start a sign-in; returns the platform's `url` |
+| POST   | `/v1/publishing/{youtube,tiktok,meta}/callback` | Finish it with `code` and `state`; returns `{"channels": [...]}` |
 | POST   | `/v1/publishing/channels/{channel_id}` | Change a channel's defaults or streamer routing |
 | DELETE | `/v1/publishing/channels/{channel_id}` | Revoke and disconnect a channel |
 | GET    | `/v1/clips/{run_id}/publish-draft` | Approved revision, proposed channel, metadata per channel and the credit line |
@@ -496,29 +496,35 @@ Observe provider freshness, recorder lease and actual media progress separately.
 
 ## Publishing
 
-Approved clips are uploaded to connected YouTube channels by a separate `publisher` process that `clipfarm start` supervises. Routes never return a refresh token, an access token, an upload session URL or a client secret. Setup and the Google project are in [service setup](service-setup.md#publish-to-youtube); the design is in [the publishing plan](publishing-plan.md).
+Approved clips are uploaded to connected YouTube channels, TikTok accounts, Facebook Pages and Instagram professional accounts by a separate `publisher` process that `clipfarm start` supervises. Routes never return a refresh token, an access token, an upload session or a client secret. Setup is in [service setup](service-setup.md#publish-to-youtube) (YouTube) and [other platforms](service-setup.md#publish-to-tiktok-instagram-and-facebook); the design is in [the publishing plan](publishing-plan.md).
 
 ### Channels
 
 `GET /v1/publishing/channels` returns:
 
 - `clients`: `{"clipfarm": bool, "own": bool}`, whether ClipFarm's Google project (from `.env`) and the owner's own project (the `youtube` credential group) are set up.
+- `platforms`: `{"tiktok": bool, "meta": bool}`, whether the owner's TikTok and Meta apps (the `tiktok` and `meta` credential groups) are saved.
 - `daily_cap`: uploads allowed per Google project per quota day (`CLIPFARM_PUBLISHING_DAILY_CAP`, default 100).
+- `daily_caps`: posts allowed per quota key per day on each platform: `youtube` (the cap above, per Google project), `tiktok` 15, `instagram` 50 and `facebook` 30 (per account).
 - `resets_at`: the next midnight Pacific time, when YouTube's daily quota resets.
-- `channels`: each with `id`, `provider` (`youtube`), `channel_id`, `title`, `avatar_url`, `client_mode` (`clipfarm` or `own`), `client_key`, `state` (`connected`, `reconnect_required` or `disconnected`), `paused_until` and `pause_reason` (set after YouTube reports its daily limit), `defaults`, `profile_ids` (streamers routed to it), `uploads_today`, `project_uploads_today`, `connected_at`, `checked_at`, `auto_publish_since` (null when auto-publish is off) and `sign_in_expires_at` (when Google ends the sign-in by itself, as it does after 7 days while the OAuth app is in Testing; null when it set no limit).
+- `channels`: each with `id`, `provider` (`youtube`, `tiktok`, `facebook` or `instagram`), `channel_id`, `title`, `avatar_url`, `client_mode` (`clipfarm` or `own`), `client_key`, `state` (`connected`, `reconnect_required` or `disconnected`), `paused_until` and `pause_reason` (set after YouTube reports its daily limit), `defaults`, `profile_ids` (streamers routed to it), `uploads_today`, `project_uploads_today`, `connected_at`, `checked_at`, `auto_publish_since` (null when auto-publish is off) and `sign_in_expires_at` (when Google ends the sign-in by itself, as it does after 7 days while the OAuth app is in Testing; null when it set no limit).
 - `unconfirmed`: up to 20 uploads waiting for the owner to confirm, each with `id`, `run_id`, `title` and `channel_title`.
 
-`POST /v1/publishing/youtube/connect` takes `{"client_mode": "clipfarm" | "own", "redirect_uri": "http://127.0.0.1:<port>/oauth/youtube/callback"}`. The redirect must be plain `http` on a loopback host with exactly that path; anything else is 409. It returns `{"url"}`, Google's sign-in page with PKCE (S256) and a single-use `state`, both expiring after 10 minutes. A mode that is not set up returns 409 with what to do.
+`POST /v1/publishing/{provider}/connect` (`youtube`, `tiktok` or `meta`) takes `{"client_mode": "clipfarm" | "own", "redirect_uri": "http://127.0.0.1:<port>/oauth/<provider>/callback"}`. `client_mode` matters only for YouTube; TikTok and Meta always use the owner's saved app. The redirect must be plain `http` on a loopback host with exactly that path; anything else is 409. It returns `{"url"}`, Google's sign-in page with PKCE (S256) and a single-use `state`, both expiring after 10 minutes. A mode that is not set up returns 409 with what to do.
 
-`POST /v1/publishing/youtube/callback` takes `{"code", "state"}` from Google's redirect. An unknown, used or expired state returns 409. The backend exchanges the code, requires the `youtube.upload` scope and a refresh token, reads the channel with `channels.list?mine=true`, and stores the refresh token encrypted. Connecting a channel again updates the same record.
+`POST /v1/publishing/{provider}/callback` takes `{"code", "state"}` from the platform's redirect and returns `{"channels": [...]}`. An unknown, used or expired state returns 409. Connecting a channel again updates the same record. Per platform:
+
+- **YouTube** requires the `youtube.upload` scope and a refresh token, reads the channel with `channels.list?mine=true` and stores the refresh token encrypted.
+- **TikTok** (Login Kit for Desktop, PKCE with a hex SHA-256 challenge) requires `video.publish`, reads the account with `user/info` and stores the refresh token; TikTok replaces it on every refresh and the new one is saved at once.
+- **Meta** (Facebook Login) exchanges the code for a long-lived user token and connects each Page the owner shared as a `facebook` channel and the Instagram professional account linked to each as an `instagram` channel. Each stores its Page token, which does not expire. A sign-in that shares no Page is refused.
 
 `POST /v1/publishing/channels/{id}` takes any of `auto_publish` (boolean), `defaults` (`{"visibility": "private" | "unlisted" | "public", "description_template", "tags"}`) and `profile_ids`. A streamer routes to one channel: listing it here moves it from any other. `{caption}` (the editor's description of the clip, or its title when the editor was off), `{hashtags}` (the editor's hashtags, at most three), `{title}`, `{creator}` and `{source_url}` in the template are filled in. The default template is `{caption}`, a blank line, then `#Shorts` and `{hashtags}`; `#Shorts` is never repeated from the editor's hashtags.
 
-`DELETE /v1/publishing/channels/{id}` asks Google to revoke the token, deletes the stored copy whatever Google answers, cancels uploads that had not started, marks uploads already in flight `unconfirmed` and removes its routing. The channel's YouTube data goes at once: it stays listed as `disconnected` (its publications refer to it) with the title "Disconnected channel", no avatar and `channel_id` `removed-<id>`. Connecting the same channel again makes a new record.
+`DELETE /v1/publishing/channels/{id}` asks the platform to revoke the token (Google and TikTok; a Meta Page token is removed by the owner in their Facebook settings), deletes the stored copy whatever Google answers, cancels uploads that had not started, marks uploads already in flight `unconfirmed` and removes its routing. The channel's YouTube data goes at once: it stays listed as `disconnected` (its publications refer to it) with the title "Disconnected channel", no avatar and `channel_id` `removed-<id>`. Connecting the same channel again makes a new record.
 
 ### Publications
 
-`GET /v1/clips/{run_id}/publish-draft` returns `revision_id` (the approved revision), `suggested_channel_id` (from routing, or null), `attribution` (the credit line), `drafts` (per connected channel: `channel_id` and `metadata` built from its defaults) and `channel_ids_used` (channels that already have this revision). A clip without an approved revision returns 409.
+`GET /v1/clips/{run_id}/publish-draft` returns `revision_id` (the approved revision), `suggested_channel_id` (from routing, or null), `attribution` (the credit line), `drafts` (per connected channel: `channel_id`, `provider`, `visibility_options` and `metadata` built from its defaults) and `channel_ids_used` (channels that already have this revision). TikTok, Facebook and Instagram drafts use the description as the caption (cut to 2,200 characters), have no tags, and start from `{caption}` and `{hashtags}` without `#Shorts`; Facebook and Instagram are public only, TikTok starts at private ("Only me"). A clip without an approved revision returns 409.
 
 A draft's description is the channel's template followed by the credit line, all editable. Its tags are, in order and without repeats, the channel's default tags, the streamer profile's name and the tags the editor suggested, cleaned (no `#`, `<` or `>`) and cut to YouTube's limits. The editor suggests `tags` and `hashtags` in the same call that chooses the cut, as part of its decision; decisions made before that have none.
 
@@ -535,29 +541,30 @@ It returns `{"queued": [...], "refused": [{"run_id", "reason"}]}`. With one item
 - Only the clip's approved revision can be queued, and the publication keeps that revision's artifact digest, so a later edit never changes what is uploaded.
 - Metadata follows YouTube's limits: title 1-100 characters, description up to 5000, at most 30 tags adding up to 500 characters, no `<` or `>`. Category is Gaming (20) and the video is declared not made for kids.
 - The metadata is uploaded exactly as sent: nothing is added to the description after the owner submits it, as YouTube's developer policies require. The draft places the credit line (`Clip from <creator>'s stream: <original URL>`) in the description for the owner to keep.
+- TikTok, Facebook and Instagram take the description as the caption, up to 2,200 characters; their tags are dropped. The visibility must be one the platform offers: Facebook and Instagram are public only; TikTok maps `private` to "Only me", `unlisted` to friends (or followers) and `public` to everyone, among the options its `creator_info` returns for the account.
 - The same revision goes to the same channel once (a cancelled publication does not count). Sending it to a second channel needs `allow_other_channel: true`, because YouTube's reused-content policy targets networks posting the same clips.
 - Each item's key is `<idempotency_key>:<run_id>:<channel_id>`; repeating a request returns the existing publication.
 - An item's optional `publish_at` (from now up to six months ahead) holds the upload in `queued` until then; it is kept in `scheduled_for`. ClipFarm does the waiting, so it works for unaudited projects too (the upload then still arrives private).
 
 **Auto-publish.** With `auto_publish` on, a channel's publisher queues every clip whose approval came after it was switched on, for streamers routed to that channel, with that channel's draft metadata and the key `auto:<revision_id>`. A revision already sent anywhere, or cancelled by the owner, is never queued again. Switching it off and on again starts from the new time.
 
-A publication has `id`, `run_id`, `revision_id`, `artifact_id`, `channel_id`, `metadata`, `state`, `attempts`, `available_at`, `size_bytes`, `bytes_sent`, `final_chunk_sent`, `video_id`, `applied_privacy`, `private_locked`, `error_code`, `error_message`, `upload_started_at`, `processing_since`, `published_at`, `scheduled_for`, `created_at` and `updated_at`; a clip's list adds `channel_title` and `channel_avatar_url`. `GET /v1/clips` and the gallery add `published` to each clip.
+A publication has `id`, `run_id`, `revision_id`, `artifact_id`, `channel_id`, `metadata`, `state`, `attempts`, `available_at`, `size_bytes`, `bytes_sent`, `final_chunk_sent`, `video_id`, `applied_privacy`, `private_locked`, `error_code`, `error_message`, `upload_started_at`, `processing_since`, `published_at`, `scheduled_for`, `public_url` (the post's own link on TikTok, Facebook or Instagram; TikTok gives one only for public posts once moderation passes), `created_at` and `updated_at`; a clip's list adds `channel_title`, `channel_avatar_url` and `channel_provider`. For an Instagram post, `video_id` becomes the published media's ID. `GET /v1/clips` and the gallery add `published` to each clip.
 
 | State | Meaning |
 |---|---|
 | `queued` | Waiting for the publisher, a connected channel and quota |
-| `uploading` | Sending in 8 MiB chunks over a resumable session; `bytes_sent` shows progress |
-| `processing` | Uploaded; YouTube is processing it. Checked every 30 seconds for up to 2 hours |
+| `uploading` | Sending over a resumable session (YouTube 8 MiB chunks; TikTok 10 MB chunks or the whole file up to 64 MB; Meta the whole file); `bytes_sent` shows progress |
+| `processing` | Uploaded; the platform is processing it. Checked every 30 seconds for up to 2 hours. Facebook Reels are published when the upload finishes; Instagram's container is published from here once it is ready |
 | `published` | Done. `applied_privacy` is what YouTube applied; `private_locked` is true when public or unlisted was asked for and YouTube kept it private, which happens until the Google project passes YouTube's audit |
 | `failed` | Refused for good (metadata, a rejected or duplicate video, a missing file) or unreachable after 10 tries; `error_message` says why |
 | `cancelled` | Called off by the owner, or by disconnecting the channel before the upload started |
-| `unconfirmed` | ClipFarm cannot prove whether a video was made: the session was lost, or the upload failed, after the last bytes were sent, or YouTube still lists no such video after 2 hours. It never uploads a second copy by itself |
+| `unconfirmed` | ClipFarm cannot prove whether a video was made: the session was lost, or the upload failed, after the last bytes were sent, or the platform still lists no such video (or has not published it) after 2 hours. It never uploads a second copy by itself |
 
-`POST /v1/publications/{id}/retry` requeues a `failed` publication as a fresh upload, and is refused while a video may already exist. Each new upload session counts against the day's cap again. Network failures count towards the 10 tries only until a chunk gets through. `/cancel` cancels a `queued` or `failed` one. `/confirm` resolves an `unconfirmed` one after the owner checks the channel: `{"published": true, "video_url": "https://youtube.com/shorts/..."}` records it as published (the link is optional), `{"published": false}` queues a fresh upload. Each returns 409 when the publication has moved on.
+`POST /v1/publications/{id}/retry` requeues a `failed` publication as a fresh upload, and is refused while a video may already exist. Each new upload session counts against the day's cap again. Network failures count towards the 10 tries only until a chunk gets through. `/cancel` cancels a `queued` or `failed` one. `/confirm` resolves an `unconfirmed` one after the owner checks the channel: `{"published": true, "video_url": "..."}` records it as published (the link is optional; a YouTube link gives the video ID, a TikTok, Facebook or Instagram link must be on that site and is kept as `public_url`), `{"published": false}` queues a fresh upload. Each returns 409 when the publication has moved on.
 
 The upload session URL is saved encrypted before any byte is sent. After a crash the publisher asks the session how many bytes it holds and continues. If the session expired before the last chunk was sent, no video exists and a new session starts; if it expired afterwards, the publication becomes `unconfirmed`.
 
-YouTube's daily limit (`quotaExceeded`, `uploadLimitExceeded`) pauses every channel of that Google project until the next Pacific midnight. A new upload also waits while that project's uploads today reach `daily_cap`. A refused or expired sign-in marks the channel `reconnect_required` and its uploads wait.
+YouTube's daily limit (`quotaExceeded`, `uploadLimitExceeded`) pauses every channel of that Google project until the next Pacific midnight; TikTok's `spam_risk_too_many_posts` and Instagram's publishing limit pause that one account. A new upload also waits while its quota key's posts today reach its platform's entry in `daily_caps`. A refused or expired sign-in marks the channel `reconnect_required` and its uploads wait.
 
 Dashboard events: `channel_connected`, `channel_disconnected`, `channel_reconnect_required`, `publishing_quota_reached` (with `resets_at`), `publication_queued`, `publication_published`, `publication_failed` and `publication_unconfirmed`.
 

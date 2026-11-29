@@ -6,6 +6,23 @@ from typing import Literal, Protocol
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 ClientMode = Literal["clipfarm", "own"]
+# Where a clip can go, and which sign-in connects it: one Meta sign-in brings Facebook Pages and the Instagram
+# accounts linked to them.
+Provider = Literal["youtube", "tiktok", "facebook", "instagram"]
+SignInProvider = Literal["youtube", "tiktok", "meta"]
+PROVIDER_LABELS: dict[str, str] = {
+    "youtube": "YouTube",
+    "tiktok": "TikTok",
+    "facebook": "Facebook",
+    "instagram": "Instagram",
+    "meta": "Meta",
+}
+SIGN_IN_FOR: dict[str, SignInProvider] = {
+    "youtube": "youtube",
+    "tiktok": "tiktok",
+    "facebook": "meta",
+    "instagram": "meta",
+}
 Visibility = Literal["private", "unlisted", "public"]
 PublicationState = Literal[
     "queued", "uploading", "processing", "published", "failed", "cancelled", "unconfirmed"
@@ -91,15 +108,19 @@ class ConnectedChannel:
     channel_id: str
     title: str
     avatar_url: str | None
+    # What the runner signs in with later: a refresh token, or a long-lived token for Meta.
     refresh_token: str = field(repr=False)
     # Google limits the sign-in to 7 days while the OAuth app is in Testing; None when it set no limit.
     sign_in_expires_at: datetime | None = None
+    provider: Provider = "youtube"
 
 
 @dataclass(frozen=True)
 class AccessToken:
     value: str = field(repr=False)
     expires_at: datetime
+    # TikTok hands out a new refresh token on every refresh; it replaces the stored one.
+    refresh_token: str | None = field(default=None, repr=False)
 
 
 @dataclass(frozen=True)
@@ -114,10 +135,17 @@ class UploadProgress:
 class VideoStatus:
     processed: bool
     privacy: str
-    # Set when YouTube rejected or failed the upload, in its own words (for example "duplicate").
+    # Set when the platform rejected or failed the upload, in its own words (for example "duplicate").
     failure: str | None = None
-    # False when YouTube lists no such video, for example right after upload or once deleted.
+    # False when the platform lists no such video, for example right after upload or once deleted.
     found: bool = True
+    # The failure said for the owner, when the platform's own words need no translation.
+    failure_message: str | None = None
+    # The published post's own ID when it differs from the upload's (an Instagram container becomes media).
+    video_id: str | None = None
+    url: str | None = None
+    # False while a platform that publishes in a separate step has not done so; None when it does not say.
+    published: bool | None = None
 
 
 class PublishingError(Exception):
@@ -150,29 +178,41 @@ class Unavailable(PublishingError):
     code = "unavailable"
 
 
-class Publisher(Protocol):
-    """One video platform. YouTube is the first; others plug in without changing the queue or Night Studio."""
+class SignIn(Protocol):
+    """How the owner connects accounts on one platform. A sign-in may connect several channels."""
 
     def connect_url(
-        self, client: OAuthClient, redirect_uri: str, state: str, challenge: str
+        self, client: OAuthClient, redirect_uri: str, state: str, verifier: str
     ) -> str: ...
 
     def complete(
         self, client: OAuthClient, redirect_uri: str, code: str, verifier: str
-    ) -> ConnectedChannel: ...
+    ) -> list[ConnectedChannel]: ...
+
+    def check_client(self, client_id: str, client_secret: str) -> None: ...
+
+
+class Publisher(Protocol):
+    """Uploads to one platform. The queue, its crash safety and Night Studio are shared by every platform."""
+
+    label: str
 
     def access_token(self, client: OAuthClient, refresh_token: str) -> AccessToken: ...
 
-    def start_upload(self, token: str, size_bytes: int, metadata: VideoMetadata) -> str: ...
+    def chunk_length(self, start: int, size_bytes: int, preferred: int) -> int:
+        """How many bytes the next request sends, from `start`."""
+        ...
+
+    def start_upload(self, token: str, size_bytes: int, metadata: VideoMetadata) -> str:
+        """Opens an upload session and returns what resumes it, saved before any byte is sent."""
+        ...
 
     def send_chunk(
-        self, session_url: str, file: Path, start: int, size_bytes: int, chunk_bytes: int
+        self, token: str, session: str, file: Path, start: int, length: int, size_bytes: int
     ) -> UploadProgress: ...
 
-    def resume(self, session_url: str, size_bytes: int) -> UploadProgress: ...
+    def resume(self, token: str, session: str, size_bytes: int) -> UploadProgress: ...
 
     def status(self, token: str, video_id: str) -> VideoStatus: ...
 
-    def revoke(self, refresh_token: str) -> None: ...
-
-    def check_client(self, client_id: str, client_secret: str) -> None: ...
+    def revoke(self, client: OAuthClient, refresh_token: str) -> None: ...
