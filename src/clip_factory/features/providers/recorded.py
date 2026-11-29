@@ -1,11 +1,12 @@
 import math
 import re
 from dataclasses import dataclass, field
+from functools import partial
 from urllib.parse import parse_qs, urlsplit
 
 from .contracts import ChannelIdentity, ResolvedMedia
 from .page_image import metadata_image
-from .probe import MetadataProbe, probe_metadata
+from .probe import DEFAULT_SOURCE_QUALITY, MetadataProbe, probe_metadata
 from .twitch import TWITCH_LOGIN, TWITCH_MEDIA_DOMAINS, TWITCH_VOD_CDN_HOSTS
 from .youtube import CHANNEL_ID, HANDLE, VIDEO_ID, YOUTUBE_MEDIA_DOMAINS, select_media
 
@@ -102,8 +103,11 @@ def stream_title(value: object) -> str | None:
     return line[:longest] or None
 
 
-def resolve_recording(url: str, probe: MetadataProbe = probe_metadata) -> RecordedMedia:
+def resolve_recording(
+    url: str, probe: MetadataProbe | None = None, *, max_height: int = DEFAULT_SOURCE_QUALITY
+) -> RecordedMedia:
     canonical = canonical_recording_url(url)
+    probe = probe or partial(probe_metadata, max_height=max_height)
     youtube = canonical.startswith("https://www.youtube.com/")
     video_id = canonical.rsplit("=" if youtube else "/", 1)[-1]
     data = probe(canonical).metadata

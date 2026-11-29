@@ -45,6 +45,7 @@ Current PostgreSQL schema after migrations 001-025. This document is a source of
 | 32 | `032_channel_sign_in_expiry.sql` | When a channel's Google sign-in ends by itself (7 days for an OAuth app in Testing) |
 | 33 | `033_publishing_schedule.sql` | Scheduled uploads and per-channel auto-publish |
 | 34 | `034_clip_archive.sql` | `runs.clip_archived_at`: deleted clips wait in an archive until restored or purged |
+| 35 | `035_scan_source_quality.sql` | `recording_scans.source_quality`: the tallest picture (720, 1080, 1440 or 2160) a scan's picks are fetched at; NULL is 1080 |
 
 ## Ownership
 

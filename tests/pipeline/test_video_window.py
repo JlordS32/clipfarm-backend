@@ -44,13 +44,18 @@ class VideoWindowTests(unittest.TestCase):
         )
         self.media = SimpleNamespace(has_audio=True, duration_ms=30_000)
         self.transfers: list[tuple[Any, ...]] = []
+        self.heights: list[int] = []
+
+        def resolve(url: str, *, max_height: int) -> Any:
+            self.heights.append(max_height)
+            return self.recording
 
         def transfer(*arguments: Any) -> None:
             self.transfers.append(arguments)
             self.destination.write_bytes(b"x" * 100)
 
         for name, replacement in (
-            ("resolve_recording", lambda url: self.recording),
+            ("resolve_recording", resolve),
             ("transfer_window", transfer),
             ("inspect_media", lambda path: self.media),
         ):
@@ -58,8 +63,12 @@ class VideoWindowTests(unittest.TestCase):
             patcher.start()
             self.addCleanup(patcher.stop)
 
-    def fetch(self, start_ms: int, end_ms: int | None, byte_limit: int = 1 << 20) -> Any:
-        request = VideoLinkImport(url=URL, model="m", start_ms=start_ms, end_ms=end_ms)
+    def fetch(
+        self, start_ms: int, end_ms: int | None, byte_limit: int = 1 << 20, max_height: Any = None
+    ) -> Any:
+        request = VideoLinkImport(
+            url=URL, model="m", start_ms=start_ms, end_ms=end_ms, max_height=max_height
+        )
         return window.fetch_video_window(request, self.destination, byte_limit)
 
     def test_a_window_is_fetched_with_its_credit(self) -> None:
@@ -88,6 +97,13 @@ class VideoWindowTests(unittest.TestCase):
         self.media.has_audio, self.media.duration_ms = True, 20_000
         with self.assertRaisesRegex(ValueError, "does not match"):
             self.fetch(60_000, 90_000)
+
+    def test_quality_picks_the_resolution_and_scales_the_byte_limit_by_picture_area(self) -> None:
+        self.fetch(60_000, 90_000)
+        self.fetch(60_000, 90_000, byte_limit=1_000_000, max_height=2160)
+        self.assertEqual(self.heights, [1080, 2160])
+        # A 4K picture has four times the pixels of 1080p, so it may take four times the bytes.
+        self.assertEqual(self.transfers[1][5], 4_000_000)
 
 
 if __name__ == "__main__":

@@ -16,7 +16,7 @@ from clip_factory.features.processing import (
     ClipLayoutPreference,
     NormalizedRectangle,
 )
-from clip_factory.features.providers import canonical_recording_url
+from clip_factory.features.providers import SourceQuality, canonical_recording_url
 
 ScanState = Literal[
     "queued", "scanning", "ready", "no_candidates", "partial", "failed", "cancelled"
@@ -87,6 +87,8 @@ class ScanRequest(BaseModel):
     url: str = Field(min_length=1, max_length=2000)
     model: str = Field(pattern=MODEL_PATTERN)
     name: str | None = Field(default=None, max_length=MAXIMUM_NAME_LENGTH)
+    # None follows the owner's setting when the scan is created.
+    quality: SourceQuality | None = None
 
     @field_validator("url")
     @classmethod

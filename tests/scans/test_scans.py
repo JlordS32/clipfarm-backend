@@ -514,7 +514,18 @@ class RecordingScanTests(unittest.TestCase):
             assert run is not None
             self.assertEqual(run["source_metadata"]["origin"]["scan_id"], scan["id"])
             self.assertEqual(run["source_metadata"]["video_link"]["url"], RECORDING_URL)
+            # The scan was made with no quality chosen, so its clips fetch at the 1080p setting.
+            self.assertEqual(run["source_metadata"]["video_link"]["max_height"], 1080)
         self.assertEqual(self.count("invocations"), 0)
+
+    def test_a_scan_keeps_its_chosen_quality_or_takes_the_setting(self) -> None:
+        service = self.service()
+        service.source_quality = lambda: 1440
+        chosen = service.create(
+            ScanRequest(url=RECORDING_URL, model="gpt-test", quality=2160), "q-1"
+        )
+        default = service.create(ScanRequest(url=RECORDING_URL, model="gpt-test"), "q-2")
+        self.assertEqual((chosen["source_quality"], default["source_quality"]), (2160, 1440))
 
     def test_picks_follow_the_settings_editor_once_it_moved_to_another_source(self) -> None:
         scan = self.scan_all()

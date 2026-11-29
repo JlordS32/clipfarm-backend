@@ -12,6 +12,7 @@ from starlette.responses import FileResponse
 from clip_factory.features.clips import ClipGalleryFilters, ClipReviews
 from clip_factory.features.imports import VideoLinkImport, submit_video_link
 from clip_factory.features.jobs import JobQueue
+from clip_factory.features.providers import DEFAULT_SOURCE_QUALITY, SourceQuality
 from clip_factory.features.storage import FilesystemArtifactStore
 
 DEFAULT_PAGE_SIZE = 50
@@ -80,6 +81,7 @@ def register_routes(
     editorial_runtime: Callable[[], str],
     default_editorial_provider: Callable[[], str],
     default_editor: Callable[[], tuple[str, str, str]],
+    source_quality: Callable[[], SourceQuality] = lambda: DEFAULT_SOURCE_QUALITY,
 ) -> None:
     @app.post("/v1/imports", status_code=202)
     def submit_import(
@@ -89,6 +91,8 @@ def register_routes(
             Header(alias="Idempotency-Key", min_length=1, max_length=MAXIMUM_IDEMPOTENCY_LENGTH),
         ],
     ) -> Any:
+        if request.max_height is None:
+            request = request.model_copy(update={"max_height": source_quality()})
         return public_data(
             submit_video_link(
                 queue,

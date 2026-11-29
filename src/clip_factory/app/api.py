@@ -204,6 +204,7 @@ def create_app(settings: ServiceSettings, database: Database | None = None) -> F
         lambda: effective_settings(db, settings).editorial_runtime,
         lambda: provider_for_runtime(effective_settings(db, settings).editorial_runtime),
         lambda: default_editor(effective_settings(db, settings)),
+        lambda: effective_settings(db, settings).source_quality,
     )
 
     def publish_editorial_check(provider: str) -> None:

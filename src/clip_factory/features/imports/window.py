@@ -3,7 +3,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from clip_factory.features.processing import inspect_media
-from clip_factory.features.providers import resolve_recording
+from clip_factory.features.providers import DEFAULT_SOURCE_QUALITY, resolve_recording
 from clip_factory.infrastructure.cpu import media_threads
 from clip_factory.limits import SOURCE_WINDOW_MAX_MS
 
@@ -144,7 +144,10 @@ def transfer_window(
 def fetch_video_window(
     request: VideoLinkImport, destination: Path, byte_limit: int
 ) -> SourceCredit:
-    recording = resolve_recording(request.url)
+    max_height = request.max_height or DEFAULT_SOURCE_QUALITY
+    recording = resolve_recording(request.url, max_height=max_height)
+    # The byte limit is set for 1080p; a taller picture is allowed the same bytes per pixel.
+    byte_limit = byte_limit * max(1, max_height * max_height) // (DEFAULT_SOURCE_QUALITY**2)
     end_ms = request.end_ms
     if end_ms is None:
         end_ms = min(recording.duration_ms, request.start_ms + SOURCE_WINDOW_MAX_MS)

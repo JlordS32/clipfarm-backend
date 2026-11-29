@@ -11,7 +11,7 @@ from clip_factory.features.editorial import (
     editorial_runtime_for_model,
 )
 from clip_factory.features.jobs import JobQueue
-from clip_factory.features.providers import canonical_recording_url
+from clip_factory.features.providers import SourceQuality, canonical_recording_url
 from clip_factory.limits import SOURCE_WINDOW_MAX_MS
 
 from .submission import pipeline_snapshot
@@ -26,6 +26,8 @@ class VideoLinkImport(BaseModel):
     model: str = Field(pattern=MODEL_PATTERN)
     start_ms: int = Field(default=0, ge=0, le=MAXIMUM_OFFSET_MS)
     end_ms: int | None = Field(default=None, gt=0, le=MAXIMUM_OFFSET_MS)
+    # None follows the owner's setting when the job is submitted.
+    max_height: SourceQuality | None = None
 
     @field_validator("url")
     @classmethod

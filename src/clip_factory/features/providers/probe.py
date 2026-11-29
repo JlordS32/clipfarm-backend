@@ -4,7 +4,7 @@ import sys
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from threading import Event, Thread
-from typing import Any
+from typing import Any, Literal
 
 from .contracts import ProviderError
 
@@ -14,11 +14,19 @@ MAXIMUM_METADATA_BYTES = 8 * 1024 * 1024
 MAXIMUM_ERROR_BYTES = 64 * 1024
 READ_CHUNK_BYTES = 16 * 1024
 PROBE_TERMINATION_SECONDS = 5
-# HDR streams are passed over when an SDR one exists; `=?` also keeps formats that do not say (Twitch).
-MEDIA_FORMAT = (
-    "bestvideo[height<=1080][dynamic_range=?SDR]+bestaudio/best[height<=1080][dynamic_range=?SDR]"
-    "/bestvideo[height<=1080]+bestaudio/best[height<=1080]/best"
-)
+# The tallest picture a recording is fetched at. Clips are 1080x1920, so a taller source keeps a 9:16 crop of
+# 16:9 gameplay sharp (1080p gives it 608 px of width to stretch, 1440p 810, 4K 1215) at the cost of size.
+SourceQuality = Literal[720, 1080, 1440, 2160]
+DEFAULT_SOURCE_QUALITY: SourceQuality = 1080
+
+
+def media_format(max_height: int = DEFAULT_SOURCE_QUALITY) -> str:
+    # HDR streams are passed over when an SDR one exists; `=?` also keeps formats that do not say (Twitch).
+    cap = f"[height<={max_height}]"
+    return (
+        f"bestvideo{cap}[dynamic_range=?SDR]+bestaudio/best{cap}[dynamic_range=?SDR]"
+        f"/bestvideo{cap}+bestaudio/best{cap}/best"
+    )
 
 
 @dataclass(frozen=True)
@@ -30,8 +38,8 @@ class ProbeResult:
 MetadataProbe = Callable[[str], ProbeResult]
 
 
-def probe_metadata(url: str) -> ProbeResult:
-    return _probe(url, ["--no-playlist", "--format", MEDIA_FORMAT])
+def probe_metadata(url: str, max_height: int = DEFAULT_SOURCE_QUALITY) -> ProbeResult:
+    return _probe(url, ["--no-playlist", "--format", media_format(max_height)])
 
 
 def probe_channel_metadata(url: str) -> ProbeResult:

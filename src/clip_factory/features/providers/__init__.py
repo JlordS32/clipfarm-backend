@@ -18,13 +18,14 @@ from .contracts import (
     StreamProvider,
     UnavailableChatSource,
 )
-from .probe import ProbeResult, probe_metadata
+from .probe import DEFAULT_SOURCE_QUALITY, ProbeResult, SourceQuality, probe_metadata
 from .recorded import RecordedMedia, canonical_recording_url, resolve_recording, stream_title
 from .twitch import TwitchCredentials, TwitchProvider, twitch_channel_url
 from .twitch_auth import StoredTwitchCredentials, twitch_checker
 from .youtube import YouTubeProvider, youtube_channel_url
 
 __all__ = [
+    "DEFAULT_SOURCE_QUALITY",
     "ChannelIdentity",
     "ChatAvailability",
     "ChatBatch",
@@ -38,6 +39,7 @@ __all__ = [
     "RecordedMedia",
     "ReplayProgress",
     "ResolvedMedia",
+    "SourceQuality",
     "StoredTwitchCredentials",
     "StreamProvider",
     "TwitchCredentials",

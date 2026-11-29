@@ -8,6 +8,7 @@ from clip_factory.app.components import ComponentConfig, validate_component_conf
 from clip_factory.features.editorial import editorial_runtime_for_model
 from clip_factory.features.jobs import QueuePolicy
 from clip_factory.features.processing import DEFAULT_CLIP_LAYOUT, ClipLayoutPreference
+from clip_factory.features.providers import DEFAULT_SOURCE_QUALITY, SourceQuality
 from clip_factory.features.settings import (
     MAXIMUM_MANUAL_CLIPS,
     MAXIMUM_RUNNING_SCANS,
@@ -48,6 +49,7 @@ class ServiceSettings:
     default_model: str = "gpt-5.6-sol"
     editorial_runtime: str = ComponentConfig().editorial_runtime
     default_clip_layout: ClipLayoutPreference = DEFAULT_CLIP_LAYOUT
+    source_quality: SourceQuality = DEFAULT_SOURCE_QUALITY
     # The OAuth client of the Google Cloud project ClipFarm owns, used by "Connect YouTube" by default.
     youtube_client_id: str = ""
     youtube_client_secret: str = field(default="", repr=False)
@@ -137,6 +139,9 @@ class ServiceSettings:
             editorial_runtime=os.getenv("CLIPFARM_EDITORIAL_RUNTIME", defaults.editorial_runtime),
             default_clip_layout=TypeAdapter(ClipLayoutPreference).validate_python(
                 os.getenv("CLIPFARM_DEFAULT_CLIP_LAYOUT", defaults.default_clip_layout)
+            ),
+            source_quality=TypeAdapter(SourceQuality).validate_python(
+                int(os.getenv("CLIPFARM_SOURCE_QUALITY", str(defaults.source_quality)))
             ),
             youtube_client_id=os.getenv("CLIPFARM_YOUTUBE_CLIENT_ID", "").strip(),
             youtube_client_secret=os.getenv("CLIPFARM_YOUTUBE_CLIENT_SECRET", "").strip(),

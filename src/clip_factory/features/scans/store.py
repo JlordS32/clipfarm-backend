@@ -67,8 +67,8 @@ class ScanStore:
         with self.db.connection() as connection:
             inserted = connection.execute(
                 "INSERT INTO recording_scans(id,idempotency_key,url,model,name,detector,"
-                "max_candidates) VALUES(%s,%s,%s,%s,%s,%s,%s) ON CONFLICT(idempotency_key) DO NOTHING "
-                "RETURNING id",
+                "max_candidates,source_quality) VALUES(%s,%s,%s,%s,%s,%s,%s,%s) "
+                "ON CONFLICT(idempotency_key) DO NOTHING RETURNING id",
                 (
                     str(uuid4()),
                     key,
@@ -77,6 +77,7 @@ class ScanStore:
                     request.name,
                     Jsonb(detector),
                     max_candidates,
+                    request.quality,
                 ),
             ).fetchone()
             scan = connection.execute(
@@ -601,7 +602,8 @@ class ScanStore:
                 (scan_id, candidate_ids),
             )
             return connection.execute(
-                "SELECT c.*,s.url,COALESCE(c.picked_model,s.model) AS model,r.deleted_at AS run_deleted_at "
+                "SELECT c.*,s.url,s.source_quality,COALESCE(c.picked_model,s.model) AS model,"
+                "r.deleted_at AS run_deleted_at "
                 "FROM scan_candidates c JOIN recording_scans s ON s.id=c.scan_id "
                 "LEFT JOIN runs r ON r.id=c.run_id "
                 "WHERE c.scan_id=%s AND c.id=ANY(%s) ORDER BY c.id",
@@ -630,7 +632,7 @@ class ScanStore:
     def waiting_picks(self, limit: int) -> list[Row]:
         with self.db.connection() as connection:
             return connection.execute(
-                "SELECT c.*,s.url,COALESCE(c.picked_model,s.model) AS model "
+                "SELECT c.*,s.url,s.source_quality,COALESCE(c.picked_model,s.model) AS model "
                 "FROM scan_candidates c JOIN recording_scans s "
                 "ON s.id=c.scan_id WHERE s.deleted_at IS NULL AND c.state='requested' "
                 "ORDER BY c.picked_at,c.id LIMIT %s",

@@ -7,7 +7,11 @@ from clip_factory.features.editorial import editorial_runtime_for_model
 from clip_factory.features.imports import VideoLinkImport, submit_video_link
 from clip_factory.features.jobs import JobQueue, QueueCapacityReached
 from clip_factory.features.processing import ClipLayoutPreference, NormalizedRectangle
-from clip_factory.features.providers import resolve_recording
+from clip_factory.features.providers import (
+    DEFAULT_SOURCE_QUALITY,
+    SourceQuality,
+    resolve_recording,
+)
 from clip_factory.features.providers.page_image import page_image, public_image
 from clip_factory.infrastructure.logging import log_event
 
@@ -31,6 +35,7 @@ class ScanService:
         ranker_id: str,
         editorial_runtime: Callable[[], str],
         default_model: Callable[[], str] | None = None,
+        source_quality: Callable[[], SourceQuality] = lambda: DEFAULT_SOURCE_QUALITY,
         policy: ScanPolicy | None = None,
     ) -> None:
         self.store = store
@@ -40,6 +45,7 @@ class ScanService:
         self.ranker_id = ranker_id
         self.editorial_runtime = editorial_runtime
         self.default_model = default_model
+        self.source_quality = source_quality
         self.policy = policy or ScanPolicy()
         # Recordings whose page had no still, and when to ask the page again.
         self._poster_retry_at: dict[str, float] = {}
@@ -48,6 +54,8 @@ class ScanService:
         if not key.strip():
             raise ValueError("An idempotency key is required")
         editorial_runtime_for_model(request.model, self.editorial_runtime())
+        if request.quality is None:
+            request = request.model_copy(update={"quality": self.source_quality()})
         return self.store.create(request, key, self.max_candidates(), self.policy.descriptor())
 
     def poster(self, scan_id: str) -> str:
@@ -178,6 +186,8 @@ class ScanService:
                 model=self._pick_model(candidate["model"]),
                 start_ms=candidate["start_ms"],
                 end_ms=candidate["end_ms"],
+                # Scans made before the setting existed have none and fetch at the default.
+                max_height=candidate.get("source_quality") or DEFAULT_SOURCE_QUALITY,
             )
             run = submit_video_link(
                 self.queue,
