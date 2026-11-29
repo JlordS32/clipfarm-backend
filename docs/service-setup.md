@@ -170,7 +170,7 @@ The policy expires terminal unapproved run artifacts after seven days. Active ru
 Approved clips can be uploaded to YouTube channels from Night Studio. Uploading always needs the channel owner's Google sign-in; an API key cannot upload. There are two ways to sign in:
 
 - **ClipFarm's Google project (default).** Whoever runs this install sets `CLIPFARM_YOUTUBE_CLIENT_ID` and `CLIPFARM_YOUTUBE_CLIENT_SECRET` to a Desktop OAuth client of a Google Cloud project they own. Every channel connected this way shares that project's daily upload quota.
-- **Your own Google project.** A power user creates their own project and saves its client ID and secret in Night Studio, Settings, Keys, "Your Google project". Their channels get their own quota.
+- **Your own Google project.** A power user creates their own project and saves its client ID and secret in Night Studio under Settings, Publishing, "Your Google project". Their channels get their own quota.
 
 Until a project passes YouTube's API compliance audit, YouTube sets every video it uploads to private, whatever visibility was chosen. You can make a video public afterwards in YouTube Studio. Night Studio marks these as kept private by YouTube. While the OAuth app is in Testing, only Google accounts listed as test users can sign in, Google shows an "unverified app" warning, and each sign-in expires after 7 days, so the channel needs reconnecting weekly until the app is verified.
 
@@ -181,7 +181,7 @@ To create a project and client:
 3. Configure the OAuth consent screen: user type External, publishing status Testing, and add the scopes `https://www.googleapis.com/auth/youtube.upload` and `https://www.googleapis.com/auth/youtube.readonly`.
 4. Add each Google account that will connect a channel as a test user.
 5. Create an OAuth client ID of type **Desktop app**. Copy its client ID and client secret.
-6. Put them in `.env` (ClipFarm's project) or in Settings, Keys (your own project).
+6. Put them in `.env` (ClipFarm's project) or in Settings, Publishing, "Your Google project" (your own project).
 7. For your own project, set the OAuth consent screen's publishing status to **In production**. Your own use needs no verification: click past Google's "unverified app" warning when you connect. In Testing, every sign-in expires after 7 days.
 
 Night Studio receives Google's answer on its own address (`http://127.0.0.1:<port>/oauth/youtube/callback`); a Desktop client accepts any loopback port, so nothing else needs registering.
