@@ -2,6 +2,10 @@
 
 ClipFarm turns long streams and recordings into short vertical clips. It finds the moments worth keeping, cuts and captions them, and waits for you to approve each one. Everything runs on your own computer.
 
+[![ClipFarm trailer: a live stream is recorded at 3 AM, cut into a captioned clip, approved and uploaded](docs/images/clipfarm-trailer.webp)](docs/images/clipfarm-trailer.mp4)
+
+[Watch the trailer with sound](docs/images/clipfarm-trailer.mp4) (48 seconds). The live watching and upload screens are the real app with sample data. Stream footage is from the Kai Cenat Live channel on YouTube. Kai Cenat is not affiliated with ClipFarm and does not endorse it. The footage is not covered by this repository's MIT licence.
+
 ![Reviewing a finished clip in Night Studio](docs/images/clip-review.png)
 
 This repository is the backend. [Night Studio](https://github.com/JlordS32/clipfarm-night-studio) is the web app shown above, with demo data.
@@ -14,7 +18,7 @@ This repository is the backend. [Night Studio](https://github.com/JlordS32/clipf
 - Watches live channels and records only what your rules allow.
 - Queues approved clips for YouTube, TikTok, Instagram and Facebook, using developer apps you register.
 
-It is an early project built for one owner on one Windows machine. Publishing has only been tested against stand-in services, and live watching has had only short checks. [Current status](docs/project-status.md) lists what works and what does not.
+It is an early project built for one owner on one Windows machine. One real clip has been uploaded to YouTube so far. The other platforms have only been tested against stand-in services, and live watching has had only short checks. [Current status](docs/project-status.md) lists what works and what does not.
 
 ## Use it responsibly
 

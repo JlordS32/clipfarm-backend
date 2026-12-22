@@ -47,6 +47,7 @@ dist/
 *.sqlite3
 *.db
 *.mp4
+!/docs/images/clipfarm-trailer.mp4
 *.mov
 *.mkv
 *.webm
