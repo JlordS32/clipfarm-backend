@@ -22,7 +22,7 @@ Get permission from the creator before you clip or repost their stream, and foll
 
 ## Install on Windows
 
-You need 64-bit Windows 10 or 11, about 5 GB of free disk space and no administrator rights.
+You need 64-bit Windows 10 or 11, about 5 GB of free disk space and Microsoft's Visual C++ runtime, which most PCs already have. The installer tells you if it is missing. Nothing else needs administrator rights.
 
 1. [Download ClipFarm](https://github.com/JlordS32/clipfarm-backend/archive/refs/heads/main.zip) and extract it to a folder you will keep, such as `Documents\ClipFarm`.
 2. Double-click `install.cmd`. It downloads everything ClipFarm needs, including Night Studio and its own database.

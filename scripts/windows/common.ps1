@@ -12,7 +12,7 @@ $LogRoot = Join-Path $DataRoot 'logs'
 
 $ApiPort = 8000
 $NightStudioPort = 4173
-$DatabasePort = 54329
+$DatabasePort = 47329
 $DatabaseName = 'clipfarm'
 
 $NodeRoot = Join-Path $ToolRoot 'node'
@@ -72,12 +72,33 @@ function Start-Database {
     }
     $log = Join-Path $LogRoot 'postgres.log'
     if ((Invoke-PgCtl "start -w -D `"$DatabaseFiles`" -l `"$log`" -o `"-p $DatabasePort`"") -ne 0) {
-        throw "The database did not start. See $log."
+        throw "The database did not start on port $DatabasePort. See $log."
     }
 }
 
 function Stop-Database {
     $null = Invoke-PgCtl "stop -w -m fast -D `"$DatabaseFiles`""
+}
+
+function Enter-SingleRun {
+    $mutex = New-Object Threading.Mutex($false, 'Local\ClipFarm')
+    try {
+        $free = $mutex.WaitOne(0)
+    } catch [Threading.AbandonedMutexException] {
+        $free = $true
+    }
+    if (-not $free) {
+        throw 'ClipFarm is already starting, running or being installed in another window.'
+    }
+    return $mutex
+}
+
+function Stop-Leftovers {
+    if (Get-ClipFarmProcess) { throw 'ClipFarm is still running. Close it, then try again.' }
+    Get-NightStudioProcess | Stop-Process -Force
+    if ((Test-Path -LiteralPath $PgCtl) -and (Test-Path -LiteralPath (Join-Path $DatabaseFiles 'PG_VERSION'))) {
+        if ((Invoke-PgCtl "status -D `"$DatabaseFiles`"") -eq 0) { Stop-Database }
+    }
 }
 
 function Add-ToolsToPath {

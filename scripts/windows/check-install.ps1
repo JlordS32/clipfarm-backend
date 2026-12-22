@@ -64,6 +64,18 @@ function Assert-Clip {
     if ($run.state -ne 'succeeded' -or $clips.Count -eq 0) { throw 'No clip was made.' }
 }
 
+function Assert-SecondStartRefused {
+    powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'start.ps1') -NoBrowser
+    if ($LASTEXITCODE -eq 0) { throw 'A second start was not refused.' }
+    if (-not (Get-NightStudioProcess) -or -not (Test-Port $DatabasePort)) { throw 'A second start broke the first.' }
+    Write-Host 'A second start leaves the first one running.'
+}
+
+function Show-Size([string]$Path) {
+    $bytes = (Get-ChildItem -LiteralPath $Path -Recurse -Force -File | Measure-Object -Property Length -Sum).Sum
+    Write-Host ('{0}: {1:N1} GB' -f $Path, ($bytes / 1GB))
+}
+
 function Assert-Stopped {
     Get-ClipFarmProcess | Stop-Process -Force
     $null = Wait-Until { -not (Get-NightStudioProcess) } 'Night Studio kept running.' 1
@@ -75,5 +87,10 @@ $null = Wait-Until {
     try { (Invoke-RestMethod "http://127.0.0.1:$ApiPort/health/ready" -UseBasicParsing).status -eq 'ready' } catch { $false }
 } 'ClipFarm did not start.' 3
 Assert-NightStudio
+Assert-SecondStartRefused
 Assert-Clip
 Assert-Stopped
+Show-Size $DataRoot
+Show-Size (Join-Path $env:LOCALAPPDATA 'uv')
+Show-Size (Join-Path $env:APPDATA 'uv')
+Show-Size (Join-Path $env:USERPROFILE '.cache\huggingface')

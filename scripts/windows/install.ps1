@@ -1,11 +1,10 @@
-param([string]$NightStudioRef = 'main')
-
 . (Join-Path $PSScriptRoot 'common.ps1')
 
 $ProgressPreference = 'SilentlyContinue'
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 
 $PythonVersion = '3.12.10'
+$NightStudioCommit = '669389ae3aebae400e3a8e47c5e4fb6a954aa5f5'
 $Tar = Join-Path $env:SystemRoot 'System32\tar.exe'
 $VisualCppUrl = 'https://aka.ms/vs/17/release/vc_redist.x64.exe'
 
@@ -99,9 +98,6 @@ function Install-Tool([hashtable]$Tool) {
 function Assert-Computer {
     if (-not [Environment]::Is64BitOperatingSystem) { throw 'ClipFarm needs 64-bit Windows.' }
     if (-not (Test-Path -LiteralPath $Tar)) { throw 'ClipFarm needs Windows 10 version 1803 or newer.' }
-    if ((Get-NightStudioProcess) -or (Get-ClipFarmProcess)) {
-        throw 'ClipFarm is running. Press Ctrl+C in its window, then run the installer again.'
-    }
     foreach ($library in 'msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll') {
         if (-not (Test-Path -LiteralPath (Join-Path $env:SystemRoot "System32\$library"))) {
             throw "Install Microsoft's Visual C++ runtime from $VisualCppUrl, then run the installer again."
@@ -121,6 +117,9 @@ function Initialize-Settings {
     if (Test-Path -LiteralPath $SettingsFile) {
         Write-Host "Keeping your settings in $SettingsFile."
         return
+    }
+    if (Test-Path -LiteralPath (Join-Path $DatabaseFiles 'PG_VERSION')) {
+        throw "Your database is in $DatabaseFiles, but its password file $SettingsFile is missing. Restore that file first."
     }
     $lines = @(
         "CLIPFARM_DATABASE_URL=postgresql://clipfarm:$(New-Secret)@127.0.0.1:$DatabasePort/$DatabaseName",
@@ -162,7 +161,7 @@ function Install-NightStudio {
     Remove-Folder $scratch
     $null = New-Item -ItemType Directory -Path $scratch -Force
     $archive = Join-Path $scratch 'download.zip'
-    Get-Download "https://codeload.github.com/JlordS32/clipfarm-night-studio/zip/$NightStudioRef" $archive
+    Get-Download "https://codeload.github.com/JlordS32/clipfarm-night-studio/zip/$NightStudioCommit" $archive
     $unpacked = Join-Path $scratch 'files'
     Expand-Download $archive $unpacked
     $source = (Get-ChildItem -LiteralPath $unpacked -Directory | Select-Object -First 1).FullName
@@ -192,8 +191,11 @@ function Initialize-Schema {
     }
 }
 
+$singleRun = $null
 try {
     Assert-Computer
+    $singleRun = Enter-SingleRun
+    Stop-Leftovers
     foreach ($folder in $ToolRoot, $LogRoot) { $null = New-Item -ItemType Directory -Path $folder -Force }
 
     Write-Step 'Getting the tools ClipFarm needs'
@@ -219,4 +221,6 @@ try {
     Write-Host "The install stopped: $($_.Exception.Message)" -ForegroundColor Red
     Write-Host 'It is safe to run the installer again.'
     exit 1
+} finally {
+    if ($singleRun) { $singleRun.ReleaseMutex() }
 }

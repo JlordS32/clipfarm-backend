@@ -9,8 +9,7 @@ function Assert-Ready {
     foreach ($file in $SettingsFile, $ClipFarm, $Node, $PgCtl, (Join-Path $NightStudio 'dist\index.html')) {
         if (-not (Test-Path -LiteralPath $file)) { throw 'ClipFarm is not installed yet. Run install.cmd first.' }
     }
-    if (Get-ClipFarmProcess) { throw 'ClipFarm is already running in another window.' }
-    Get-NightStudioProcess | Stop-Process -Force
+    Stop-Leftovers
     if (Test-Port $ApiPort) { throw "Another program is using port $ApiPort. Close it, then try again." }
 }
 
@@ -56,15 +55,18 @@ function Show-SignIn([string]$Code) {
     Write-Host "ClipFarm is running at $NightStudioUrl" -ForegroundColor Green
     Write-Host "Sign-in code: $Code" -ForegroundColor Green
     Write-Host $hint
+    Write-Host 'The code works once. To sign in again, restart ClipFarm.'
     Write-Host 'Keep this window open. Press Ctrl+C here to stop ClipFarm.'
     Write-Host ''
 }
 
+$singleRun = $null
 $studio = $null
 $api = $null
 $databaseStarted = $false
 $failed = $false
 try {
+    $singleRun = Enter-SingleRun
     Assert-Ready
     Add-ToolsToPath
     $env:CLIPFARM_API_TOKEN = Read-Setting 'CLIPFARM_API_TOKEN'
@@ -78,6 +80,7 @@ try {
     Show-SignIn $studio.Code
     if (-not $NoBrowser) { Start-Process $NightStudioUrl }
     while (-not $api.HasExited) { Start-Sleep -Milliseconds 500 }
+    throw 'ClipFarm stopped unexpectedly. The reason is shown above.'
 } catch {
     Write-Host ''
     Write-Host $_.Exception.Message -ForegroundColor Red
@@ -86,5 +89,6 @@ try {
     if ($api -and -not $api.WaitForExit(20000)) { $api.Kill() }
     if ($studio -and -not $studio.Process.HasExited) { $studio.Process.Kill() }
     if ($databaseStarted) { Stop-Database }
+    if ($singleRun) { $singleRun.ReleaseMutex() }
 }
 if ($failed) { exit 1 }
