@@ -18,7 +18,7 @@ This repository is the backend. [Night Studio](https://github.com/JlordS32/clipf
 - Watches live channels and records only what your rules allow.
 - Queues approved clips for YouTube, TikTok, Instagram and Facebook, using developer apps you register.
 
-It is an early project built for one owner on one Windows machine. One real clip has been uploaded to YouTube so far. The other platforms have only been tested against stand-in services, and live watching has had only short checks. YouTube keeps uploads private until the Google project behind them passes its audit. [Current status](docs/project-status.md) lists what works and what does not.
+It is an early project built for one owner on one Windows machine. One real clip has been uploaded to YouTube so far. The other platforms have only been tested against stand-in services, and live watching has had only short checks. [Current status](docs/project-status.md) lists what works and what does not.
 
 ## Use it responsibly
 

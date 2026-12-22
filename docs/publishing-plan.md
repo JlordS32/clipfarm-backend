@@ -158,6 +158,8 @@ Defaults chosen for the open questions below, until the owner decides otherwise:
 - An approved clip uploaded, processed and published. Requested public, it came back private (`private_locked`), as expected before the audit. The owner then made it public by hand in YouTube Studio.
 - The Cloud console shows 100 video uploads a day for the project, shared by every connected channel (both channels showed the same count). This matches the default upload bucket, separate from the 10,000 daily units.
 
+Correction, 23 December 2026: Google's [revision history](https://developers.google.com/youtube/data/revision_history) says uploads from unaudited projects stopped being forced to private on 2 November 2026, before this upload. The audit therefore does not explain the private result, and a channel setting is a possible cause. Statements elsewhere in this plan that every unaudited upload arrives private are out of date.
+
 Phase 0 is complete.
 
 ### Scaling decision
