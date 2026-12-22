@@ -1,8 +1,24 @@
 # ClipFarm
 
-A local-first prototype for turning saved streamer footage into reviewable vertical clips.
+ClipFarm turns long streams and recordings into short vertical clips. It finds the moments worth keeping, cuts and captions them, and waits for you to approve each one. Everything runs on your own computer.
 
-This guide covers Windows/PowerShell setup and daily development. Project status, plans and repository references are in the [docs index](docs/README.md).
+![Reviewing a finished clip in Night Studio](docs/images/clip-review.png)
+
+This repository is the backend. [Night Studio](https://github.com/JlordS32/clipfarm-night-studio) is the web app shown above, with demo data.
+
+## What it does
+
+- Scans a YouTube recording or Twitch VOD and ranks moments by loudness, YouTube's "Most replayed" graph and chat activity.
+- Renders 1080x1920 clips with word-by-word captions, built-in layouts for webcam and gameplay, and layouts you design yourself.
+- Can ask Codex, Claude Code or a model API to choose the cut and write the title. This is off by default, and clips render without it.
+- Watches live channels and records only what your rules allow.
+- Queues approved clips for YouTube, TikTok, Instagram and Facebook, using developer apps you register.
+
+It is an early project built for one owner on one Windows machine. Publishing has only been tested against stand-in services, and live watching has had only short checks. [Current status](docs/project-status.md) lists what works and what does not.
+
+## Use it responsibly
+
+Get permission from the creator before you clip or repost their stream, and follow the terms of each platform and model provider you connect. ClipFarm credits and links the source, but it cannot give you the rights to it.
 
 ## Setup
 
@@ -10,7 +26,7 @@ Use the same Git commit and dependency lock when reproducing a run. `pyproject.t
 
 ### Prerequisites
 
-The current development target is Windows with PowerShell. These versions were exercised locally:
+The current development target is Windows with PowerShell. The test suite, API and workers also run on Linux, but only Windows gets regular use. These versions were exercised locally:
 
 | Tool               | Tested version    | Purpose                                                        |
 | ------------------ | ----------------- | -------------------------------------------------------------- |
@@ -57,7 +73,7 @@ mypy
 python -m unittest discover -s tests -v
 ```
 
-The tests include real FFmpeg rendering and decoding, alongside stubbed editorial orchestration. They do not call the model service or require account credentials. PostgreSQL integration tests run when their test connection variables are supplied; otherwise they skip. P0/P2's broader editorial and isolation acceptance gates remain open even when these checks pass.
+The tests include real FFmpeg rendering and decoding, alongside stubbed editorial orchestration. They do not call the model service or require account credentials. PostgreSQL integration tests run when `CLIPFARM_TEST_DATABASE_URL` points to a disposable database; otherwise they skip.
 
 ## Run with your own recording
 
@@ -79,19 +95,25 @@ clipfarm offline recording.mp4 --creator creator --source-url https://example.co
 
 The model name is an explicit example tested with the development account, not a promise of availability on another account. Use an account-available model. The prototype accepts source recordings up to 120 seconds and may return reject or needs_review instead of rendering a clip. It does not upload results.
 
-## Optional local service
+## Run the full app
 
-The saved-recording service adds a PostgreSQL queue, separate workers and a private local API. Provision a native PostgreSQL server or supply an existing development connection, then follow the [service setup guide](docs/service-setup.md) for environment variables and worker/API setup. The synchronous `clipfarm` commands above remain available without a database.
-
-After activation and database configuration:
+The full app adds a PostgreSQL queue, separate workers and a private local API, which Night Studio needs. Install PostgreSQL, copy `.env.example` to `.env`, fill in the two values, then follow the [service setup guide](docs/service-setup.md). `clipfarm offline` keeps working without a database.
 
 ```powershell
 clipfarm migrate
+clipfarm start
+```
+
+`clipfarm start` runs the API, scanner, worker and publisher together. With it running, set up [Night Studio](https://github.com/JlordS32/clipfarm-night-studio) and open it in your browser.
+
+To queue a file from a second terminal instead:
+
+```powershell
 clipfarm submit recording.mp4 --creator creator --source-url https://example.com/broadcast --model gpt-5.6-sol --key recording-001
 clipfarm status
 ```
 
-Run the worker in a separate configured terminal. Submission queues work; it does not produce a clip by itself. Real editorial work is disabled by default while remaining quality and operational acceptance checks remain open. This increment does not start live capture or deploy an unattended service.
+Submission queues work; the worker does it. AI editing is off until you turn it on.
 
 ## Dependency updates and reproducibility
 
@@ -112,3 +134,11 @@ Do not manually edit `uv.lock`, install ad hoc dependencies into the project env
 For analysis of saved reports or explicitly bounded evaluation runs, follow the [evaluation setup guide](docs/evaluation-guide.md). Syncing the lock also installs the headless CPU framing dependency and its bundled classifier.
 
 For local live observation and capture, follow the [live setup guide](docs/live-service.md).
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Report security problems privately, as described in [SECURITY.md](SECURITY.md).
+
+## License
+
+[MIT](LICENSE). Code, fonts and models from others are listed in [third-party notices](THIRD_PARTY_NOTICES.md).

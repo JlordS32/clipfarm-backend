@@ -5,7 +5,7 @@
 
 Date: 21 November 2026, Australia/Sydney. Scope: bounded saved-source P0-P4 engineering checks.
 
-The [native processing recovery tests](../../../tests/test_native_processing_recovery.py) interrupt real FFmpeg encoding and cached small Whisper CPU inference through the existing `worker_once`, `StageProcess`, stage bootstrap, Windows Job Objects and PostgreSQL queue. The [private fixture](../../../tests/native_stage_fixture.py) substitutes only the stage entry orchestration in generated test subprocesses. Production modules are unchanged by these tests.
+The [native processing recovery tests](../../../tests/worker/test_native_processing_recovery.py) interrupt real FFmpeg encoding and cached small Whisper CPU inference through the existing `worker_once`, `StageProcess`, stage bootstrap, Windows Job Objects and PostgreSQL queue. The [private fixture](../../../tests/worker/native_stage_fixture.py) substitutes only the stage entry orchestration in generated test subprocesses. Production modules are unchanged by these tests.
 
 ## What the checkpoints establish
 
