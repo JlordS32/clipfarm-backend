@@ -20,7 +20,19 @@ It is an early project built for one owner on one Windows machine. Publishing ha
 
 Get permission from the creator before you clip or repost their stream, and follow the terms of each platform and model provider you connect. ClipFarm credits and links the source, but it cannot give you the rights to it.
 
-## Setup
+## Install on Windows
+
+You need 64-bit Windows 10 or 11, about 3 GB of free disk space plus room for your clips, and Microsoft's Visual C++ runtime, which most PCs already have. The installer tells you if it is missing. Nothing else needs administrator rights.
+
+1. [Download ClipFarm](https://github.com/JlordS32/clipfarm-backend/archive/refs/heads/main.zip) and extract it to a folder you will keep, such as `Documents\ClipFarm`.
+2. Double-click `install.cmd`. It downloads everything ClipFarm needs, including Night Studio and its own database.
+3. Double-click `start.cmd`. Your browser opens Night Studio, and the sign-in code is already copied for you to paste.
+
+Windows may warn that the files came from the internet. The scripts are plain text in [`scripts/windows`](scripts/windows), so you can read them first.
+
+Keep the `start.cmd` window open while you use ClipFarm, and press Ctrl+C in it to stop. Your clips, settings and database stay in `%LOCALAPPDATA%\ClipFarm`. The [Windows install guide](docs/windows-install.md) covers updating, removing and fixing problems.
+
+## Setup for development
 
 Use the same Git commit and dependency lock when reproducing a run. `pyproject.toml` is the single editable dependency declaration; generated `uv.lock` records the exact resolved Python dependencies. Both are committed. There are no separately maintained requirements files.
 
@@ -97,7 +109,7 @@ The model name is an explicit example tested with the development account, not a
 
 ## Run the full app
 
-The full app adds a PostgreSQL queue, separate workers and a private local API, which Night Studio needs. Install PostgreSQL, copy `.env.example` to `.env`, fill in the two values, then follow the [service setup guide](docs/service-setup.md). `clipfarm offline` keeps working without a database.
+The Windows installer above sets all of this up. To do it by hand, the full app adds a PostgreSQL queue, separate workers and a private local API, which Night Studio needs. Install PostgreSQL, copy `.env.example` to `.env`, fill in the two values, then follow the [service setup guide](docs/service-setup.md). `clipfarm offline` keeps working without a database.
 
 ```powershell
 clipfarm migrate

@@ -10,6 +10,7 @@ Active documentation describes the current local backend. The Night Studio front
 | [API reference](api.md) | All HTTP routes, payloads, responses, errors and pagination |
 | [Database schema](schema.md) | Tables, ownership, allowed values, invariants and migration rules |
 | [Service setup](service-setup.md) | PostgreSQL, workers, API configuration, recovery and retention commands |
+| [Windows install](windows-install.md) | What the installer sets up, where files live, updating, removing and fixing problems |
 | [Live setup](live-service.md) | Watch configuration, observer/coordinator/recorder/moment processes and rolling buffer |
 | [Watch example](live-watch.example.json) | Sanitized channel configuration |
 | [Production setup (draft)](setup.md) | Proposed hosts, editorial CLIs, PostgreSQL, backups and network access for running beyond a development machine |
