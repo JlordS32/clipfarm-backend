@@ -22,9 +22,12 @@ DEFAULT_SOURCE_QUALITY: SourceQuality = 1080
 
 def media_format(max_height: int = DEFAULT_SOURCE_QUALITY) -> str:
     # HDR streams are passed over when an SDR one exists; `=?` also keeps formats that do not say (Twitch).
+    # HLS comes first because YouTube can answer 403 on its direct media links partway through a recording.
     cap = f"[height<={max_height}]"
+    hls = "[protocol*=m3u8]"
     return (
-        f"bestvideo{cap}[dynamic_range=?SDR]+bestaudio/best{cap}[dynamic_range=?SDR]"
+        f"bestvideo{cap}{hls}[dynamic_range=?SDR]+bestaudio{hls}/best{cap}{hls}[dynamic_range=?SDR]"
+        f"/bestvideo{cap}[dynamic_range=?SDR]+bestaudio/best{cap}[dynamic_range=?SDR]"
         f"/bestvideo{cap}+bestaudio/best{cap}/best"
     )
 

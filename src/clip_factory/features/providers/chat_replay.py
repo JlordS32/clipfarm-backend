@@ -43,7 +43,10 @@ class ChatReplayFetcher(Protocol):
 
 
 def _replay_files(destination: Path) -> list[Path]:
-    return sorted(destination.glob("chat*.live_chat.json*"))
+    # yt-dlp deletes each fragment file once it is merged, so one can vanish between listing and reading it.
+    return sorted(
+        path for path in destination.glob("chat*.live_chat.json*") if "-Frag" not in path.name
+    )
 
 
 def replay_offset_ms(destination: Path) -> int | None:

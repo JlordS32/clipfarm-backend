@@ -4,6 +4,8 @@ import unittest
 from datetime import UTC, datetime
 from unittest.mock import patch
 
+from yt_dlp import YoutubeDL
+
 from clip_factory.features.providers import (
     ProbeResult,
     ProviderError,
@@ -14,10 +16,61 @@ from clip_factory.features.providers import (
     twitch_channel_url,
     youtube_channel_url,
 )
+from clip_factory.features.providers.probe import media_format
 
 CHANNEL = "UC" + "a" * 22
 VIDEO = "abcdefghijk"
 PLAYBACK = "https://manifest.googlevideo.com/live.m3u8?signature=private"
+
+
+def offered(name: str, protocol: str, kind: str, height: int = 1080) -> dict[str, object]:
+    codecs = {
+        "video": ("avc1", "none"),
+        "audio": ("none", "mp4a"),
+        "both": ("avc1", "mp4a"),
+    }[kind]
+    return {
+        "format_id": name,
+        "protocol": protocol,
+        "url": f"https://media.googlevideo.com/{name}",
+        "ext": "m4a" if kind == "audio" else "mp4",
+        "vcodec": codecs[0],
+        "acodec": codecs[1],
+        "height": None if kind == "audio" else height,
+    }
+
+
+def chosen_format(*formats: dict[str, object], max_height: int = 1080) -> str:
+    options = {"quiet": True, "simulate": True, "format": media_format(max_height)}
+    with YoutubeDL(options) as downloader:
+        details = {"id": VIDEO, "title": "Stream", "extractor": "test", "formats": list(formats)}
+        return str(downloader.process_video_result(details)["format_id"])
+
+
+class MediaFormatTests(unittest.TestCase):
+    direct = (offered("direct-video", "https", "video"), offered("direct-audio", "https", "audio"))
+
+    def test_hls_is_chosen_over_direct_links(self) -> None:
+        hls = (
+            offered("hls-video", "m3u8_native", "video"),
+            offered("hls-audio", "m3u8_native", "audio"),
+        )
+        self.assertEqual(chosen_format(*hls, *self.direct), "hls-video+hls-audio")
+        muxed = offered("hls-both", "m3u8_native", "both")
+        self.assertEqual(chosen_format(muxed, *self.direct), "hls-both")
+
+    def test_direct_links_are_used_when_there_is_no_hls(self) -> None:
+        self.assertEqual(chosen_format(*self.direct), "direct-video+direct-audio")
+
+    def test_the_height_limit_applies_to_hls(self) -> None:
+        self.assertEqual(
+            chosen_format(
+                offered("hls-1080", "m3u8_native", "both", 1080),
+                offered("hls-720", "m3u8_native", "both", 720),
+                max_height=720,
+            ),
+            "hls-720",
+        )
 
 
 class LiveProviderTests(unittest.TestCase):

@@ -102,6 +102,13 @@ class ChatReplayDownloadTests(unittest.TestCase):
         )
         self.assertFalse(replay.complete)
 
+    def test_temporary_fragment_files_are_not_read_as_the_replay(self) -> None:
+        self.destination.mkdir(parents=True)
+        replay = self.destination / "chat.live_chat.json.part"
+        replay.write_bytes(offset_line(5_000))
+        (self.destination / "chat.live_chat.json.part-Frag12.part").write_bytes(b"x")
+        self.assertEqual(chat_replay._replay_files(self.destination), [replay])
+
     def test_no_replay_and_no_downloader_are_provider_errors(self) -> None:
         with self.assertRaisesRegex(ProviderError, "chat_replay_unavailable"):
             self.run_with(lambda folder: FakeDownload(folder, [], returncode=1))

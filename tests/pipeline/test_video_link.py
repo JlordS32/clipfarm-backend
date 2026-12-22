@@ -1,3 +1,4 @@
+import re
 import shutil
 import subprocess
 import tempfile
@@ -6,7 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from clip_factory.features.imports import VideoLinkImport, fetch_video_window
-from clip_factory.features.imports.window import transfer_window
+from clip_factory.features.imports.window import transfer_audio, transfer_window
 from clip_factory.features.processing import inspect_media
 from clip_factory.features.providers import (
     ProviderError,
@@ -141,6 +142,52 @@ class VideoLinkTests(unittest.TestCase):
                 timeout=10,
             ).stdout
             self.assertGreater(frame[2], frame[0])
+
+    def test_separate_hls_audio_starts_at_the_requested_time(self) -> None:
+        # The tone starts at 4 s inside a 3 s segment, so starting at a segment edge would move it.
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            picture = "color=black:s=160x90:r=10:d=12,drawbox=c=white:t=fill:enable='gte(t,4)'"
+            tone = "aevalsrc='if(gte(t,4),0.5*sin(2*PI*440*t),0)':s=48000:d=12"
+            hls = ["-hls_time", "3", "-hls_list_size", "0"]
+            subprocess.run(
+                ["ffmpeg", "-v", "error", "-nostdin"]
+                + ["-f", "lavfi", "-i", picture, "-f", "lavfi", "-i", tone]
+                + ["-map", "0:v", "-c:v", "libx264", "-g", "30", *hls, str(root / "video.m3u8")]
+                + ["-map", "1:a", "-c:a", "aac", *hls, str(root / "audio.m3u8")],
+                check=True,
+                capture_output=True,
+                timeout=20,
+            )
+            video, audio = str(root / "video.m3u8"), str(root / "audio.m3u8")
+            window, excerpt = root / "window.mp4", root / "excerpt.wav"
+            with patch("clip_factory.features.imports.window._is_googlevideo", return_value=True):
+                transfer_window(video, audio, 2000, 6000, window, 1024**2, protocols="file")
+                transfer_audio(audio, 2000, 6000, excerpt, 1024**2, protocols="file")
+
+            def detected(source: Path, *detector: str) -> str:
+                return subprocess.run(
+                    ["ffmpeg", "-nostdin", "-i", str(source), *detector, "-f", "null", "-"],
+                    check=True,
+                    capture_output=True,
+                    text=True,
+                    timeout=20,
+                ).stderr
+
+            def first_time(name: str, report: str) -> float:
+                match = re.search(rf"{name}: ?([\d.]+)", report)
+                assert match is not None
+                return float(match[1])
+
+            silence = ("-af", "silencedetect=n=-30dB:d=0.5")
+            self.assertAlmostEqual(
+                first_time("black_end", detected(window, "-vf", "blackdetect=d=0.5")), 2, delta=0.15
+            )
+            for source in (window, excerpt):
+                self.assertAlmostEqual(
+                    first_time("silence_end", detected(source, *silence)), 2, delta=0.15
+                )
+            self.assertLess(abs(inspect_media(window).duration_ms - 6000), 100)
 
     def test_rejects_end_after_recording_before_transfer(self) -> None:
         request = VideoLinkImport(
