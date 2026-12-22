@@ -21,12 +21,26 @@ DEFAULT_PROTOCOLS = "https,tls,tcp,crypto"
 SCAN_SAMPLE_RATE = 16000
 
 
+def _is_googlevideo(url: str) -> bool:
+    host = urlsplit(url).hostname or ""
+    return host == "googlevideo.com" or host.endswith(".googlevideo.com")
+
+
+# FFmpeg starts an audio-only HLS input at the segment before the requested time instead of at that time, so the
+# source's own timestamps are kept and trimmed here. Twitch is left out: its timestamps can restart mid-recording.
+KEEP_SOURCE_TIMESTAMPS = ["-copyts", "-start_at_zero"]
+
+
+def _trim_start(prefix: str, start_ms: int) -> str:
+    start = f"{start_ms / 1000:.3f}"
+    return f"{prefix}trim=start={start},{prefix}setpts=PTS-{start}/TB"
+
+
 def _seek_input(url: str, start_ms: int, protocols: str) -> list[str]:
     arguments: list[str] = []
     if url.startswith("https://"):
         arguments += ["-tls_verify", "1"]
-        host = urlsplit(url).hostname or ""
-        if host == "googlevideo.com" or host.endswith(".googlevideo.com"):
+        if _is_googlevideo(url):
             # Short range requests keep the initial probe and subsequent seeks bounded.
             chunk = str(GOOGLEVIDEO_REQUEST_BYTES)
             arguments += [
@@ -72,9 +86,12 @@ def transfer_audio(
     protocols: str = DEFAULT_PROTOCOLS,
 ) -> None:
     # Mono audio only, so a recording scan never holds the recording's video.
+    exact = _is_googlevideo(url)
     _run_transfer(
         ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y"]
+        + (KEEP_SOURCE_TIMESTAMPS if exact else [])
         + _seek_input(url, start_ms, protocols)
+        + (["-af", _trim_start("a", start_ms)] if exact else [])
         + [
             "-map",
             "0:a:0",
@@ -107,9 +124,14 @@ def transfer_window(
     protocols: str = DEFAULT_PROTOCOLS,
 ) -> None:
     command = ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y"]
+    exact = audio is not None and _is_googlevideo(audio)
+    if exact:
+        command += KEEP_SOURCE_TIMESTAMPS
     for url in (video, audio):
         if url is not None:
             command += _seek_input(url, start_ms, protocols)
+    if exact:
+        command += ["-vf", _trim_start("", start_ms), "-af", _trim_start("a", start_ms)]
     command += [
         "-map",
         "0:v:0",
