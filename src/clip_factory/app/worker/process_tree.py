@@ -2,6 +2,7 @@ import ctypes
 import os
 import sys
 from threading import Lock
+from typing import Any
 
 
 class _Limits(ctypes.Structure):
@@ -39,6 +40,7 @@ class _ExtendedLimits(ctypes.Structure):
 class ProcessTree:
     def __init__(self, pid: int) -> None:
         self.handle: int | None = None
+        self.kernel: Any = None
         if sys.platform != "win32":
             return
         kernel = ctypes.WinDLL("kernel32", use_last_error=True)

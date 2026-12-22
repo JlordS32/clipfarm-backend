@@ -19,7 +19,6 @@ from clip_factory.app.worker.process_tree import ProcessTree, ensure_worker_cont
 from clip_factory.features.jobs import JobQueue
 from clip_factory.infrastructure.logging import log_event, scrub_text
 
-
 logger = logging.getLogger(__name__)
 _LOG_TAIL = 600
 

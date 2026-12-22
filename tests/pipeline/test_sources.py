@@ -10,6 +10,11 @@ from clip_factory.features.imports import SourceCredit, import_source
 from clip_factory.features.storage import FilesystemArtifactStore
 
 
+def stored_files(root: Path) -> list[Path]:
+    # The store keeps its lock file on Linux and removes it on Windows.
+    return [path for path in root.iterdir() if path.name != ".storage.lock"]
+
+
 class SourceImportTests(unittest.TestCase):
     def test_provenance_rejects_embedded_url_credentials(self) -> None:
         with self.assertRaises(ValueError):
@@ -46,7 +51,7 @@ class SourceImportTests(unittest.TestCase):
             self.assertEqual(manifest["media"]["duration_ms"], 1000)
             other = import_source(video, SourceCredit("other", credit.original_url), store)
             self.assertNotEqual(first, other)
-            self.assertEqual(len(list(store.root.iterdir())), 3)
+            self.assertEqual(len(stored_files(store.root)), 3)
 
     def test_cli_import_is_independent_of_working_directory(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -98,7 +103,7 @@ class SourceImportTests(unittest.TestCase):
             manifest = json.loads((root / "store" / identities[0]).read_text())
             self.assertEqual(manifest["credit"]["broadcast_offset_ms"], 42000)
             self.assertEqual(manifest["credit"]["original_url"], "https://example.com/source")
-            self.assertEqual(len(list((root / "store").iterdir())), 2)
+            self.assertEqual(len(stored_files(root / "store")), 2)
 
     def test_failed_copy_does_not_publish_or_leave_scratch(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
