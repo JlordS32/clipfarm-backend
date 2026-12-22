@@ -1,0 +1,45 @@
+name: Windows install
+
+on:
+  pull_request:
+    paths:
+      - install.cmd
+      - start.cmd
+      - scripts/windows/**
+      - pyproject.toml
+      - uv.lock
+      - .github/workflows/windows-install.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: Clip Farm
+      - name: Install
+        shell: cmd
+        working-directory: Clip Farm
+        run: install.cmd
+      - name: Install again over the first one
+        shell: cmd
+        working-directory: Clip Farm
+        run: install.cmd
+      - name: Start, sign in, make a clip and stop
+        shell: powershell
+        working-directory: Clip Farm
+        run: |
+          $log = Join-Path $env:RUNNER_TEMP 'start.log'
+          Start-Process -FilePath powershell -ArgumentList '-NoProfile -ExecutionPolicy Bypass -File scripts\windows\start.ps1 -NoBrowser' -RedirectStandardOutput $log -RedirectStandardError "$log.errors" -WindowStyle Hidden
+          try {
+            powershell -NoProfile -ExecutionPolicy Bypass -File scripts\windows\check-install.ps1
+            $result = $LASTEXITCODE
+          } finally {
+            Get-Content $log, "$log.errors"
+          }
+          exit $result
