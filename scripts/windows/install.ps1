@@ -152,7 +152,8 @@ function Initialize-Database {
 function Install-Backend {
     $env:UV_PROJECT_ENVIRONMENT = $Environment
     Invoke-Checked $Uv @(
-        'sync', '--locked', '--no-dev', '--project', $Repository, '--python', $PythonVersion
+        'sync', '--locked', '--no-dev', '--project', $Repository, '--managed-python',
+        '--python', $PythonVersion
     )
 }
 
