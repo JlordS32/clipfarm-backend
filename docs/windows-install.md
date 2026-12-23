@@ -1,6 +1,6 @@
 # Windows install
 
-`install.cmd` sets up ClipFarm and Night Studio for one Windows user. `start.cmd` runs them. Neither needs administrator rights, unless Microsoft's Visual C++ runtime is missing. Neither changes your `PATH` or installs a Windows service. To work on the code, follow [the development setup](../README.md#setup-for-development) instead.
+`install.cmd` sets up ClipFarm and Night Studio for one Windows user. `start.cmd` runs them. Neither needs administrator rights, unless Microsoft's Visual C++ runtime is missing. Neither changes your `PATH` or installs a Windows service. To work on the code, follow [the development setup](development.md) instead.
 
 ## What the installer does
 

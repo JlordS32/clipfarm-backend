@@ -4,6 +4,7 @@ Active documentation describes the current local backend. The Night Studio front
 
 | Document | Use it for |
 |---|---|
+| [Development](development.md) | Environment setup, daily checks, running on your own recording, dependencies and reproducibility |
 | [PRD](PRD.md) | Product scope, user journeys, requirements, acceptance and release boundaries |
 | [Current status](project-status.md) | Implemented capabilities, limits and next work |
 | [Architecture](architecture.md) | Current workflow, module ownership and persistence boundaries |
@@ -28,4 +29,4 @@ Active documentation describes the current local backend. The Night Studio front
 | [Attribution](references/upstream.md) | Upstream source and required license notice |
 | [Operational events](operational-events.md) | Named log events, severity, and whether Night Studio shows a toast |
 
-Onboarding and daily development are in [the root README](../README.md). Agent coding rules are in [AGENTS.md](../AGENTS.md). P6 Discord and P7 operational pilots are deferred.
+Onboarding is in [the root README](../README.md) and daily development is in [development](development.md). Agent coding rules are in [AGENTS.md](../AGENTS.md). P6 Discord and P7 operational pilots are deferred.
