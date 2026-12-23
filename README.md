@@ -1,5 +1,8 @@
 # ClipFarm
 
+> [!NOTE]
+> **ClipFarm may be buggy, and I'm not actively working on it anymore.** I've lost interest in taking it further for now, but I may pick it up again if it gains traction. Pull requests and fixes are welcome. See [how to contribute](CONTRIBUTING.md), and star the repo if you'd like to see it continue.
+
 ClipFarm turns long streams and recordings into short vertical clips. It finds the moments worth keeping, cuts and captions them, and waits for you to approve each one. Everything runs on your own computer.
 
 [![ClipFarm trailer: a live stream is recorded at 3 AM, cut into a captioned clip, approved and uploaded](docs/images/clipfarm-trailer.webp)](docs/images/clipfarm-trailer.mp4)
